@@ -18,6 +18,8 @@ namespace MenuiserieFPS
         private static AudioClip _deliveryChimeClip;
         private static AudioClip _hammerHitClip;
         private static AudioClip _woodCrackWarningClip;
+        private static AudioClip _questCelebrationMelodyClip;
+        private static AudioClip _bookPageFlipClip;
 
         public static AudioClip SawLoopClip => _sawLoopClip ??= CreateSawLoopClip();
         public static AudioClip WoodCutClip => _woodCutClip ??= CreateWoodCutClip();
@@ -28,6 +30,8 @@ namespace MenuiserieFPS
         public static AudioClip DeliveryChimeClip => _deliveryChimeClip ??= CreateChimeClip();
         public static AudioClip HammerHitClip => _hammerHitClip ??= CreateWoodThudClip("SFX_HammerHit", 160f, 0.14f);
         public static AudioClip WoodCrackWarningClip => _woodCrackWarningClip ??= CreateCrackWarningClip();
+        public static AudioClip QuestCelebrationMelodyClip => _questCelebrationMelodyClip ??= CreateQuestCelebrationMelodyClip();
+        public static AudioClip BookPageFlipClip => _bookPageFlipClip ??= CreateBookPageFlipClip();
 
         private static AudioClip CreateSawLoopClip()
         {
@@ -172,6 +176,76 @@ namespace MenuiserieFPS
                 data[i] = Mathf.Clamp((buzz + snap) * env * 0.75f, -1f, 1f);
             }
             AudioClip clip = AudioClip.Create("SFX_WoodCrackWarning", length, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>
+        /// Melodie joyeuse de felicitation jouee lors de la validation d'une quete dans le Quest Book.
+        /// Arpege majeur lumineux (Do5 -> Mi5 -> Sol5 -> La5 -> Do6) + accord final chaleureux.
+        /// </summary>
+        private static AudioClip CreateQuestCelebrationMelodyClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 1.45f;
+            int length = Mathf.RoundToInt(sampleRate * duration);
+            float[] data = new float[length];
+
+            // (startTime, frequencyHz, decayRate, amp)
+            var notes = new (float start, float freq, float decay, float amp)[]
+            {
+                (0.00f, 523.25f, 5.5f, 0.24f), // Do5
+                (0.11f, 659.25f, 5.5f, 0.24f), // Mi5
+                (0.22f, 783.99f, 5.2f, 0.25f), // Sol5
+                (0.33f, 880.00f, 5.0f, 0.22f), // La5
+                (0.46f, 1046.50f, 2.8f, 0.28f), // Do6 (note finale brillante)
+                // Accord final chaleureux Do majeur (Do5 + Mi5 + Sol5)
+                (0.46f, 523.25f, 2.6f, 0.16f),
+                (0.46f, 659.25f, 2.6f, 0.15f),
+                (0.46f, 783.99f, 2.6f, 0.15f),
+            };
+
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / sampleRate;
+                float sample = 0f;
+                for (int n = 0; n < notes.Length; n++)
+                {
+                    float nt = t - notes[n].start;
+                    if (nt < 0f) continue;
+                    float attack = Mathf.Clamp01(nt * 90f);
+                    float env = attack * Mathf.Exp(-nt * notes[n].decay);
+                    float fundamental = Mathf.Sin(2f * Mathf.PI * notes[n].freq * nt);
+                    float harmonic2 = Mathf.Sin(4f * Mathf.PI * notes[n].freq * nt) * 0.28f * Mathf.Exp(-nt * 9f);
+                    float harmonic3 = Mathf.Sin(6f * Mathf.PI * notes[n].freq * nt) * 0.10f * Mathf.Exp(-nt * 14f);
+                    sample += (fundamental + harmonic2 + harmonic3) * env * notes[n].amp;
+                }
+                data[i] = Mathf.Clamp(sample, -0.95f, 0.95f);
+            }
+
+            AudioClip clip = AudioClip.Create("SFX_QuestCelebrationMelody", length, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateBookPageFlipClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.20f;
+            int length = Mathf.RoundToInt(sampleRate * duration);
+            float[] data = new float[length];
+            System.Random rng = new System.Random(123);
+
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / sampleRate;
+                float env = Mathf.Sin(Mathf.PI * (t / duration)) * Mathf.Exp(-t * 6f);
+                float rustle = ((float)rng.NextDouble() * 2f - 1f) * 0.35f;
+                float softTone = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(420f, 180f, t / duration) * t) * 0.18f;
+                data[i] = Mathf.Clamp((rustle + softTone) * env, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("SFX_BookPageFlip", length, 1, sampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }

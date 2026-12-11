@@ -39,6 +39,8 @@ namespace MenuiserieFPS
         private RectTransform _btnPriceUpRect;
         private RectTransform _btnPriceDownRect;
         private RectTransform _btnOptionsRect;
+        private RectTransform _btnQuestBookRect;
+        private Image _btnQuestBookImage;
         private RectTransform _careerPillRect;
         private Text _careerPillText;
 
@@ -127,7 +129,8 @@ namespace MenuiserieFPS
 
             VanController activeVan = VanController.ActiveDrivingVan;
             bool isDriving = activeVan != null && activeVan.IsDriving;
-            bool gameplayActive = fpsController.GameplayEnabled || isDriving;
+            bool questBookOpen = DiegeticQuestBook.Instance != null && DiegeticQuestBook.Instance.IsOpen;
+            bool gameplayActive = (fpsController.GameplayEnabled || isDriving) && !questBookOpen;
 
             SetCanvasVisible(gameplayActive);
             if (!gameplayActive)
@@ -173,6 +176,14 @@ namespace MenuiserieFPS
             CareerProgressionManager c = CareerProgressionManager.Instance;
             if (c != null)
                 _careerPillText.text = c.GetCompactHudSummary();
+
+            if (_btnQuestBookImage != null && DiegeticQuestBook.Instance != null)
+            {
+                bool ready = DiegeticQuestBook.Instance.HasAnyReadyQuest();
+                _btnQuestBookImage.color = ready
+                    ? new Color(0.88f, 0.64f, 0.08f, 0.90f)
+                    : new Color(0.28f, 0.16f, 0.09f, 0.72f);
+            }
         }
 
         private void SetOnFootControlsActive(bool active)
@@ -204,6 +215,8 @@ namespace MenuiserieFPS
                 Vector2 pos = Mouse.current.position.ReadValue();
                 if (HitTestRect(_btnOptionsRect, pos))
                     mainMenu?.OpenOptionsFromGameplay();
+                else if (HitTestRect(_btnQuestBookRect, pos))
+                    DiegeticQuestBook.Instance?.ToggleOpen();
             }
         }
 
@@ -359,6 +372,11 @@ namespace MenuiserieFPS
                         mainMenu?.OpenOptionsFromGameplay();
                         continue;
                     }
+                    if (HitTestRect(_btnQuestBookRect, pos))
+                    {
+                        DiegeticQuestBook.Instance?.ToggleOpen();
+                        continue;
+                    }
                     if (HitTestRect(_btnUseToolRect, pos))
                     {
                         _useToolTouchId = id;
@@ -486,6 +504,7 @@ namespace MenuiserieFPS
                 if (_btnPriceUpRect != null) { _btnPriceUpRect.anchoredPosition = new Vector2(-92f, 344f); }
                 if (_btnPriceDownRect != null) { _btnPriceDownRect.anchoredPosition = new Vector2(-216f, 344f); }
                 if (_btnOptionsRect != null) { _btnOptionsRect.anchoredPosition = new Vector2(-68f, -44f); }
+                if (_btnQuestBookRect != null) { _btnQuestBookRect.anchoredPosition = new Vector2(-68f, -92f); }
                 if (_careerPillRect != null) { _careerPillRect.anchoredPosition = new Vector2(158f, -44f); _careerPillRect.sizeDelta = new Vector2(284f, 36f); }
                 // Conduite Portrait
                 if (_btnSteerLeftRect != null) { _btnSteerLeftRect.anchoredPosition = new Vector2(68f, 122f); }
@@ -505,6 +524,7 @@ namespace MenuiserieFPS
                 if (_btnPriceUpRect != null) { _btnPriceUpRect.anchoredPosition = new Vector2(-248f, 170f); }
                 if (_btnPriceDownRect != null) { _btnPriceDownRect.anchoredPosition = new Vector2(-372f, 170f); }
                 if (_btnOptionsRect != null) { _btnOptionsRect.anchoredPosition = new Vector2(-68f, -38f); }
+                if (_btnQuestBookRect != null) { _btnQuestBookRect.anchoredPosition = new Vector2(-176f, -38f); }
                 if (_careerPillRect != null) { _careerPillRect.anchoredPosition = new Vector2(196f, -38f); _careerPillRect.sizeDelta = new Vector2(360f, 36f); }
                 // Conduite Paysage
                 if (_btnSteerLeftRect != null) { _btnSteerLeftRect.anchoredPosition = new Vector2(82f, 98f); }
@@ -612,10 +632,14 @@ namespace MenuiserieFPS
                 "Btn_VanExit", "SORTIR", new Vector2(1f, 1f), new Vector2(-296f, -38f), new Vector2(102f, 38f),
                 new Color(0.76f, 0.34f, 0.12f, 0.84f), Color.white, 16);
 
-            // Bouton discret Options (haut droite) & indicateur Carriere (haut gauche)
+            // Bouton discret Options (haut droite), bouton Livre (Quest Book) & indicateur Carriere (haut gauche)
             (_btnOptionsRect, _) = CreateAnchoredButton(
                 "Btn_InGameOptions", "OPTIONS", new Vector2(1f, 1f), new Vector2(-68f, -38f), new Vector2(100f, 38f),
                 new Color(0.16f, 0.11f, 0.08f, 0.58f), new Color(0.97f, 0.90f, 0.75f, 0.92f), 17);
+            (_btnQuestBookRect, _) = CreateAnchoredButton(
+                "Btn_QuestBook", "LIVRE", new Vector2(1f, 1f), new Vector2(-176f, -38f), new Vector2(96f, 38f),
+                new Color(0.28f, 0.16f, 0.09f, 0.72f), new Color(0.99f, 0.94f, 0.78f, 0.98f), 17);
+            _btnQuestBookImage = _btnQuestBookRect.GetComponent<Image>();
             (_careerPillRect, _careerPillText) = CreateAnchoredButton(
                 "CareerStatus_Pill", "J1 | 150 EUR | NRJ 100%", new Vector2(0f, 1f), new Vector2(196f, -38f), new Vector2(360f, 36f),
                 new Color(0.14f, 0.10f, 0.07f, 0.52f), new Color(0.98f, 0.90f, 0.68f, 0.95f), 15);

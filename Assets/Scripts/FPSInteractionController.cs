@@ -49,6 +49,7 @@ namespace MenuiserieFPS
         public GameObject demiPlanchePrefab;
         public GameObject demiPoutrePrefab;
         public WoodGluingSystem gluingSystem;
+        public FPSHandViewModel handViewModel;
 
         public bool GameplayEnabled { get; private set; }
         public PowerDrillTool EquippedTool { get; private set; }
@@ -510,13 +511,17 @@ namespace MenuiserieFPS
                     {
                         WoodCraftPiece wManual = hit.collider.GetComponentInParent<WoodCraftPiece>();
                         if (wManual != null && EquippedTool.TriggerManualWoodworkAction(wManual, demiPlanchePrefab, demiPoutrePrefab))
+                        {
+                            handViewModel?.TriggerActionPulse(EquippedTool.toolType);
                             return true;
+                        }
                         if (EquippedTool.toolType == WorkshopToolType.CiseauBois)
                         {
                             ScrewSocket sPre = hit.collider.GetComponentInParent<ScrewSocket>();
                             if (sPre != null && sPre.NeedsPreDrill)
                             {
                                 EquippedTool.TriggerHammerSwing();
+                                handViewModel?.TriggerActionPulse(WorkshopToolType.CiseauBois);
                                 sPre.PreDrill(1.0f);
                                 return true;
                             }
@@ -570,9 +575,13 @@ namespace MenuiserieFPS
                 }
             }
 
-            if (EquippedTool != null && EquippedTool.toolType == WorkshopToolType.Marteau)
+            if (EquippedTool != null && (EquippedTool.toolType == WorkshopToolType.Marteau
+                || EquippedTool.toolType == WorkshopToolType.ScieAMain
+                || EquippedTool.toolType == WorkshopToolType.RabotBois
+                || EquippedTool.toolType == WorkshopToolType.CiseauBois))
             {
                 EquippedTool.TriggerHammerSwing();
+                handViewModel?.TriggerActionPulse(EquippedTool.toolType);
                 return true;
             }
 

@@ -82,6 +82,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Cuir_Livre
+    second: {fileID: 2100000, guid: 3bcaf0c65a944fe4aaae67dcb1921f6f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Enduit_BleuGris
     second: {fileID: 2100000, guid: 89da7083dcff7784c84c34b2cf164edf, type: 2}
   - first:
@@ -124,6 +129,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_Noyer_Fonce
     second: {fileID: 2100000, guid: f337aff42b50d2a4385a62006c5a5d06, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Pages_Livre
+    second: {fileID: 2100000, guid: 8ba29dace9d56ef4c9db1a352eb8b2e4, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
