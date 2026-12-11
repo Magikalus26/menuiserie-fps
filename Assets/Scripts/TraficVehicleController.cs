@@ -54,6 +54,8 @@ namespace MenuiserieFPS
         public Transform exitPoint;
         public Transform cargoBayOrigin;
         public TraficInfotainmentOS infotainmentOS;
+        public TraficEmbeddedOS embeddedOS;
+        public TraficScreenRaycastInput screenInput;
         public TextMesh vanStatusText;
 
         [Header("Parametres de conduite")]
@@ -74,6 +76,7 @@ namespace MenuiserieFPS
         public float CurrentSpeedKmh => Mathf.Abs(_currentSpeed) * 3.6f;
         public string CurrentGearLabel => !IsEngineRunning ? "P" : (_currentSpeed < -0.25f ? "R" : (_currentSpeed > 0.25f ? "D" : "N"));
         public float FuelBatteryLevel { get; private set; } = 0.88f;
+        public float OdometerKm { get; private set; } = 12.4f;
         public int SecuredCargoCount => _securedCargo.Count;
         public string CockpitStatusHint { get; private set; } = "";
 
@@ -178,6 +181,10 @@ namespace MenuiserieFPS
 
             if (infotainmentOS == null)
                 infotainmentOS = GetComponent<TraficInfotainmentOS>();
+            if (embeddedOS == null)
+                embeddedOS = GetComponent<TraficEmbeddedOS>();
+            if (screenInput == null)
+                screenInput = GetComponentInChildren<TraficScreenRaycastInput>(true);
 
             _engineAudio = gameObject.AddComponent<AudioSource>();
             _engineAudio.spatialBlend = 0.85f;
@@ -327,6 +334,7 @@ namespace MenuiserieFPS
                 IgnitionState = TraficIgnitionState.Off;
                 UpdateDiegeticIgnitionLeds();
                 infotainmentOS?.SetAccPower(false);
+                embeddedOS?.SetAccPower(false);
                 player.TakeKeyCardDirectly(card);
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, cardReader != null ? cardReader.position : transform.position, 0.7f);
                 RefreshVanLabel();
@@ -344,6 +352,7 @@ namespace MenuiserieFPS
                 IgnitionState = TraficIgnitionState.Acc;
                 UpdateDiegeticIgnitionLeds();
                 infotainmentOS?.SetAccPower(true);
+                embeddedOS?.SetAccPower(true);
 
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.CardInsertClip, cardReader != null ? cardReader.position : transform.position, 0.85f);
                 RefreshVanLabel();
@@ -711,6 +720,8 @@ namespace MenuiserieFPS
             {
                 if (hit.collider.GetComponentInParent<TraficKeyCardItem>() is TraficKeyCardItem kc && !kc.IsHeldInHand && !kc.IsInsertedInVehicle)
                     CockpitStatusHint = "PRENDRE CARTE DEMARRAGE (E)";
+                else if (screenInput != null && screenInput.MatchesCollider(hit.collider))
+                    CockpitStatusHint = screenInput.GetHoveredLabel(centerRay, 2.5f) ?? "ECRAN OS (E / CLIC)";
                 else if (infotainmentOS != null && infotainmentOS.IsScreenCollider(hit.collider))
                     CockpitStatusHint = infotainmentOS.IsPoweredOn ? "ECRAN OS (E / CLIC)" : "ECRAN ETEINT (INSERER CARTE)";
                 else if (hit.collider.GetComponentInParent<TraficPartInteractable>() is TraficPartInteractable part)
@@ -719,12 +730,18 @@ namespace MenuiserieFPS
 
             bool activate = false;
             bool isTouch = _driver != null && _driver.TouchModeActive;
-            if (!isTouch && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) activate = true;
+            Ray clickRay = centerRay;
+            if (!isTouch && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                activate = true;
+                if (Cursor.lockState != CursorLockMode.Locked)
+                    clickRay = _mainCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
+            }
             if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) activate = true;
             if (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame) activate = true;
 
             if (activate)
-                TriggerCockpitRayInteraction(centerRay);
+                TriggerCockpitRayInteraction(clickRay);
         }
 
         public bool TriggerCockpitScreenTap(Vector2 screenPos)
@@ -736,6 +753,9 @@ namespace MenuiserieFPS
 
         private bool TriggerCockpitRayInteraction(Ray ray)
         {
+            if (screenInput != null && screenInput.TryClickRay(ray, 2.6f))
+                return true;
+
             if (infotainmentOS != null && infotainmentOS.TryClickScreenRay(ray))
                 return true;
 
@@ -783,6 +803,7 @@ namespace MenuiserieFPS
                 _currentSpeed += throttle * accel * dt;
                 _currentSpeed = Mathf.Clamp(_currentSpeed, -maxReverseSpeed, maxForwardSpeed);
                 FuelBatteryLevel = Mathf.Max(0.12f, FuelBatteryLevel - Mathf.Abs(_currentSpeed) * 0.00018f * dt);
+                OdometerKm += Mathf.Abs(_currentSpeed) * dt / 1000f;
             }
             else
             {
@@ -952,7 +973,9 @@ namespace MenuiserieFPS
             if (_clusterFuelFill != null)
             {
                 _clusterFuelFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(FuelBatteryLevel), 1f);
-                if (infotainmentOS != null)
+                if (embeddedOS != null)
+                    _clusterFuelFill.color = embeddedOS.CurrentAccentColor;
+                else if (infotainmentOS != null)
                     _clusterFuelFill.color = infotainmentOS.CurrentAccentColor;
             }
         }

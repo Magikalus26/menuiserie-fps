@@ -144,7 +144,15 @@ namespace MenuiserieFPS
             {
                 data.vanPosition = trafic.transform.position;
                 data.vanEuler = trafic.transform.eulerAngles;
-                if (trafic.infotainmentOS != null)
+                if (trafic.embeddedOS != null)
+                {
+                    data.traficAccentColorIndex = trafic.embeddedOS.AccentColorIndex;
+                    data.traficThemeIndex = trafic.embeddedOS.VisualThemeIndex;
+                    data.traficRadioStationIndex = trafic.embeddedOS.SelectedStationIndex;
+                    data.traficRadioOn = trafic.embeddedOS.IsRadioPlaying;
+                    data.traficRadioVolume = trafic.embeddedOS.RadioVolume;
+                }
+                else if (trafic.infotainmentOS != null)
                 {
                     data.traficAccentColorIndex = trafic.infotainmentOS.AccentColorIndex;
                     data.traficThemeIndex = trafic.infotainmentOS.VisualThemeIndex;
@@ -227,6 +235,12 @@ namespace MenuiserieFPS
                     trafic.transform.position = data.vanPosition;
                     trafic.transform.eulerAngles = data.vanEuler;
                 }
+                trafic.embeddedOS?.ApplySavedCustomization(
+                    data.traficAccentColorIndex,
+                    data.traficThemeIndex,
+                    data.traficRadioStationIndex,
+                    data.traficRadioOn,
+                    data.traficRadioVolume);
                 trafic.infotainmentOS?.ApplySavedCustomization(
                     data.traficAccentColorIndex,
                     data.traficThemeIndex,
