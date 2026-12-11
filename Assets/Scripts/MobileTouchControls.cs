@@ -7,23 +7,26 @@ using UnityEngine.UI;
 namespace MenuiserieFPS
 {
     /// <summary>
-    /// Controles tactiles minimalistes pour iPhone 16e (Paysage, Safari iOS) respectant Screen.safeArea :
+    /// Controles tactiles minimalistes pour iPhone 16e (Horizontal, Vertical & Auto sur Safari iOS)
+    /// respectant dynamiquement Screen.safeArea (encoche / Dynamic Island et barre d'accueil) :
     /// - Stick virtuel gauche pour se deplacer
     /// - Glisser sur la moitie droite de l'ecran pour tourner la camera
     /// - Boutons tactiles contextuels en bas a droite qui n'apparaissent que lorsqu'une action est disponible
     ///   (Attraper/Poser, Utiliser outil, Pivoter 45 deg).
-    /// Totalement masque sur PC / Clavier-Souris.
+    /// - Bouton discret Pause / Options en haut a droite dans la Safe Area.
     /// </summary>
     public class MobileTouchControls : MonoBehaviour
     {
         [Header("References")]
         public FPSInteractionController fpsController;
         public DiegeticMainMenu mainMenu;
+        public OrientationManager orientationManager;
 
         [Header("Parametres Stick Virtuel")]
         [SerializeField] private float stickRadius = 72f;
 
         private Canvas _canvas;
+        private CanvasScaler _scaler;
         private RectTransform _safeAreaRoot;
         private RectTransform _stickBaseRect;
         private RectTransform _stickKnobRect;
@@ -35,16 +38,22 @@ namespace MenuiserieFPS
         private Text _btnUseToolLabel;
         private RectTransform _btnRotateRect;
         private RectTransform _btnCycleToolRect;
-        private RectTransform _btnMenuRect;
+        private RectTransform _btnOptionsRect;
 
         private bool _touchDetected;
         private Rect _lastSafeArea;
+        private int _lastScreenWidth;
+        private int _lastScreenHeight;
+        private bool _lastIsPortrait;
+
         private int _stickTouchId = -1;
         private int _lookTouchId = -1;
         private int _useToolTouchId = -1;
         private Vector2 _lastLookPos;
 
         private static Sprite _circleSprite;
+
+        public bool IsUsingPortraitLayout => _lastIsPortrait;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")]
@@ -57,10 +66,29 @@ namespace MenuiserieFPS
                 fpsController = FindAnyObjectByType<FPSInteractionController>();
             if (mainMenu == null)
                 mainMenu = FindAnyObjectByType<DiegeticMainMenu>();
+            if (orientationManager == null)
+                orientationManager = FindAnyObjectByType<OrientationManager>();
 
             _touchDetected = DetectInitialTouchSupport();
             BuildTouchCanvas();
             SetCanvasVisible(false);
+        }
+
+        private void OnEnable()
+        {
+            if (orientationManager != null)
+                orientationManager.OnOrientationChanged += HandleOrientationChanged;
+        }
+
+        private void OnDisable()
+        {
+            if (orientationManager != null)
+                orientationManager.OnOrientationChanged -= HandleOrientationChanged;
+        }
+
+        private void HandleOrientationChanged(bool isPortrait)
+        {
+            ApplyOrientationAndSafeArea(force: true);
         }
 
         private static bool DetectInitialTouchSupport()
@@ -92,17 +120,46 @@ namespace MenuiserieFPS
 
             fpsController.TouchModeActive = _touchDetected;
 
-            bool shouldShow = _touchDetected && fpsController.GameplayEnabled;
-            SetCanvasVisible(shouldShow);
-            if (!shouldShow)
+            bool gameplayActive = fpsController.GameplayEnabled;
+            // Le canvas reste actif en jeu pour le bouton discret OPTIONS + controles tactiles si tactile actif
+            SetCanvasVisible(gameplayActive);
+            if (!gameplayActive)
             {
                 ResetTouchState();
                 return;
             }
 
-            ApplySafeAreaIfNeeded();
-            UpdateContextualButtonsVisibility();
-            ProcessMultiTouch();
+            ApplyOrientationAndSafeArea(force: false);
+
+            // Sur desktop pur (non tactile), on masque le stick et les boutons tactiles mais on garde le bouton discret OPTIONS
+            if (_stickBaseRect != null)
+                _stickBaseRect.gameObject.SetActive(_touchDetected);
+
+            if (_touchDetected)
+            {
+                UpdateContextualButtonsVisibility();
+                ProcessMultiTouch();
+            }
+            else
+            {
+                ResetTouchState();
+                if (_btnPrimaryRect != null) _btnPrimaryRect.gameObject.SetActive(false);
+                if (_btnUseToolRect != null) _btnUseToolRect.gameObject.SetActive(false);
+                if (_btnRotateRect != null) _btnRotateRect.gameObject.SetActive(false);
+                if (_btnCycleToolRect != null) _btnCycleToolRect.gameObject.SetActive(false);
+                ProcessDesktopOptionsClick();
+            }
+        }
+
+        private void ProcessDesktopOptionsClick()
+        {
+            if (Mouse.current != null && Cursor.lockState != CursorLockMode.Locked
+                && Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                Vector2 pos = Mouse.current.position.ReadValue();
+                if (HitTestRect(_btnOptionsRect, pos))
+                    mainMenu?.OpenOptionsFromGameplay();
+            }
         }
 
         private void ResetTouchState()
@@ -169,7 +226,7 @@ namespace MenuiserieFPS
 
                 if (began)
                 {
-                    // Verifie d'abord les boutons contextuels en bas a droite (et le bouton Menu)
+                    // Verifie d'abord les boutons contextuels et le bouton Pause/Options
                     if (HitTestRect(_btnPrimaryRect, pos))
                     {
                         fpsController.TriggerTouchPrimaryAction();
@@ -185,9 +242,9 @@ namespace MenuiserieFPS
                         fpsController.CycleWorkshopTool(1);
                         continue;
                     }
-                    if (HitTestRect(_btnMenuRect, pos))
+                    if (HitTestRect(_btnOptionsRect, pos))
                     {
-                        mainMenu?.OpenMenuFromGameplay();
+                        mainMenu?.OpenOptionsFromGameplay();
                         continue;
                     }
                     if (HitTestRect(_btnUseToolRect, pos))
@@ -199,11 +256,12 @@ namespace MenuiserieFPS
                     }
 
                     // Zone stick virtuel (moitie gauche) vs Camera Look (moitie droite)
-                    if (pos.x < Screen.width * 0.45f && _stickTouchId == -1)
+                    float splitX = Screen.width * (_lastIsPortrait ? 0.50f : 0.45f);
+                    if (pos.x < splitX && _stickTouchId == -1)
                     {
                         _stickTouchId = id;
                     }
-                    else if (pos.x >= Screen.width * 0.45f && _lookTouchId == -1)
+                    else if (pos.x >= splitX && _lookTouchId == -1)
                     {
                         _lookTouchId = id;
                         _lastLookPos = pos;
@@ -270,13 +328,27 @@ namespace MenuiserieFPS
                 _canvas.gameObject.SetActive(visible);
         }
 
-        private void ApplySafeAreaIfNeeded()
+        public void ApplyOrientationAndSafeArea(bool force)
         {
             if (_safeAreaRoot == null || Screen.width <= 0 || Screen.height <= 0) return;
-            Rect safe = Screen.safeArea;
-            if (safe == _lastSafeArea) return;
-            _lastSafeArea = safe;
 
+            bool isPortrait = orientationManager != null
+                ? orientationManager.IsPortrait
+                : Screen.height > Screen.width;
+            Rect safe = Screen.safeArea;
+
+            if (!force && safe == _lastSafeArea && Screen.width == _lastScreenWidth
+                && Screen.height == _lastScreenHeight && isPortrait == _lastIsPortrait)
+            {
+                return;
+            }
+
+            _lastSafeArea = safe;
+            _lastScreenWidth = Screen.width;
+            _lastScreenHeight = Screen.height;
+            _lastIsPortrait = isPortrait;
+
+            // 1. Safe Area dynamique (respecte Dynamic Island / encoche et barre d'accueil iPhone 16e dans les 2 orientations)
             Vector2 min = safe.position;
             Vector2 max = safe.position + safe.size;
             min.x /= Screen.width;
@@ -288,6 +360,83 @@ namespace MenuiserieFPS
             _safeAreaRoot.anchorMax = max;
             _safeAreaRoot.offsetMin = Vector2.zero;
             _safeAreaRoot.offsetMax = Vector2.zero;
+
+            // 2. Adaptation du CanvasScaler et du placement des controles (Portrait vs Paysage)
+            if (_scaler != null)
+            {
+                _scaler.referenceResolution = isPortrait
+                    ? new Vector2(544f, 1179f)
+                    : new Vector2(1179f, 544f);
+            }
+
+            if (isPortrait)
+            {
+                // Portrait (Vertical) : ergonomie a 2 pouces en bas de l'ecran dans la Safe Area
+                if (_stickBaseRect != null)
+                {
+                    _stickBaseRect.anchoredPosition = new Vector2(96f, 128f);
+                    _stickBaseRect.sizeDelta = new Vector2(146f, 146f);
+                }
+                if (_btnPrimaryRect != null)
+                {
+                    _btnPrimaryRect.anchoredPosition = new Vector2(-92f, 118f);
+                    _btnPrimaryRect.sizeDelta = new Vector2(138f, 66f);
+                }
+                if (_btnUseToolRect != null)
+                {
+                    _btnUseToolRect.anchoredPosition = new Vector2(-92f, 198f);
+                    _btnUseToolRect.sizeDelta = new Vector2(138f, 64f);
+                }
+                if (_btnRotateRect != null)
+                {
+                    _btnRotateRect.anchoredPosition = new Vector2(-92f, 274f);
+                    _btnRotateRect.sizeDelta = new Vector2(138f, 56f);
+                }
+                if (_btnCycleToolRect != null)
+                {
+                    _btnCycleToolRect.anchoredPosition = new Vector2(-92f, 274f);
+                    _btnCycleToolRect.sizeDelta = new Vector2(130f, 52f);
+                }
+                if (_btnOptionsRect != null)
+                {
+                    _btnOptionsRect.anchoredPosition = new Vector2(-68f, -44f);
+                    _btnOptionsRect.sizeDelta = new Vector2(102f, 40f);
+                }
+            }
+            else
+            {
+                // Paysage (Horizontal) : placement classique iPhone 16e
+                if (_stickBaseRect != null)
+                {
+                    _stickBaseRect.anchoredPosition = new Vector2(108f, 102f);
+                    _stickBaseRect.sizeDelta = new Vector2(156f, 156f);
+                }
+                if (_btnPrimaryRect != null)
+                {
+                    _btnPrimaryRect.anchoredPosition = new Vector2(-95f, 92f);
+                    _btnPrimaryRect.sizeDelta = new Vector2(132f, 64f);
+                }
+                if (_btnUseToolRect != null)
+                {
+                    _btnUseToolRect.anchoredPosition = new Vector2(-95f, 170f);
+                    _btnUseToolRect.sizeDelta = new Vector2(132f, 64f);
+                }
+                if (_btnRotateRect != null)
+                {
+                    _btnRotateRect.anchoredPosition = new Vector2(-242f, 92f);
+                    _btnRotateRect.sizeDelta = new Vector2(134f, 58f);
+                }
+                if (_btnCycleToolRect != null)
+                {
+                    _btnCycleToolRect.anchoredPosition = new Vector2(-242f, 92f);
+                    _btnCycleToolRect.sizeDelta = new Vector2(118f, 52f);
+                }
+                if (_btnOptionsRect != null)
+                {
+                    _btnOptionsRect.anchoredPosition = new Vector2(-68f, -38f);
+                    _btnOptionsRect.sizeDelta = new Vector2(100f, 38f);
+                }
+            }
         }
 
         private void BuildTouchCanvas()
@@ -299,10 +448,10 @@ namespace MenuiserieFPS
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _canvas.sortingOrder = 50;
 
-            CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1179f, 544f); // Ratio paysage iPhone 16e
-            scaler.matchWidthOrHeight = 0.5f;
+            _scaler = canvasGo.AddComponent<CanvasScaler>();
+            _scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            _scaler.referenceResolution = new Vector2(1179f, 544f);
+            _scaler.matchWidthOrHeight = 0.5f;
 
             // Conteneur Safe Area (evite l'encoche / Dynamic Island et la barre Home iPhone 16e)
             GameObject safeGo = new GameObject("SafeAreaRoot");
@@ -344,28 +493,28 @@ namespace MenuiserieFPS
 
             // 2. Boutons contextuels minimalistes en bas a droite (Safe Area)
             (_btnPrimaryRect, _btnPrimaryLabel) = CreateContextualButton(
-                "Btn_ContextPrimary", "ATTRAPER", new Vector2(-95f, 92f), new Vector2(126f, 64f),
+                "Btn_ContextPrimary", "ATTRAPER", new Vector2(-95f, 92f), new Vector2(132f, 64f),
                 new Color(0.94f, 0.66f, 0.08f, 0.84f), new Color(0.12f, 0.08f, 0.04f, 1f));
 
             (_btnUseToolRect, _btnUseToolLabel) = CreateContextualButton(
-                "Btn_ContextUseTool", "UTILISER", new Vector2(-95f, 170f), new Vector2(126f, 64f),
+                "Btn_ContextUseTool", "UTILISER", new Vector2(-95f, 170f), new Vector2(132f, 64f),
                 new Color(0.22f, 0.68f, 0.36f, 0.86f), Color.white);
 
             (_btnRotateRect, _) = CreateContextualButton(
-                "Btn_ContextRotate45", "PIVOTER 45°", new Vector2(-238f, 92f), new Vector2(130f, 58f),
+                "Btn_ContextRotate45", "PIVOTER 45°", new Vector2(-242f, 92f), new Vector2(134f, 58f),
                 new Color(0.22f, 0.25f, 0.30f, 0.82f), Color.white);
 
             (_btnCycleToolRect, _) = CreateContextualButton(
-                "Btn_CycleTool", "OUTIL ↻", new Vector2(-238f, 92f), new Vector2(114f, 52f),
+                "Btn_CycleTool", "OUTIL ↻", new Vector2(-242f, 92f), new Vector2(118f, 52f),
                 new Color(0.20f, 0.15f, 0.11f, 0.72f), new Color(0.97f, 0.90f, 0.75f, 1f));
 
-            // Bouton discret retour menu en haut a droite (Safe Area)
-            (_btnMenuRect, _) = CreateContextualButton(
-                "Btn_ReturnMenu", "MENU", new Vector2(-64f, -40f), new Vector2(88f, 40f),
-                new Color(0.16f, 0.11f, 0.08f, 0.65f), new Color(0.97f, 0.90f, 0.75f, 1f),
+            // Bouton discret Pause / Options en haut a droite (Safe Area)
+            (_btnOptionsRect, _) = CreateContextualButton(
+                "Btn_InGameOptions", "OPTIONS", new Vector2(-68f, -38f), new Vector2(100f, 38f),
+                new Color(0.16f, 0.11f, 0.08f, 0.58f), new Color(0.97f, 0.90f, 0.75f, 0.92f),
                 anchorTopRight: true);
 
-            ApplySafeAreaIfNeeded();
+            ApplyOrientationAndSafeArea(force: true);
         }
 
         private (RectTransform rect, Text label) CreateContextualButton(
@@ -399,7 +548,7 @@ namespace MenuiserieFPS
             label.text = text;
             label.alignment = TextAnchor.MiddleCenter;
             label.fontStyle = FontStyle.Bold;
-            label.fontSize = 19;
+            label.fontSize = 18;
             label.color = textColor;
             label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             label.raycastTarget = false;

@@ -84,11 +84,6 @@
       font-size: 16px;
       font-weight: 600;
     }
-    @media (orientation: portrait) and (pointer: coarse) {
-      #rotate-hint {
-        display: flex;
-      }
-    }
   </style>
 </head>
 <body>
@@ -102,7 +97,7 @@
   </div>
 
   <div id="rotate-hint">
-    Tournez votre iPhone en mode paysage pour jouer
+    Tournez votre iPhone pour correspondre a l'orientation choisie
   </div>
 
   <script src="Build/Build_Web.loader.js"></script>
@@ -111,6 +106,54 @@
       var canvas = document.getElementById("unity-canvas");
       var overlay = document.getElementById("loading-overlay");
       var fill = document.getElementById("loading-bar-fill");
+      var rotateHint = document.getElementById("rotate-hint");
+
+      // 0 = Horizontal (Paysage), 1 = Vertical (Portrait), 2 = Auto (defaut : dynamique)
+      var currentOrientationMode = 2;
+
+      function isMobileTouch() {
+        return (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) ||
+               ("ontouchstart" in window) ||
+               (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+      }
+
+      function refreshOrientationHint() {
+        if (!rotateHint) return;
+        if (!isMobileTouch() || currentOrientationMode === 2) {
+          rotateHint.style.display = "none";
+          return;
+        }
+        var isPortrait = window.innerHeight > window.innerWidth;
+        if (currentOrientationMode === 0 && isPortrait) {
+          rotateHint.textContent = "Tournez votre iPhone en mode Horizontal (Paysage)";
+          rotateHint.style.display = "flex";
+        } else if (currentOrientationMode === 1 && !isPortrait) {
+          rotateHint.textContent = "Tournez votre iPhone en mode Vertical (Portrait)";
+          rotateHint.style.display = "flex";
+        } else {
+          rotateHint.style.display = "none";
+        }
+      }
+
+      window.setUnityOrientationMode = function (mode) {
+        currentOrientationMode = mode;
+        try {
+          if (screen.orientation) {
+            if (mode === 0 && screen.orientation.lock) {
+              screen.orientation.lock("landscape").catch(function () {});
+            } else if (mode === 1 && screen.orientation.lock) {
+              screen.orientation.lock("portrait").catch(function () {});
+            } else if (mode === 2 && screen.orientation.unlock) {
+              screen.orientation.unlock();
+            }
+          }
+        } catch (e) {}
+        refreshOrientationHint();
+      };
+
+      window.addEventListener("resize", refreshOrientationHint);
+      window.addEventListener("orientationchange", refreshOrientationHint);
+      refreshOrientationHint();
 
       // Plafonne devicePixelRatio a 2.0 pour maintenir 60 FPS sans chauffer sur iPhone 16e Safari iOS
       var cappedDpr = Math.min(window.devicePixelRatio || 1, 2);

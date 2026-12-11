@@ -6,15 +6,21 @@ namespace MenuiserieFPS
     /// <summary>
     /// Scie sur table fonctionnelle :
     /// - Cliquer sur Bouton_Marche_Arret allume/eteint la machine (rotation de Scie_Lame + son + vibration).
-    /// - Si la scie est allumee et qu'une Planche_Brute ou Poutre_Brute traverse le trigger de la lame,
-    ///   detruit la piece brute et fait apparaitre deux Demi_Planche (ou Demi_Poutre) de part et d'autre de la lame.
+    /// - En mode Preset Guide : coupe automatiquement aux cotes exactes du catalogue (2 moities 0,60 m).
+    /// - En mode Taille Libre Sur-Mesure : les curseurs/volants physiques (Scie_Curseur_Longueur, Scie_Volant_Angle)
+    ///   reglent la longueur de coupe (0,25 m a 1,10 m) et l'angle de coupe (0 deg a 45 deg).
     /// </summary>
-    public class TableSawMachine : MonoBehaviour
+    public class TableSawMachine : MonoBehaviour, IWorkshopMachineInteractable
     {
         [Header("Sous-pieces de la machine")]
         public Transform sawBlade;
         public Transform powerButton;
         public Collider bladeTriggerZone;
+
+        [Header("Reglages physiques (Mode Taille Libre)")]
+        public Transform lengthSliderVisual;
+        public Transform angleWheelVisual;
+        public TextMesh settingsLabelMesh;
 
         [Header("Prefabs de sortie apres decoupe")]
         public GameObject demiPlanchePrefab;
@@ -32,6 +38,9 @@ namespace MenuiserieFPS
         private Quaternion _buttonOffRot;
         private Quaternion _buttonOnRot;
         private Vector3 _bladeRestLocalPos;
+        private Quaternion _bladeBaseRot;
+        private Vector3 _sliderBaseLocalPos;
+        private Quaternion _angleWheelBaseRot;
         private ParticleSystem _sawdustVfx;
         private readonly HashSet<WoodCraftPiece> _processedPieces = new HashSet<WoodCraftPiece>();
 
@@ -58,7 +67,14 @@ namespace MenuiserieFPS
             }
 
             if (sawBlade != null)
+            {
                 _bladeRestLocalPos = sawBlade.localPosition;
+                _bladeBaseRot = sawBlade.localRotation;
+            }
+            if (lengthSliderVisual != null)
+                _sliderBaseLocalPos = lengthSliderVisual.localPosition;
+            if (angleWheelVisual != null)
+                _angleWheelBaseRot = angleWheelVisual.localRotation;
 
             _motorAudio = GetComponent<AudioSource>();
             if (_motorAudio == null)
@@ -72,6 +88,103 @@ namespace MenuiserieFPS
             }
 
             SetupSawdustParticles();
+        }
+
+        private void Start()
+        {
+            if (WoodCuttingSettings.Instance != null)
+                WoodCuttingSettings.Instance.OnSettingsChanged += RefreshCuttingSettingsVisuals;
+            RefreshCuttingSettingsVisuals();
+        }
+
+        private void OnDestroy()
+        {
+            if (WoodCuttingSettings.Instance != null)
+                WoodCuttingSettings.Instance.OnSettingsChanged -= RefreshCuttingSettingsVisuals;
+        }
+
+        public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
+        {
+            WoodCuttingSettings settings = WoodCuttingSettings.Instance;
+            bool freeMode = settings != null && settings.currentMode == WoodCuttingMode.TailleLibre;
+
+            if (actionTag == "saw_length")
+            {
+                if (!freeMode) return "MODE PRESET (OPTIONS)";
+                return $"LONGUEUR : {Mathf.RoundToInt(settings.freeCutLengthMeters * 100f)} cm";
+            }
+            if (actionTag == "saw_angle")
+            {
+                if (!freeMode) return "MODE PRESET (OPTIONS)";
+                return $"ANGLE : {Mathf.RoundToInt(settings.freeCutAngleDegrees)}°";
+            }
+            return IsRunning ? "ARRETER SCIE" : "ALLUMER SCIE";
+        }
+
+        public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
+        {
+            WoodCuttingSettings settings = WoodCuttingSettings.Instance;
+            bool freeMode = settings != null && settings.currentMode == WoodCuttingMode.TailleLibre;
+
+            if (actionTag == "saw_length")
+            {
+                if (!freeMode)
+                {
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.5f);
+                    return true;
+                }
+                settings.CycleCutLength();
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.65f);
+                return true;
+            }
+
+            if (actionTag == "saw_angle")
+            {
+                if (!freeMode)
+                {
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.5f);
+                    return true;
+                }
+                settings.CycleCutAngle();
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.65f);
+                return true;
+            }
+
+            if (actionTag == "default")
+            {
+                TogglePower();
+                return true;
+            }
+
+            return false;
+        }
+
+        public void RefreshCuttingSettingsVisuals()
+        {
+            WoodCuttingSettings settings = WoodCuttingSettings.Instance;
+            bool freeMode = settings != null && settings.currentMode == WoodCuttingMode.TailleLibre;
+            float angleDeg = freeMode ? settings.freeCutAngleDegrees : 0f;
+            float lengthM = freeMode ? settings.freeCutLengthMeters : 0.60f;
+
+            if (lengthSliderVisual != null)
+            {
+                float norm = Mathf.InverseLerp(0.25f, 1.10f, lengthM);
+                lengthSliderVisual.localPosition = _sliderBaseLocalPos + new Vector3(Mathf.Lerp(-0.20f, 0.20f, norm), 0f, 0f);
+            }
+            if (angleWheelVisual != null)
+            {
+                angleWheelVisual.localRotation = _angleWheelBaseRot * Quaternion.Euler(0f, 0f, -angleDeg * 4f);
+            }
+            if (sawBlade != null && !IsRunning)
+            {
+                sawBlade.localRotation = _bladeBaseRot * Quaternion.Euler(0f, 0f, angleDeg);
+            }
+            if (settingsLabelMesh != null)
+            {
+                settingsLabelMesh.text = freeMode
+                    ? $"SCIE (LIBRE)\nL:{Mathf.RoundToInt(lengthM * 100f)}cm | {Mathf.RoundToInt(angleDeg)}°"
+                    : "SCIE SUR TABLE\nPRESET GUIDE";
+            }
         }
 
         private void Update()
@@ -107,21 +220,23 @@ namespace MenuiserieFPS
             else
             {
                 _motorAudio.Stop();
+                RefreshCuttingSettingsVisuals();
             }
         }
 
         public void HandleWoodEnteredBlade(WoodCraftPiece piece)
         {
             if (!IsRunning || piece == null || piece.IsSnapped) return;
-            if (piece.pieceType != WoodPieceType.PlancheBrute && piece.pieceType != WoodPieceType.PoutreBrute)
+            if (piece.pieceType != WoodPieceType.PlancheBrute
+                && piece.pieceType != WoodPieceType.PoutreBrute
+                && piece.pieceType != WoodPieceType.PlancheLongue
+                && piece.pieceType != WoodPieceType.PoutreCarree)
                 return;
 
             if (!_processedPieces.Add(piece)) return;
 
-            GameObject halfPrefab = piece.pieceType == WoodPieceType.PlancheBrute
-                ? demiPlanchePrefab
-                : demiPoutrePrefab;
-
+            bool isBeam = piece.pieceType == WoodPieceType.PoutreBrute || piece.pieceType == WoodPieceType.PoutreCarree;
+            GameObject halfPrefab = isBeam ? demiPoutrePrefab : demiPlanchePrefab;
             if (halfPrefab == null) return;
 
             FPSInteractionController fps = FindAnyObjectByType<FPSInteractionController>();
@@ -145,8 +260,24 @@ namespace MenuiserieFPS
                 srcData.hasPrecisionCut = true;
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, cutCenter, 0.5f);
             }
-            SpawnHalfPiece(halfPrefab, leftPos, spawnRot, -splitAxis, srcData);
-            SpawnHalfPiece(halfPrefab, rightPos, spawnRot, splitAxis, srcData);
+
+            WoodCuttingSettings settings = WoodCuttingSettings.Instance;
+            bool freeMode = settings != null && settings.currentMode == WoodCuttingMode.TailleLibre;
+
+            if (freeMode)
+            {
+                float primaryLen = Mathf.Clamp(settings.freeCutLengthMeters, 0.25f, 1.05f);
+                float offcutLen = Mathf.Clamp(1.20f - primaryLen, 0.15f, 0.95f);
+                float cutAngle = settings.freeCutAngleDegrees;
+
+                SpawnHalfPiece(halfPrefab, leftPos, spawnRot, -splitAxis, srcData, customSized: true, lengthM: primaryLen, angleDeg: cutAngle);
+                SpawnHalfPiece(halfPrefab, rightPos, spawnRot, splitAxis, srcData, customSized: true, lengthM: offcutLen, angleDeg: cutAngle);
+            }
+            else
+            {
+                SpawnHalfPiece(halfPrefab, leftPos, spawnRot, -splitAxis, srcData, customSized: false, lengthM: 0.60f, angleDeg: 0f);
+                SpawnHalfPiece(halfPrefab, rightPos, spawnRot, splitAxis, srcData, customSized: false, lengthM: 0.60f, angleDeg: 0f);
+            }
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCutClip, cutCenter, 0.9f);
             if (_sawdustVfx != null)
@@ -158,20 +289,55 @@ namespace MenuiserieFPS
             Destroy(piece.gameObject);
         }
 
-        private void SpawnHalfPiece(GameObject prefab, Vector3 pos, Quaternion rot, Vector3 pushDir, WoodData srcData)
+        private void SpawnHalfPiece(
+            GameObject prefab, Vector3 pos, Quaternion rot, Vector3 pushDir, WoodData srcData,
+            bool customSized, float lengthM, float angleDeg)
         {
             GameObject half = Instantiate(prefab, pos, rot);
-            half.name = prefab.name;
+            half.name = customSized ? $"{prefab.name}_Libre" : prefab.name;
 
-            if (srcData != null)
+            if (customSized)
             {
-                WoodData dstData = half.GetComponent<WoodData>() ?? half.AddComponent<WoodData>();
+                float scaleX = Mathf.Clamp(lengthM / 0.60f, 0.25f, 1.85f);
+                Vector3 ls = half.transform.localScale;
+                half.transform.localScale = new Vector3(ls.x * scaleX, ls.y, ls.z);
+            }
+
+            WoodData dstData = half.GetComponent<WoodData>() ?? half.AddComponent<WoodData>();
+            if (srcData != null)
                 dstData.CopyMetadataFrom(srcData);
+
+            if (customSized)
+            {
+                dstData.isCustomSized = true;
+                dstData.customLengthM = lengthM;
+                dstData.customCutAngleDeg = angleDeg;
+                if (angleDeg > 0.5f)
+                    AddBevelCutIndicator(half.transform, angleDeg);
             }
 
             Rigidbody rb = half.GetComponent<Rigidbody>();
             if (rb != null)
                 rb.AddForce((pushDir + Vector3.up * 0.35f).normalized * splitOutwardImpulse, ForceMode.Impulse);
+        }
+
+        private static void AddBevelCutIndicator(Transform piece, float angleDeg)
+        {
+            GameObject bevel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bevel.name = "CutLine_BevelIndicator";
+            Destroy(bevel.GetComponent<Collider>());
+            bevel.transform.SetParent(piece, false);
+            bevel.transform.localPosition = new Vector3(0.28f, 0.017f, 0f);
+            bevel.transform.localRotation = Quaternion.Euler(0f, angleDeg, 0f);
+            bevel.transform.localScale = new Vector3(0.012f, 0.003f, 0.14f);
+
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (lit != null)
+            {
+                Material m = new Material(lit) { name = "Mat_BevelCut", enableInstancing = true };
+                m.SetColor("_BaseColor", new Color(0.95f, 0.68f, 0.08f, 1f));
+                bevel.GetComponent<Renderer>().sharedMaterial = m;
+            }
         }
 
         private void SetupSawdustParticles()

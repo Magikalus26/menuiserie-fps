@@ -60,7 +60,19 @@ namespace MenuiserieFPS
             _audioSource.playOnAwake = false;
 
             SetupLightParticles();
+        }
+
+        private void Start()
+        {
+            if (WoodCuttingSettings.Instance != null)
+                WoodCuttingSettings.Instance.OnSettingsChanged += UpdateMotifLabel;
             UpdateMotifLabel();
+        }
+
+        private void OnDestroy()
+        {
+            if (WoodCuttingSettings.Instance != null)
+                WoodCuttingSettings.Instance.OnSettingsChanged -= UpdateMotifLabel;
         }
 
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
@@ -223,7 +235,18 @@ namespace MenuiserieFPS
                 WoodData data = MountedPiece.GetComponent<WoodData>();
                 if (data == null) data = MountedPiece.gameObject.AddComponent<WoodData>();
                 data.MarkCncMachined(SelectedMotif);
-                AddMachinedVisualGroove(MountedPiece.transform, SelectedMotif);
+
+                WoodCuttingSettings settings = WoodCuttingSettings.Instance;
+                bool freeMode = settings != null && settings.currentMode == WoodCuttingMode.TailleLibre;
+                float lengthScale = freeMode ? Mathf.Clamp(settings.freeCutLengthMeters / 0.60f, 0.45f, 1.5f) : 1f;
+                float angleDeg = freeMode ? settings.freeCutAngleDegrees : 0f;
+                if (freeMode)
+                {
+                    data.isCustomSized = true;
+                    data.customLengthM = settings.freeCutLengthMeters;
+                    data.customCutAngleDeg = angleDeg;
+                }
+                AddMachinedVisualGroove(MountedPiece.transform, SelectedMotif, lengthScale, angleDeg);
 
                 if (MountedPiece.Rb != null)
                     MountedPiece.Rb.isKinematic = false;
@@ -233,7 +256,7 @@ namespace MenuiserieFPS
             }
         }
 
-        private static void AddMachinedVisualGroove(Transform piece, CNCMotif motif)
+        private static void AddMachinedVisualGroove(Transform piece, CNCMotif motif, float lengthScale = 1f, float angleDeg = 0f)
         {
             if (piece.Find("MachinedDetail_CNC") != null) return;
             Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
@@ -245,16 +268,26 @@ namespace MenuiserieFPS
             Destroy(groove.GetComponent<Collider>());
             groove.transform.SetParent(piece, false);
             groove.transform.localPosition = new Vector3(0f, 0.016f, 0f);
-            groove.transform.localScale = motif == CNCMotif.Rainure
+            groove.transform.localRotation = Quaternion.Euler(0f, angleDeg, 0f);
+            Vector3 baseScale = motif == CNCMotif.Rainure
                 ? new Vector3(0.56f, 0.004f, 0.028f)
                 : (motif == CNCMotif.Mortaise ? new Vector3(0.32f, 0.004f, 0.22f) : new Vector3(0.52f, 0.004f, 0.34f));
+            groove.transform.localScale = new Vector3(baseScale.x * lengthScale, baseScale.y, baseScale.z);
             groove.GetComponent<Renderer>().sharedMaterial = grooveMat;
         }
 
         private void UpdateMotifLabel()
         {
-            if (motifLabelMesh != null)
+            if (motifLabelMesh == null) return;
+            WoodCuttingSettings settings = WoodCuttingSettings.Instance;
+            if (settings != null && settings.currentMode == WoodCuttingMode.TailleLibre)
+            {
+                motifLabelMesh.text = $"CNC (LIBRE)\n{GetMotifShortName(SelectedMotif)} {Mathf.RoundToInt(settings.freeCutLengthMeters * 100f)}cm/{Mathf.RoundToInt(settings.freeCutAngleDegrees)}°";
+            }
+            else
+            {
                 motifLabelMesh.text = $"CNC 3 AXES\n{GetMotifShortName(SelectedMotif)}";
+            }
         }
 
         private static string GetMotifShortName(CNCMotif m)

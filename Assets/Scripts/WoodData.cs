@@ -51,6 +51,12 @@ namespace MenuiserieFPS
         public bool hasGlueApplied;
         public bool isGluedAndClamped;
 
+        [Header("Cotes personnalisees (Mode Taille Libre Sur-Mesure)")]
+        public bool isCustomSized;
+        public float customThicknessCm = 3f;
+        public float customLengthM = 0.60f;
+        public float customCutAngleDeg = 0f;
+
         [Header("Palette partagee des 5 essences (assignation automatique)")]
         public Material matPin;
         public Material matHetre;
@@ -150,6 +156,7 @@ namespace MenuiserieFPS
             if (isDrilled) mult *= 1.08f;
             if (hasPrecisionCut) mult *= 1.10f;
             if (isGluedAndClamped) mult *= 1.12f;
+            if (isCustomSized) mult *= 1.08f;
             return mult;
         }
 
@@ -198,6 +205,10 @@ namespace MenuiserieFPS
             hasPrecisionCut = source.hasPrecisionCut;
             hasGlueApplied = source.hasGlueApplied;
             isGluedAndClamped = source.isGluedAndClamped;
+            isCustomSized = source.isCustomSized;
+            customThicknessCm = source.customThicknessCm;
+            customLengthM = source.customLengthM;
+            customCutAngleDeg = source.customCutAngleDeg;
             matPin = source.matPin;
             matHetre = source.matHetre;
             matChene = source.matChene;

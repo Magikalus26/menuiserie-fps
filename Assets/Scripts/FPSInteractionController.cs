@@ -51,6 +51,8 @@ namespace MenuiserieFPS
         public bool GameplayEnabled { get; private set; }
         public PowerDrillTool EquippedTool { get; private set; }
         public GameObject HeldObject => _heldRb != null ? _heldRb.gameObject : null;
+        public bool IsHoldingObject => _heldRb != null;
+        public Collider CurrentHitCollider => _lastHasHit ? _lastHit.collider : null;
         public InteractionContextInfo CurrentContext { get; private set; }
 
         // Entrees injectees par MobileTouchControls (Safari iOS / ecran tactile)
@@ -73,7 +75,6 @@ namespace MenuiserieFPS
         private Quaternion _heldTargetRot;
 
         // Retour diegetique au survol
-        private DiegeticHighlight _currentHighlight;
         private ScrewSocket _currentHoveredSocket;
         private RaycastHit _lastHit;
         private bool _lastHasHit;
@@ -834,19 +835,6 @@ namespace MenuiserieFPS
                 if (_currentHoveredSocket != null)
                     _currentHoveredSocket.SetHovered(true);
             }
-
-            DiegeticHighlight hl = null;
-            if (col != null && _heldRb == null)
-                hl = col.GetComponentInParent<DiegeticHighlight>();
-
-            if (hl != _currentHighlight)
-            {
-                if (_currentHighlight != null)
-                    _currentHighlight.SetHighlighted(false);
-                _currentHighlight = hl;
-                if (_currentHighlight != null)
-                    _currentHighlight.SetHighlighted(true);
-            }
         }
 
         private void ClearHoverFeedback()
@@ -855,11 +843,6 @@ namespace MenuiserieFPS
             {
                 _currentHoveredSocket.SetHovered(false);
                 _currentHoveredSocket = null;
-            }
-            if (_currentHighlight != null)
-            {
-                _currentHighlight.SetHighlighted(false);
-                _currentHighlight = null;
             }
         }
 
