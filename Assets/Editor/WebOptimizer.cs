@@ -15,12 +15,16 @@ namespace MenuiserieFPS.Editor
     /// </summary>
     public static class WebOptimizer
     {
-        // Seules ces 3 petites pieces sont fusionnees a l'execution via Mesh.CombineMeshes
+        // Seules ces pieces de bois/vis combinees en meuble fini via Mesh.CombineMeshes gardent Read/Write
         private static readonly HashSet<string> RuntimeCombinableModels = new HashSet<string>
         {
             "Demi_Planche",
             "Demi_Poutre",
-            "Vis_Bois"
+            "Vis_Bois",
+            "Poutre_Carree",
+            "Planche_Longue",
+            "Panneau_Large",
+            "Pied_Tourne_Rond"
         };
 
         [MenuItem("Tools/Apply Web & iPhone 16e Release Settings")]

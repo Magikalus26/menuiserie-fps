@@ -133,6 +133,9 @@ namespace MenuiserieFPS
         public void TriggerTouchPrimaryAction()
         {
             if (!GameplayEnabled) return;
+            // Si on vise une machine en tenant une piece de bois, on interagit directement avec la machine
+            if (_heldRb != null && _lastHasHit && TryInteractWithMachine(_lastHit.collider))
+                return;
             if (_heldRb != null)
             {
                 ReleaseHeldObject();
@@ -404,6 +407,11 @@ namespace MenuiserieFPS
 
         private bool TryPrimaryPressAction(bool hasHit, RaycastHit hit)
         {
+            // 0. Interaction avec les 5 nouvelles machines (CNC, Raboteuse, Tour, Ponceuse, Perceuse a colonne)
+            //    fonctionne aussi bien les mains libres qu'en portant une piece de bois !
+            if (hasHit && TryInteractWithMachine(hit.collider))
+                return true;
+
             if (_heldRb == null && hasHit)
             {
                 TableSawSwitchProxy sawSwitch = hit.collider.GetComponentInParent<TableSawSwitchProxy>();
@@ -461,6 +469,23 @@ namespace MenuiserieFPS
             return false;
         }
 
+        private bool TryInteractWithMachine(Collider col)
+        {
+            if (col == null) return false;
+            MachineButtonProxy proxy = col.GetComponentInParent<MachineButtonProxy>();
+            if (proxy != null && proxy.Machine != null)
+            {
+                return proxy.Machine.Interact(this, _heldWood, proxy.actionTag);
+            }
+
+            IWorkshopMachineInteractable machine = col.GetComponentInParent<IWorkshopMachineInteractable>();
+            if (machine != null)
+            {
+                return machine.Interact(this, _heldWood, "default");
+            }
+            return false;
+        }
+
         private void UpdateInteractionContext(Collider col)
         {
             var info = new InteractionContextInfo
@@ -471,6 +496,27 @@ namespace MenuiserieFPS
                 CanGrabOrInteract = false,
                 PrimaryActionLabel = ""
             };
+
+            if (col != null)
+            {
+                MachineButtonProxy proxy = col.GetComponentInParent<MachineButtonProxy>();
+                if (proxy != null && proxy.Machine != null)
+                {
+                    info.CanGrabOrInteract = true;
+                    info.PrimaryActionLabel = proxy.Machine.GetActionLabel(_heldWood, proxy.actionTag);
+                    CurrentContext = info;
+                    return;
+                }
+
+                IWorkshopMachineInteractable machine = col.GetComponentInParent<IWorkshopMachineInteractable>();
+                if (machine != null && (_heldWood != null || _heldRb == null))
+                {
+                    info.CanGrabOrInteract = true;
+                    info.PrimaryActionLabel = machine.GetActionLabel(_heldWood, "default");
+                    CurrentContext = info;
+                    return;
+                }
+            }
 
             if (_heldRb != null)
             {

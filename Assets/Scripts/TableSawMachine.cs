@@ -139,8 +139,9 @@ namespace MenuiserieFPS
             Vector3 leftPos = new Vector3(cutCenter.x, spawnY, cutCenter.z) - splitAxis * splitLateralOffset;
             Vector3 rightPos = new Vector3(cutCenter.x, spawnY, cutCenter.z) + splitAxis * splitLateralOffset;
 
-            SpawnHalfPiece(halfPrefab, leftPos, spawnRot, -splitAxis);
-            SpawnHalfPiece(halfPrefab, rightPos, spawnRot, splitAxis);
+            WoodData srcData = piece.GetComponent<WoodData>();
+            SpawnHalfPiece(halfPrefab, leftPos, spawnRot, -splitAxis, srcData);
+            SpawnHalfPiece(halfPrefab, rightPos, spawnRot, splitAxis, srcData);
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCutClip, cutCenter, 0.9f);
             if (_sawdustVfx != null)
@@ -152,10 +153,16 @@ namespace MenuiserieFPS
             Destroy(piece.gameObject);
         }
 
-        private void SpawnHalfPiece(GameObject prefab, Vector3 pos, Quaternion rot, Vector3 pushDir)
+        private void SpawnHalfPiece(GameObject prefab, Vector3 pos, Quaternion rot, Vector3 pushDir, WoodData srcData)
         {
             GameObject half = Instantiate(prefab, pos, rot);
             half.name = prefab.name;
+
+            if (srcData != null)
+            {
+                WoodData dstData = half.GetComponent<WoodData>() ?? half.AddComponent<WoodData>();
+                dstData.CopyMetadataFrom(srcData);
+            }
 
             Rigidbody rb = half.GetComponent<Rigidbody>();
             if (rb != null)
@@ -173,6 +180,7 @@ namespace MenuiserieFPS
             var main = _sawdustVfx.main;
             main.playOnAwake = false;
             main.loop = false;
+            main.maxParticles = 30;
             main.duration = 0.25f;
             main.startLifetime = 0.45f;
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.0f);

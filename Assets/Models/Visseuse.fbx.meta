@@ -12,6 +12,31 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Bois_Chene
+    second: {fileID: 2100000, guid: dcf62f34a36e046409eeaba0f19f1088, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Bois_Erable
+    second: {fileID: 2100000, guid: d93cf402c73f2484b8a7add711600c97, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Bois_Hetre
+    second: {fileID: 2100000, guid: 4c185454cc708304eb054ed85a6c6d7d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Bois_Noyer
+    second: {fileID: 2100000, guid: 8065fdcd73d93224bacffa4261c22a2d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Bois_Pin
+    second: {fileID: 2100000, guid: bf5369fd610721e4c9a548a6da95a6c0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Chene_Moyen
     second: {fileID: 2100000, guid: acb8897c3772cb3409d7d4dc34d9771e, type: 2}
   - first:

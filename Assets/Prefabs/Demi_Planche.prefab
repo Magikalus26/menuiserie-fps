@@ -48,6 +48,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: df0e70a942152354a8969a88d6b9e38b, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: bf5369fd610721e4c9a548a6da95a6c0, type: 2}
     - target: {fileID: 919132149155446097, guid: df0e70a942152354a8969a88d6b9e38b, type: 3}
       propertyPath: m_Name
       value: Demi_Planche
@@ -65,6 +69,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: df0e70a942152354a8969a88d6b9e38b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2037535902583564116}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: df0e70a942152354a8969a88d6b9e38b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5394417099744832924}
   m_SourcePrefab: {fileID: 100100000, guid: df0e70a942152354a8969a88d6b9e38b, type: 3}
 --- !u!1 &288961967244099959 stripped
 GameObject:
@@ -132,4 +139,29 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.WoodCraftPiece
   pieceType: 1
-  snapSearchRadius: 0.65
+  snapSearchRadius: 0.8
+--- !u!114 &5394417099744832924
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 288961967244099959}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 056cba653fb514345865c753ef6815da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.WoodData
+  species: 0
+  state: 0
+  isPlaned: 0
+  isCncMachined: 0
+  appliedMotif: 0
+  isTurned: 0
+  isSanded: 0
+  isDrilled: 0
+  matPin: {fileID: 2100000, guid: bf5369fd610721e4c9a548a6da95a6c0, type: 2}
+  matHetre: {fileID: 2100000, guid: 4c185454cc708304eb054ed85a6c6d7d, type: 2}
+  matChene: {fileID: 2100000, guid: dcf62f34a36e046409eeaba0f19f1088, type: 2}
+  matErable: {fileID: 2100000, guid: d93cf402c73f2484b8a7add711600c97, type: 2}
+  matNoyer: {fileID: 2100000, guid: 8065fdcd73d93224bacffa4261c22a2d, type: 2}

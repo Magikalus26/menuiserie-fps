@@ -8,13 +8,17 @@ namespace MenuiserieFPS
         PlancheBrute,
         DemiPlanche,
         PoutreBrute,
-        DemiPoutre
+        DemiPoutre,
+        BoisMassifBrut,
+        PoutreCarree,
+        PlancheLongue,
+        PanneauLarge,
+        PiedTourneRond
     }
 
     /// <summary>
-    /// Represente une piece de bois manipulable dans l'atelier.
-    /// Gere l'apercu fantome (Snap Preview) a l'approche d'une piece compatible
-    /// et le verrouillage dans un assemblage de Tabouret.
+    /// Piece de bois manipulable dans l'atelier, compatible avec les 5 machines
+    /// et les 3 plans d'assemblage (Tabouret, Table Basse Sculptee, Commode/Etagere Massive).
     /// </summary>
     public class WoodCraftPiece : MonoBehaviour
     {
@@ -22,9 +26,10 @@ namespace MenuiserieFPS
         public WoodPieceType pieceType = WoodPieceType.PlancheBrute;
 
         [Header("Parametres d'assemblage")]
-        [SerializeField] private float snapSearchRadius = 0.65f;
+        [SerializeField] private float snapSearchRadius = 0.80f;
 
         public Rigidbody Rb { get; private set; }
+        public WoodData Data { get; private set; }
         public bool IsSnapped => CurrentAssembly != null;
         public StoolAssembly CurrentAssembly { get; internal set; }
         public int AssignedSlotIndex { get; internal set; } = -1;
@@ -32,6 +37,7 @@ namespace MenuiserieFPS
         private GameObject _ghostPreview;
         private StoolAssembly _candidateAssembly;
         private WoodCraftPiece _candidateAnchorPiece;
+        private FurnitureRecipeType _candidateRecipe;
         private int _candidateSlotIndex = -1;
         private Vector3 _candidateWorldPos;
         private Quaternion _candidateWorldRot;
@@ -42,6 +48,10 @@ namespace MenuiserieFPS
         private void Awake()
         {
             Rb = GetComponent<Rigidbody>();
+            Data = GetComponent<WoodData>();
+            if (Data == null)
+                Data = gameObject.AddComponent<WoodData>();
+
             if (GetComponent<DiegeticHighlight>() == null)
                 gameObject.AddComponent<DiegeticHighlight>();
         }
@@ -58,7 +68,13 @@ namespace MenuiserieFPS
             HideSnapPreview();
         }
 
-        public bool IsAssemblable => pieceType == WoodPieceType.DemiPlanche || pieceType == WoodPieceType.DemiPoutre;
+        public bool IsAssemblable =>
+            pieceType == WoodPieceType.DemiPlanche
+            || pieceType == WoodPieceType.DemiPoutre
+            || pieceType == WoodPieceType.PanneauLarge
+            || pieceType == WoodPieceType.PiedTourneRond
+            || pieceType == WoodPieceType.PlancheLongue
+            || pieceType == WoodPieceType.PoutreCarree;
 
         public void UpdateSnapPreview()
         {
@@ -74,39 +90,44 @@ namespace MenuiserieFPS
 
             float bestDist = snapSearchRadius;
 
+            // 1. Chercher un assemblage existant compatible (Tabouret, Table Basse ou Commode Massive)
             foreach (StoolAssembly assembly in StoolAssembly.ActiveAssemblies)
             {
                 if (assembly == null || assembly.IsCompleted) continue;
 
-                if (assembly.TryFindBestOpenSlot(pieceType, transform.position, bestDist,
+                if (assembly.TryFindBestOpenSlot(this, transform.position, bestDist,
                     out int slotIdx, out Vector3 worldPos, out Quaternion worldRot, out float dist))
                 {
                     bestDist = dist;
                     _candidateAssembly = assembly;
                     _candidateAnchorPiece = null;
+                    _candidateRecipe = assembly.RecipeType;
                     _candidateSlotIndex = slotIdx;
                     _candidateWorldPos = worldPos;
                     _candidateWorldRot = worldRot;
                 }
             }
 
+            // 2. Sinon, chercher une piece ancre libre pour demarrer l'une des 3 recettes
             if (_candidateAssembly == null)
             {
                 foreach (WoodCraftPiece other in ActivePieces)
                 {
                     if (other == null || other == this || other.IsSnapped) continue;
-                    if (other.pieceType != WoodPieceType.DemiPlanche) continue;
+
+                    if (!StoolAssembly.TryResolveRecipeFromPair(other, this, out FurnitureRecipeType recipe, out int targetSlot))
+                        continue;
 
                     float dist = Vector3.Distance(transform.position, other.transform.position);
                     if (dist > bestDist) continue;
 
-                    int targetSlot = pieceType == WoodPieceType.DemiPlanche ? 1 : 2;
                     StoolAssembly.ComputeSlotTransformFromAnchor(
-                        other.transform.position, other.transform.rotation, targetSlot,
+                        recipe, other.transform.position, other.transform.rotation, targetSlot,
                         out Vector3 slotPos, out Quaternion slotRot);
 
                     bestDist = dist;
                     _candidateAnchorPiece = other;
+                    _candidateRecipe = recipe;
                     _candidateSlotIndex = targetSlot;
                     _candidateWorldPos = slotPos;
                     _candidateWorldRot = slotRot;
@@ -130,14 +151,12 @@ namespace MenuiserieFPS
             StoolAssembly targetAssembly = _candidateAssembly;
             if (targetAssembly == null && _candidateAnchorPiece != null)
             {
-                targetAssembly = StoolAssembly.CreateFromAnchor(_candidateAnchorPiece, screwPrefab);
+                targetAssembly = StoolAssembly.CreateFromAnchor(_candidateAnchorPiece, _candidateRecipe, screwPrefab);
             }
 
             bool snapped = false;
             if (targetAssembly != null)
-            {
                 snapped = targetAssembly.AttachPiece(this, _candidateSlotIndex);
-            }
 
             HideSnapPreview();
             return snapped;
@@ -176,17 +195,6 @@ namespace MenuiserieFPS
                 mr.receiveShadows = false;
                 ghost.transform.localScale = srcFilter.transform.lossyScale;
             }
-            else
-            {
-                GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(cube.GetComponent<Collider>());
-                cube.transform.SetParent(ghost.transform, false);
-                cube.transform.localScale = pieceType == WoodPieceType.DemiPlanche
-                    ? new Vector3(0.60f, 0.03f, 0.15f)
-                    : new Vector3(0.60f, 0.08f, 0.08f);
-                cube.GetComponent<Renderer>().sharedMaterial = GetGhostMaterial();
-            }
-
             return ghost;
         }
 
