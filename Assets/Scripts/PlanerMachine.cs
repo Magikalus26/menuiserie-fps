@@ -166,7 +166,9 @@ namespace MenuiserieFPS
 
             if (IsPlaning && _activeRawPiece != null)
             {
-                _feedTimer += Time.deltaTime;
+                float dustSpd = DustExtractorMachine.CurrentSpeedMultiplier;
+                DustExtractorMachine.NotifyMachiningWork(Time.deltaTime);
+                _feedTimer += Time.deltaTime * dustSpd;
                 float t = Mathf.Clamp01(_feedTimer / feedDuration);
                 Vector3 localPos = new Vector3(Mathf.Lerp(-0.50f, 0.50f, t), 0.91f, 0f);
                 _activeRawPiece.transform.SetPositionAndRotation(transform.TransformPoint(localPos), transform.rotation);

@@ -173,7 +173,9 @@ namespace MenuiserieFPS
         {
             if (!IsMachining) return;
 
-            _cycleTimer += Time.deltaTime;
+            float dustSpd = DustExtractorMachine.CurrentSpeedMultiplier;
+            DustExtractorMachine.NotifyMachiningWork(Time.deltaTime);
+            _cycleTimer += Time.deltaTime * dustSpd;
             float t = Mathf.Clamp01(_cycleTimer / cycleDuration);
 
             // Calcul de trajectoire 3 axes reelle selon le motif selectionne

@@ -52,6 +52,16 @@ namespace MenuiserieFPS
         public void DeliverFurniture(FinishedFurniture furniture)
         {
             if (furniture == null || furniture.isDelivered) return;
+
+            // Si une commande villageoise correspond, on la valide avec sa recompense majoree (+40 %) !
+            if (VillageOrderBoard.Instance != null && VillageOrderBoard.Instance.TryFulfillWithFurniture(furniture))
+            {
+                DeliveredCount += 1;
+                _pulseTimer = 0.4f;
+                UpdateCounterDisplay();
+                return;
+            }
+
             furniture.isDelivered = true;
 
             FPSInteractionController fps = FindAnyObjectByType<FPSInteractionController>();

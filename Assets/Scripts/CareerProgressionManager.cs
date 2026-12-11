@@ -11,7 +11,10 @@ namespace MenuiserieFPS
         Ponceuse = 2,
         PerceuseColonne = 3,
         TourABois = 4,
-        FraiseuseCNC = 5
+        FraiseuseCNC = 5,
+        ScieRuban = 6,
+        ScieOnglet = 7,
+        AspirateurCopeaux = 8
     }
 
     /// <summary>
@@ -39,11 +42,17 @@ namespace MenuiserieFPS
         public int ownedHouseIndex = 0;
         public bool ownsVan = false;
 
+        [Header("Stock Materiaux Avances (Contreplaque, Verre, Tissu, Charnieres)")]
+        public int plywoodCount = 0;
+        public int glassCount = 0;
+        public int fabricCount = 0;
+        public int hingesCount = 0;
+
         [Header("Points de sommeil / reapparition (0 = Caravane, 1..5 = Maisons)")]
         public Transform[] homeSpawnPoints = new Transform[6];
 
         [Header("Machines d'atelier verrouillables (index = WorkshopMachineId)")]
-        public GameObject[] machineObjects = new GameObject[6];
+        public GameObject[] machineObjects = new GameObject[9];
 
         [Header("Registre diegetique du bureau d'atelier")]
         public TextMesh officeLedgerText;
@@ -76,10 +85,13 @@ namespace MenuiserieFPS
             "Ponceuse a Bande",
             "Perceuse a Colonne",
             "Tour a Bois",
-            "Fraiseuse CNC 3 Axes"
+            "Fraiseuse CNC 3 Axes",
+            "Scie a Ruban",
+            "Scie a Onglet 45°",
+            "Aspirateur a Copeaux"
         };
 
-        public static readonly int[] MachinePrices = { 220, 320, 260, 280, 340, 650 };
+        public static readonly int[] MachinePrices = { 220, 320, 260, 280, 340, 650, 290, 240, 190 };
 
         private void Awake()
         {
@@ -303,8 +315,76 @@ namespace MenuiserieFPS
                 player != null ? player.transform.position : transform.position, 0.7f);
         }
 
+        public void AddAdvancedMaterial(string kind, int amount = 1)
+        {
+            if (kind == "plywood") plywoodCount += amount;
+            else if (kind == "glass") glassCount += amount;
+            else if (kind == "fabric") fabricCount += amount;
+            else if (kind == "hinges") hingesCount += amount;
+            NotifyChanged();
+        }
+
+        public void ConsumeAdvancedMaterials(int plywood, int glass, int fabric, int hinges)
+        {
+            plywoodCount = Mathf.Max(0, plywoodCount - plywood);
+            glassCount = Mathf.Max(0, glassCount - glass);
+            fabricCount = Mathf.Max(0, fabricCount - fabric);
+            hingesCount = Mathf.Max(0, hingesCount - hinges);
+            NotifyChanged();
+        }
+
+        public void ApplyLoadedSaveData(SaveGameData data)
+        {
+            if (data == null) return;
+            cash = data.cash;
+            bankBalance = data.bankBalance;
+            loanDebt = data.loanDebt;
+            dayNumber = Mathf.Max(1, data.dayNumber);
+            energy = Mathf.Clamp(data.energy, 5f, 100f);
+            totalFurnitureSold = data.totalFurnitureSold;
+            ownedHouseIndex = Mathf.Clamp(data.ownedHouseIndex, 0, HouseNames.Length - 1);
+            ownsVan = data.ownsVan;
+            plywoodCount = data.plywoodCount;
+            glassCount = data.glassCount;
+            fabricCount = data.fabricCount;
+            hingesCount = data.hingesCount;
+
+            _unlockedTools.Clear();
+            if (data.unlockedTools != null && data.unlockedTools.Count > 0)
+            {
+                for (int i = 0; i < data.unlockedTools.Count; i++)
+                    _unlockedTools.Add((WorkshopToolType)data.unlockedTools[i]);
+            }
+            else
+            {
+                _unlockedTools.Add(WorkshopToolType.ScieAMain);
+                _unlockedTools.Add(WorkshopToolType.RabotBois);
+                _unlockedTools.Add(WorkshopToolType.CiseauBois);
+            }
+
+            _unlockedMachines.Clear();
+            if (data.unlockedMachines != null)
+            {
+                for (int i = 0; i < data.unlockedMachines.Count; i++)
+                {
+                    SavedMachineEntry entry = data.unlockedMachines[i];
+                    _unlockedMachines.Add((WorkshopMachineId)entry.machineId);
+                    if (machineObjects != null && entry.machineId >= 0 && entry.machineId < machineObjects.Length
+                        && machineObjects[entry.machineId] != null && entry.position.sqrMagnitude > 0.01f)
+                    {
+                        machineObjects[entry.machineId].transform.position = entry.position;
+                        machineObjects[entry.machineId].transform.eulerAngles = entry.eulerAngles;
+                    }
+                }
+            }
+
+            ApplyUnlockStatesToScene();
+            NotifyChanged();
+        }
+
         public void SaveCareerToPrefs()
         {
+            SaveGameManager.Instance?.SaveGame();
             PlayerPrefs.SetInt("Career_Cash", cash);
             PlayerPrefs.SetInt("Career_Bank", bankBalance);
             PlayerPrefs.SetInt("Career_Loan", loanDebt);
@@ -337,7 +417,7 @@ namespace MenuiserieFPS
                 $"CASH : {cash} EUR | BANQUE : {bankBalance} EUR\n" +
                 $"PRET : {loanDebt} EUR | ENERGIE : {Mathf.RoundToInt(energy)}%\n" +
                 $"LOGEMENT : {house} | FOURGON : {vanState}\n" +
-                $"MACHINES : {_unlockedMachines.Count}/6 | VENTES : {totalFurnitureSold}";
+                $"MACHINES : {_unlockedMachines.Count}/9 | VENTES : {totalFurnitureSold}";
 
             if (officeLedgerText != null) officeLedgerText.text = summary;
             if (caravanStatusText != null)

@@ -72,6 +72,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Contreplaque
+    second: {fileID: 2100000, guid: 91e99864277a5ad448de9355bec2f434, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Crayon_Rouge
     second: {fileID: 2100000, guid: 4dd8e08f4b0e9ee4ba64befde74e35c9, type: 2}
   - first:
@@ -149,6 +154,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_Sol_Atelier
     second: {fileID: 2100000, guid: 53fea26057bb8fa409093632f0c1ad22, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Tissu_Bleu
+    second: {fileID: 2100000, guid: c5164a433217dd74aaad71d137ed00d3, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

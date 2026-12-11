@@ -19,6 +19,10 @@ namespace MenuiserieFPS
         public GameObject poutreBrutePrefab;
         public GameObject boisMassifPrefab;
         public GameObject panneauLargePrefab;
+        public GameObject contreplaquePrefab;
+        public GameObject verrePrefab;
+        public GameObject coussinPrefab;
+        public GameObject boiteCharnieresPrefab;
 
         [Header("Affichages diegetiques 3D dans le village")]
         public TextMesh bricoBoardText;
@@ -33,9 +37,10 @@ namespace MenuiserieFPS
         private bool _garageOpen;
 
         // Selections interactives sur les comptoirs physiques
-        private int _selectedWoodIndex;      // 0=Planche Pin, 1=Poutre Chene, 2=Bois Massif Noyer, 3=Panneau Large Erable
+        private int _selectedWoodIndex;      // 0..3 bois bruts
+        private int _selectedAdvMatIndex;    // 0=Contreplaque, 1=Verre, 2=Tissu, 3=Charnieres/Coulisses/Poignees
         private int _selectedToolPackIndex;  // 0=Visseuse, 1=Perceuse, 2=Tournevis+Marteau, 3=Kit Finition
-        private int _selectedMachineIndex;   // 0..5 (WorkshopMachineId)
+        private int _selectedMachineIndex;   // 0..8 (WorkshopMachineId)
         private int _selectedHouseIndex = 1; // 1..5 (Maison_1..5)
         private int _bricoDockSpawnCounter;
 
@@ -44,6 +49,10 @@ namespace MenuiserieFPS
 
         private static readonly string[] WoodOfferNames = { "Planche Pin", "Poutre Chene", "Bois Massif Noyer", "Panneau Erable" };
         private static readonly int[] WoodOfferPrices = { 25, 30, 45, 55 };
+
+        private static readonly string[] AdvMatNames = { "Plaque Contreplaque", "Plaque de Verre", "Coussin Tissu", "Boite Charnieres/Poignees" };
+        private static readonly string[] AdvMatKeys  = { "plywood", "glass", "fabric", "hinges" };
+        private static readonly int[] AdvMatPrices   = { 35, 45, 30, 25 };
 
         private static readonly string[] ToolPackNames = { "Visseuse sans fil", "Perceuse + Forets", "Tournevis & Marteau", "Kit Tracage/Colle/Vernis" };
         private static readonly int[] ToolPackPrices = { 90, 110, 45, 75 };
@@ -83,6 +92,12 @@ namespace MenuiserieFPS
                     return _garageOpen ? "FERMER GARAGE" : "OUVRIR GARAGE";
                 case "sleep_bed":
                     return "DORMIR & SAUVEGARDER";
+                case "office_save":
+                    return "SAUVEGARDER CARRIERE (PC)";
+                case "brico_advmat_cycle":
+                    return $"MAT. : {AdvMatNames[_selectedAdvMatIndex]} ({AdvMatPrices[_selectedAdvMatIndex]} EUR)";
+                case "brico_advmat_buy":
+                    return $"ACHETER {AdvMatNames[_selectedAdvMatIndex]} ({AdvMatPrices[_selectedAdvMatIndex]} EUR)";
                 case "brico_wood_cycle":
                     return $"BOIS : {WoodOfferNames[_selectedWoodIndex]} ({WoodOfferPrices[_selectedWoodIndex]} EUR)";
                 case "brico_wood_add":
@@ -143,6 +158,33 @@ namespace MenuiserieFPS
                 case "sleep_bed":
                     career.SleepAndSave(player);
                     return true;
+
+                case "office_save":
+                    SaveGameManager.Instance?.SaveGame();
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, soundPos, 0.8f);
+                    career.RefreshDiegeticDisplays();
+                    return true;
+
+                case "brico_advmat_cycle":
+                    _selectedAdvMatIndex = (_selectedAdvMatIndex + 1) % AdvMatNames.Length;
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, soundPos, 0.6f);
+                    RefreshAllDisplays();
+                    return true;
+
+                case "brico_advmat_buy":
+                {
+                    int price = AdvMatPrices[_selectedAdvMatIndex];
+                    if (!career.TrySpendCash(price))
+                    {
+                        AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, soundPos, 0.75f);
+                        return true;
+                    }
+                    career.AddAdvancedMaterial(AdvMatKeys[_selectedAdvMatIndex], 1);
+                    SpawnAdvancedMaterialOnDock(_selectedAdvMatIndex);
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, soundPos, 0.85f);
+                    RefreshAllDisplays();
+                    return true;
+                }
 
                 case "brico_wood_cycle":
                     _selectedWoodIndex = (_selectedWoodIndex + 1) % WoodOfferNames.Length;
@@ -293,6 +335,19 @@ namespace MenuiserieFPS
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, soundPos, 0.9f);
             RefreshAllDisplays();
             return true;
+        }
+
+        private void SpawnAdvancedMaterialOnDock(int idx)
+        {
+            Vector3 dockBase = bricoLoadingDockPoint != null
+                ? bricoLoadingDockPoint.position
+                : transform.position + new Vector3(-28f, 0.6f, 2f);
+            GameObject prefab = idx == 0 ? contreplaquePrefab : (idx == 1 ? verrePrefab : (idx == 2 ? coussinPrefab : boiteCharnieresPrefab));
+            if (prefab == null) return;
+            int stackIdx = _bricoDockSpawnCounter++;
+            Vector3 pos = dockBase + new Vector3(0.85f, 0.30f + (stackIdx % 4) * 0.14f, (stackIdx % 2) * 0.55f);
+            GameObject go = Instantiate(prefab, pos, Quaternion.identity);
+            go.name = $"{prefab.name}_Achete_{stackIdx + 1}";
         }
 
         private void SpawnPurchasedWoodOnDock()
