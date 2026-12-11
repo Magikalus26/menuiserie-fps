@@ -35,9 +35,10 @@ namespace MenuiserieFPS
         [SerializeField] private float manualDriveSpeed = 0.020f;  // m/s pour le tournevis manuel
         [SerializeField] private float hammerSwingDuration = 0.24f;
 
-        [Header("Position de repos sur l'etabli")]
+        [Header("Position de repos / Shadow Board")]
         public Vector3 benchRestPosition;
         public Quaternion benchRestRotation;
+        public ShadowBoardSlot homeShadowSlot;
 
         public bool IsEquipped { get; private set; }
         public bool IsOperating { get; private set; }
@@ -89,6 +90,9 @@ namespace MenuiserieFPS
             IsEquipped = true;
             SetCollidersEnabled(false);
 
+            if (homeShadowSlot != null)
+                homeShadowSlot.SetOccupied(false);
+
             transform.SetParent(toolHoldPoint, false);
             transform.localPosition = Vector3.zero;
             transform.localRotation = Quaternion.identity;
@@ -107,7 +111,15 @@ namespace MenuiserieFPS
             StopOperating();
             IsEquipped = false;
             transform.SetParent(null, true);
-            transform.SetPositionAndRotation(benchRestPosition, benchRestRotation);
+            if (homeShadowSlot != null && homeShadowSlot.mountPoint != null)
+            {
+                transform.SetPositionAndRotation(homeShadowSlot.mountPoint.position, homeShadowSlot.mountPoint.rotation);
+                homeShadowSlot.SetOccupied(true, gameObject);
+            }
+            else
+            {
+                transform.SetPositionAndRotation(benchRestPosition, benchRestRotation);
+            }
             SetCollidersEnabled(true);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, transform.position, 0.4f);
         }
@@ -125,10 +137,13 @@ namespace MenuiserieFPS
             {
                 case WorkshopToolType.Visseuse:
                     SpinMotorizedTool(dt, 1.0f);
-                    if (targetedSocket != null && targetedSocket.HasScrew && !targetedSocket.IsDriven)
+                    if (targetedSocket != null && targetedSocket.NeedsPreDrill)
+                    {
+                        targetedSocket.TriggerSplitWarning();
+                    }
+                    else if (targetedSocket != null && targetedSocket.HasScrew && !targetedSocket.IsDriven)
                     {
                         targetedSocket.DriveScrew(screwDriveSpeed * dt, 720f * dt);
-                        // Legere vibration tactile au contact de la vis
                         transform.localPosition = _equippedLocalPos + Random.insideUnitSphere * 0.0025f;
                     }
                     else
@@ -139,14 +154,21 @@ namespace MenuiserieFPS
 
                 case WorkshopToolType.Perceuse:
                     SpinMotorizedTool(dt, 1.25f);
+                    if (targetedSocket != null && targetedSocket.NeedsPreDrill)
+                    {
+                        targetedSocket.PreDrill(dt * 1.8f);
+                    }
                     transform.localPosition = _equippedLocalPos + Random.insideUnitSphere * 0.002f;
                     break;
 
                 case WorkshopToolType.Tournevis:
-                    // Rotation manuelle oscillante du poignet
                     float twist = Mathf.Sin(Time.time * 16f) * 35f;
                     transform.localRotation = _equippedLocalRot * Quaternion.Euler(0f, 0f, twist);
-                    if (targetedSocket != null && targetedSocket.HasScrew && !targetedSocket.IsDriven)
+                    if (targetedSocket != null && targetedSocket.NeedsPreDrill)
+                    {
+                        targetedSocket.TriggerSplitWarning();
+                    }
+                    else if (targetedSocket != null && targetedSocket.HasScrew && !targetedSocket.IsDriven)
                     {
                         targetedSocket.DriveScrew(manualDriveSpeed * dt, 360f * dt);
                     }

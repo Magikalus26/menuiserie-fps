@@ -63,6 +63,14 @@ namespace MenuiserieFPS
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         /// <summary>
+        /// Bois durs (Chene, Hetre, Erable, Noyer) : necessitent un pre-percage (avant-trou)
+        /// a la Perceuse ou Perceuse_Colonne avant vissage pour eviter de fendre le bois.
+        /// Le Pin (bois tendre) peut etre visse directement.
+        /// </summary>
+        public static bool IsHardwood(WoodSpecies sp) => sp != WoodSpecies.Pin;
+        public bool IsHardwoodPiece => IsHardwood(species);
+
+        /// <summary>
         /// Les bois massifs durs (Chene, Erable, Noyer) requierent un percage a la perceuse a colonne
         /// avant l'assemblage massif (Commode / Etagere Massive).
         /// </summary>

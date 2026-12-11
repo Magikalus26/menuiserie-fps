@@ -13,8 +13,10 @@ namespace MenuiserieFPS
         public int saleValue = 120;
         public bool isDelivered;
 
-        [Header("Finition au Vernis")]
+        [Header("Finition au Vernis & Qualite metier")]
         public WoodState finishState = WoodState.Ponce;
+        public float qualityMultiplier = 1.0f;
+        public bool wasSandedBeforeVarnish;
         [Range(0f, 1f)] public float varnishProgress;
         public bool isVarnished;
 
@@ -46,7 +48,10 @@ namespace MenuiserieFPS
             {
                 isVarnished = true;
                 finishState = WoodState.Verni;
-                saleValue = Mathf.RoundToInt(_unvarnishedSaleValue * 1.5f); // +50 % exactement !
+                // Regle metier : le vernis ne donne son bonus maximal (+50 %) que si le meuble a ete ponce avant !
+                float varnishBonus = wasSandedBeforeVarnish ? 1.50f : 1.15f;
+                saleValue = Mathf.RoundToInt(_unvarnishedSaleValue * varnishBonus);
+                qualityMultiplier *= varnishBonus;
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.9f);
                 return true;
             }

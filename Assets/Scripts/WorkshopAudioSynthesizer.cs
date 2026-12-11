@@ -17,6 +17,7 @@ namespace MenuiserieFPS
         private static AudioClip _switchClickClip;
         private static AudioClip _deliveryChimeClip;
         private static AudioClip _hammerHitClip;
+        private static AudioClip _woodCrackWarningClip;
 
         public static AudioClip SawLoopClip => _sawLoopClip ??= CreateSawLoopClip();
         public static AudioClip WoodCutClip => _woodCutClip ??= CreateWoodCutClip();
@@ -26,6 +27,7 @@ namespace MenuiserieFPS
         public static AudioClip SwitchClickClip => _switchClickClip ??= CreateClickClip("SFX_SwitchClick", 750f, 0.05f);
         public static AudioClip DeliveryChimeClip => _deliveryChimeClip ??= CreateChimeClip();
         public static AudioClip HammerHitClip => _hammerHitClip ??= CreateWoodThudClip("SFX_HammerHit", 160f, 0.14f);
+        public static AudioClip WoodCrackWarningClip => _woodCrackWarningClip ??= CreateCrackWarningClip();
 
         private static AudioClip CreateSawLoopClip()
         {
@@ -150,6 +152,26 @@ namespace MenuiserieFPS
             }
 
             AudioClip clip = AudioClip.Create("SFX_DeliveryChime", length, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateCrackWarningClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.24f;
+            int length = Mathf.RoundToInt(sampleRate * duration);
+            float[] data = new float[length];
+            System.Random rng = new System.Random(99);
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / sampleRate;
+                float env = Mathf.Exp(-t * 16f);
+                float buzz = Mathf.Sin(2f * Mathf.PI * 145f * t) * 0.45f;
+                float snap = ((float)rng.NextDouble() * 2f - 1f) * 0.55f * Mathf.Exp(-t * 35f);
+                data[i] = Mathf.Clamp((buzz + snap) * env * 0.75f, -1f, 1f);
+            }
+            AudioClip clip = AudioClip.Create("SFX_WoodCrackWarning", length, 1, sampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }

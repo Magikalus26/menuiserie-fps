@@ -32,6 +32,7 @@ namespace MenuiserieFPS
         public WoodData Data { get; private set; }
         public bool IsSnapped => CurrentAssembly != null;
         public StoolAssembly CurrentAssembly { get; internal set; }
+        public WoodStorageRack CurrentRack { get; internal set; }
         public int AssignedSlotIndex { get; internal set; } = -1;
 
         private GameObject _ghostPreview;

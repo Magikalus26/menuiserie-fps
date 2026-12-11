@@ -653,10 +653,20 @@ namespace MenuiserieFPS
                 else
                 {
                     ScrewSocket sock = col.GetComponentInParent<ScrewSocket>();
-                    if (sock != null && !sock.HasScrew && !sock.IsDriven)
+                    if (sock != null && !sock.IsDriven)
                     {
-                        info.CanGrabOrInteract = true;
-                        info.PrimaryActionLabel = "POSER VIS";
+                        if (sock.NeedsPreDrill)
+                        {
+                            info.CanGrabOrInteract = true;
+                            info.PrimaryActionLabel = EquippedTool != null && EquippedTool.toolType == WorkshopToolType.Perceuse
+                                ? "PERCER AVANT-TROU"
+                                : "PRE-PERCER (PERCEUSE)";
+                        }
+                        else if (!sock.HasScrew)
+                        {
+                            info.CanGrabOrInteract = true;
+                            info.PrimaryActionLabel = "POSER VIS";
+                        }
                     }
                     else if (col.GetComponentInParent<PowerDrillTool>() is PowerDrillTool t && !t.IsEquipped)
                     {
@@ -701,6 +711,20 @@ namespace MenuiserieFPS
         private void GrabRigidbody(Rigidbody rb, WoodCraftPiece wood)
         {
             if (rb == null) return;
+
+            if (wood != null && wood.CurrentRack != null)
+                wood.CurrentRack.ReleasePiece(wood);
+
+            ToolChestDrawer parentDrawer = rb.GetComponentInParent<ToolChestDrawer>();
+            if (parentDrawer != null)
+                parentDrawer.NotifyItemRemoved(rb.gameObject);
+
+            ShadowBoardSlot[] allSlots = FindObjectsByType<ShadowBoardSlot>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < allSlots.Length; i++)
+            {
+                if (allSlots[i].DockedObject == rb.gameObject)
+                    allSlots[i].SetOccupied(false);
+            }
 
             if (EquippedTool != null)
             {

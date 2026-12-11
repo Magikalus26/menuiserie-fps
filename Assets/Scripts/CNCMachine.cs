@@ -67,7 +67,12 @@ namespace MenuiserieFPS
         {
             if (actionTag == "motif") return $"MOTIF : {GetMotifShortName(SelectedMotif)}";
             if (actionTag == "start") return IsMachining ? "USINAGE..." : "LANCER CNC";
-            if (heldWood != null && MountedPiece == null) return "POSER SUR CNC";
+            if (heldWood != null && MountedPiece == null)
+            {
+                if (heldWood.pieceType == WoodPieceType.BoisMassifBrut)
+                    return "RABOTER D'ABORD";
+                return "POSER SUR CNC";
+            }
             if (MountedPiece != null && !IsMachining) return "LANCER CNC";
             return "CNC 3 AXES";
         }
@@ -108,9 +113,17 @@ namespace MenuiserieFPS
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.7f);
         }
 
-        public void MountPiece(FPSInteractionController player, WoodCraftPiece piece)
+        public bool MountPiece(FPSInteractionController player, WoodCraftPiece piece)
         {
-            if (piece == null || MountedPiece != null) return;
+            if (piece == null || MountedPiece != null) return false;
+
+            // Regle metier : un Bois_Massif_Brut doit passer par la Degauchisseuse-Raboteuse avant d'etre usine a la CNC
+            if (piece.pieceType == WoodPieceType.BoisMassifBrut)
+            {
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.85f);
+                return false;
+            }
+
             player?.ReleaseIfHolding(piece.gameObject);
 
             MountedPiece = piece;
@@ -127,6 +140,7 @@ namespace MenuiserieFPS
             piece.transform.SetPositionAndRotation(mountPos, transform.rotation);
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, mountPos, 0.7f);
+            return true;
         }
 
         public void StartMachining()

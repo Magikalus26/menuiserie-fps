@@ -57,6 +57,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Mousse_Noire
+    second: {fileID: 2100000, guid: 381b21d3843fd2042af8d35c17695163, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Mousse_Rouge
+    second: {fileID: 2100000, guid: f0b64f0378bcaad49a8b9332d983d60c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Mur_Atelier
     second: {fileID: 2100000, guid: dd09ff7025ee91e4b892c51e91e79b86, type: 2}
   - first:

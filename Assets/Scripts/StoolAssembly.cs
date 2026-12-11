@@ -281,6 +281,10 @@ namespace MenuiserieFPS
             piece.transform.localPosition = slots[slotIndex].LocalPos;
             piece.transform.localRotation = slots[slotIndex].LocalRot;
 
+            WoodData pieceData = piece.Data ?? piece.GetComponent<WoodData>();
+            bool requiresPreDrill = pieceData != null && pieceData.IsHardwoodPiece;
+            bool alreadyDrilled = pieceData != null && pieceData.isDrilled;
+
             Vector3[] socketPositions = slots[slotIndex].SocketLocalPositions;
             for (int i = 0; i < socketPositions.Length; i++)
             {
@@ -290,7 +294,7 @@ namespace MenuiserieFPS
                 sockObj.transform.localRotation = Quaternion.identity;
 
                 ScrewSocket socket = sockObj.AddComponent<ScrewSocket>();
-                socket.Initialize(this, _screwPrefab);
+                socket.Initialize(this, _screwPrefab, requiresPreDrill, alreadyDrilled);
                 _sockets.Add(socket);
             }
 
@@ -319,15 +323,19 @@ namespace MenuiserieFPS
 
             float avgMult = 0f;
             int count = 0;
+            int sandedCount = 0;
             for (int i = 0; i < _placedPieces.Length; i++)
             {
                 if (_placedPieces[i] == null) continue;
                 WoodData wd = _placedPieces[i].Data ?? _placedPieces[i].GetComponent<WoodData>();
                 avgMult += wd != null ? wd.ComputeTotalMultiplier() : 1.0f;
+                if (wd != null && (wd.isSanded || (int)wd.state >= (int)WoodState.Ponce))
+                    sandedCount++;
                 count++;
             }
             if (count > 0) avgMult /= count;
             else avgMult = 1f;
+            bool properlySanded = count > 0 && sandedCount > 0;
 
             int finalSaleValue = Mathf.RoundToInt(basePrice * avgMult / 5f) * 5;
 
@@ -366,6 +374,9 @@ namespace MenuiserieFPS
             FinishedFurniture furniture = gameObject.AddComponent<FinishedFurniture>();
             furniture.furnitureName = finishedName;
             furniture.saleValue = finalSaleValue;
+            furniture.qualityMultiplier = avgMult;
+            furniture.wasSandedBeforeVarnish = properlySanded;
+            furniture.finishState = properlySanded ? WoodState.Ponce : WoodState.Usine;
 
             if (GetComponent<DiegeticHighlight>() == null)
                 gameObject.AddComponent<DiegeticHighlight>();

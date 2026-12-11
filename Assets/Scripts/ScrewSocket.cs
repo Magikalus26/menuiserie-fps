@@ -4,7 +4,9 @@ namespace MenuiserieFPS
 {
     /// <summary>
     /// Emplacement de fixation (ScrewSocket) active lors du snap d'une piece.
-    /// Permet d'inserer une Vis_Bois puis de l'enfoncer progressivement jusqu'a localPosition.y = 0.
+    /// - Sur Pin (bois tendre) : vissage direct autorise.
+    /// - Sur bois durs (Chene, Hetre, Erable, Noyer) : pre-percage obligatoire avec la Perceuse
+    ///   (ou Perceuse_Colonne), sinon alerte visuelle rouge + son de craquement (risque de fendre le bois).
     /// </summary>
     public class ScrewSocket : MonoBehaviour
     {
@@ -16,15 +18,33 @@ namespace MenuiserieFPS
         public bool HasScrew => ScrewInstance != null;
         public bool IsDriven { get; private set; }
 
+        public bool RequiresPreDrill { get; private set; }
+        public bool IsPreDrilled { get; private set; }
+        public bool NeedsPreDrill => RequiresPreDrill && !IsPreDrilled;
+        public float PreDrillProgress { get; private set; }
+
         private GameObject _holeIndicator;
         private Renderer _indicatorRenderer;
+        private bool _isHovered;
+        private float _splitWarningTimer;
+
         private static Material _emptyRingMat;
+        private static Material _preDrillRingMat;
         private static Material _highlightRingMat;
+        private static Material _warningRedRingMat;
 
         public void Initialize(StoolAssembly assembly, GameObject screwPrefab)
         {
+            Initialize(assembly, screwPrefab, false, true);
+        }
+
+        public void Initialize(StoolAssembly assembly, GameObject screwPrefab, bool requiresPreDrill, bool alreadyPreDrilled)
+        {
             ParentAssembly = assembly;
             ScrewPrefab = screwPrefab;
+            RequiresPreDrill = requiresPreDrill;
+            IsPreDrilled = !requiresPreDrill || alreadyPreDrilled;
+            PreDrillProgress = IsPreDrilled ? 1f : 0f;
 
             SphereCollider col = gameObject.AddComponent<SphereCollider>();
             col.radius = 0.042f;
@@ -39,18 +59,65 @@ namespace MenuiserieFPS
             _holeIndicator.transform.localScale = new Vector3(0.022f, 0.0015f, 0.022f);
 
             _indicatorRenderer = _holeIndicator.GetComponent<Renderer>();
-            _indicatorRenderer.sharedMaterial = GetEmptyRingMaterial();
+            RefreshRingMaterial();
+        }
+
+        private void Update()
+        {
+            if (_splitWarningTimer > 0f)
+            {
+                _splitWarningTimer -= Time.deltaTime;
+                if (_splitWarningTimer <= 0f)
+                    RefreshRingMaterial();
+            }
         }
 
         public void SetHovered(bool hovered)
         {
-            if (_indicatorRenderer == null || IsDriven) return;
-            _indicatorRenderer.sharedMaterial = hovered ? GetHighlightRingMaterial() : GetEmptyRingMaterial();
+            _isHovered = hovered;
+            RefreshRingMaterial();
+        }
+
+        /// <summary>
+        /// Perce progressivement l'avant-trou sur bois dur (appele par la Perceuse).
+        /// </summary>
+        public bool PreDrill(float progressDelta)
+        {
+            if (!NeedsPreDrill) return false;
+
+            PreDrillProgress = Mathf.Clamp01(PreDrillProgress + progressDelta);
+            if (PreDrillProgress >= 1f)
+            {
+                IsPreDrilled = true;
+                RefreshRingMaterial();
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.ScrewClickClip, transform.position, 0.85f);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Retour visuel rouge + son de craquement indiquant que le bois dur risque de fendre sans avant-trou.
+        /// </summary>
+        public void TriggerSplitWarning()
+        {
+            if (_splitWarningTimer <= 0.15f)
+            {
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.85f);
+            }
+            _splitWarningTimer = 0.65f;
+            RefreshRingMaterial();
         }
 
         public bool InsertScrew()
         {
             if (HasScrew || IsDriven) return false;
+
+            if (NeedsPreDrill)
+            {
+                TriggerSplitWarning();
+                return false;
+            }
 
             if (ScrewPrefab != null)
             {
@@ -78,6 +145,11 @@ namespace MenuiserieFPS
 
         public bool DriveScrew(float depthDelta, float spinDegrees)
         {
+            if (NeedsPreDrill)
+            {
+                TriggerSplitWarning();
+                return false;
+            }
             if (!HasScrew || IsDriven) return false;
 
             Transform screwTr = ScrewInstance.transform;
@@ -103,26 +175,39 @@ namespace MenuiserieFPS
             return false;
         }
 
-        private static Material GetEmptyRingMaterial()
+        private void RefreshRingMaterial()
         {
-            if (_emptyRingMat != null) return _emptyRingMat;
-            Shader s = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            _emptyRingMat = new Material(s) { name = "Mat_SocketRing", enableInstancing = true };
-            _emptyRingMat.SetColor("_BaseColor", new Color(0.95f, 0.72f, 0.12f, 1f));
-            _emptyRingMat.EnableKeyword("_EMISSION");
-            _emptyRingMat.SetColor("_EmissionColor", new Color(0.35f, 0.25f, 0.03f, 1f));
-            return _emptyRingMat;
+            if (_indicatorRenderer == null || IsDriven) return;
+            if (_splitWarningTimer > 0f)
+                _indicatorRenderer.sharedMaterial = GetWarningRedRingMaterial();
+            else if (_isHovered)
+                _indicatorRenderer.sharedMaterial = GetHighlightRingMaterial();
+            else if (NeedsPreDrill)
+                _indicatorRenderer.sharedMaterial = GetPreDrillRingMaterial();
+            else
+                _indicatorRenderer.sharedMaterial = GetEmptyRingMaterial();
         }
 
-        private static Material GetHighlightRingMaterial()
+        private static Material CreateRingMat(string name, Color baseCol, Color emCol)
         {
-            if (_highlightRingMat != null) return _highlightRingMat;
             Shader s = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            _highlightRingMat = new Material(s) { name = "Mat_SocketRing_Hover", enableInstancing = true };
-            _highlightRingMat.SetColor("_BaseColor", new Color(0.25f, 1f, 0.55f, 1f));
-            _highlightRingMat.EnableKeyword("_EMISSION");
-            _highlightRingMat.SetColor("_EmissionColor", new Color(0.15f, 0.65f, 0.30f, 1f));
-            return _highlightRingMat;
+            Material m = new Material(s) { name = name, enableInstancing = true };
+            m.SetColor("_BaseColor", baseCol);
+            m.EnableKeyword("_EMISSION");
+            m.SetColor("_EmissionColor", emCol);
+            return m;
         }
+
+        private static Material GetEmptyRingMaterial() => _emptyRingMat ??=
+            CreateRingMat("Mat_SocketRing", new Color(0.95f, 0.72f, 0.12f, 1f), new Color(0.35f, 0.25f, 0.03f, 1f));
+
+        private static Material GetPreDrillRingMaterial() => _preDrillRingMat ??=
+            CreateRingMat("Mat_SocketRing_PreDrill", new Color(0.95f, 0.42f, 0.08f, 1f), new Color(0.45f, 0.16f, 0.02f, 1f));
+
+        private static Material GetHighlightRingMaterial() => _highlightRingMat ??=
+            CreateRingMat("Mat_SocketRing_Hover", new Color(0.25f, 1f, 0.55f, 1f), new Color(0.15f, 0.65f, 0.30f, 1f));
+
+        private static Material GetWarningRedRingMaterial() => _warningRedRingMat ??=
+            CreateRingMat("Mat_SocketRing_SplitWarn", new Color(0.95f, 0.12f, 0.10f, 1f), new Color(0.85f, 0.08f, 0.06f, 1f));
     }
 }
