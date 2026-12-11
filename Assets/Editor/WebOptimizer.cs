@@ -45,7 +45,7 @@ namespace MenuiserieFPS.Editor
         {
             if (!AssetDatabase.IsValidFolder("Assets/Textures/PBR")) return;
 
-            string[] small512Prefixes = { "Yellow_Tool", "Steel_Brushed", "Plaster_Wall", "Roof_Slate", "Asphalt_Road", "Grass_Meadow", "Fabric_Blue", "Leather_Book", "Parchment_Page", "Pegboard_Metal", "Red_ToolChest", "Wood_Bark" };
+            string[] small512Prefixes = { "Yellow_Tool", "Steel_Brushed", "Plaster_Wall", "Roof_Slate", "Asphalt_Road", "Grass_Meadow", "Fabric_Blue", "Leather_Book", "Parchment_Page", "Pegboard_Metal", "Red_ToolChest", "Wood_Bark", "Foliage_Leaves" };
             string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Textures/PBR" });
 
             foreach (string guid in guids)

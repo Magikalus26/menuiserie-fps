@@ -112,6 +112,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Feuillage_Arbre
+    second: {fileID: 2100000, guid: 14b433a04043fac43a59978b8ba600bf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Herbe_Village
     second: {fileID: 2100000, guid: c54669d8ba0c72640a00f08ae73b72d9, type: 2}
   - first:
