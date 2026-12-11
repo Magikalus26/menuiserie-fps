@@ -100,6 +100,27 @@
     Tournez votre iPhone pour correspondre a l'orientation choisie
   </div>
 
+  <script>
+    // Correctif bug Unity 6000.7 (IN-160278) sur Safari iOS & navigateurs avec JSPI :
+    // Force le mode non-JSPI natif d'Unity (WebAssembly.JSPI_emulated = true) avant le chargement
+    // du loader/framework pour eviter "SuspendError: Suspending function called outside of a promising() context"
+    // lors des evenements tactiles (touchEventHandlerFunc).
+    (function () {
+      if (typeof WebAssembly === "object") {
+        try {
+          Object.defineProperty(WebAssembly, "JSPI_emulated", { value: true, writable: true, configurable: true });
+          Object.defineProperty(WebAssembly, "promising", { value: function (f) { return f; }, writable: true, configurable: true });
+          Object.defineProperty(WebAssembly, "Suspending", { value: function (f) { return f; }, writable: true, configurable: true });
+        } catch (e) {
+          try {
+            WebAssembly.JSPI_emulated = true;
+            WebAssembly.promising = function (f) { return f; };
+            WebAssembly.Suspending = function (f) { return f; };
+          } catch (e2) {}
+        }
+      }
+    })();
+  </script>
   <script src="Build/Build_Web.loader.js"></script>
   <script>
     (function () {
