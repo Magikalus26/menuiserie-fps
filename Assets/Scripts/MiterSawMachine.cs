@@ -21,8 +21,8 @@ namespace MenuiserieFPS
 
         private void Awake()
         {
-            sawArm = sawArm ?? FindDeepChild(transform, "Onglet_Bras");
-            sawBlade = sawBlade ?? FindDeepChild(transform, "Onglet_Lame");
+            if (sawArm == null) sawArm = FindDeepChild(transform, "Onglet_Bras");
+            if (sawBlade == null) sawBlade = FindDeepChild(transform, "Onglet_Lame");
             if (sawArm != null) _armRestRot = sawArm.localRotation;
         }
 

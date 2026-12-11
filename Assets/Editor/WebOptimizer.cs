@@ -30,6 +30,7 @@ namespace MenuiserieFPS.Editor
         [MenuItem("Tools/Apply Web & iPhone 16e Release Settings")]
         public static void ApplyAllSettings()
         {
+            OptimizePbrTexturesForMobile();
             OptimizeImportedMeshes();
             OptimizeMaterialsForInstancing();
             OptimizeUrpForMobile();
@@ -37,7 +38,61 @@ namespace MenuiserieFPS.Editor
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[WebOptimizer] Optimisations iPhone 16e / WebGL Safari iOS appliquees et sauvegardees.");
+            Debug.Log("[WebOptimizer] Optimisations iPhone 16e (ASTC 6x6, SRP Batcher, GPU Instancing) appliquees.");
+        }
+
+        public static void OptimizePbrTexturesForMobile()
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/Textures/PBR")) return;
+
+            string[] small512Prefixes = { "Yellow_Tool", "Steel_Brushed", "Plaster_Wall", "Roof_Slate", "Asphalt_Road", "Grass_Meadow", "Fabric_Blue" };
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Textures/PBR" });
+
+            foreach (string guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer == null) continue;
+
+                string fileName = System.IO.Path.GetFileNameWithoutExtension(path);
+                bool isNormal = fileName.EndsWith("_Normal");
+                bool isMetSmooth = fileName.EndsWith("_MetSmooth");
+
+                int maxRes = 1024;
+                for (int i = 0; i < small512Prefixes.Length; i++)
+                {
+                    if (fileName.StartsWith(small512Prefixes[i]))
+                    {
+                        maxRes = 512;
+                        break;
+                    }
+                }
+
+                importer.textureType = isNormal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                importer.sRGBTexture = !isNormal && !isMetSmooth;
+                importer.alphaSource = isMetSmooth ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
+                importer.alphaIsTransparency = false;
+                importer.isReadable = false;
+                importer.mipmapEnabled = true;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.anisoLevel = 2;
+                importer.maxTextureSize = maxRes;
+                importer.textureCompression = TextureImporterCompression.Compressed;
+
+                // Compression ASTC 6x6 native Apple A18 (iPhone 16e Safari iOS WebGL & iOS)
+                foreach (string platform in new[] { "WebGL", "iPhone" })
+                {
+                    TextureImporterPlatformSettings ps = importer.GetPlatformTextureSettings(platform);
+                    ps.name = platform;
+                    ps.overridden = true;
+                    ps.maxTextureSize = maxRes;
+                    ps.format = TextureImporterFormat.ASTC_6x6;
+                    ps.compressionQuality = 50;
+                    importer.SetPlatformTextureSettings(ps);
+                }
+
+                importer.SaveAndReimport();
+            }
         }
 
         public static void OptimizeImportedMeshes()

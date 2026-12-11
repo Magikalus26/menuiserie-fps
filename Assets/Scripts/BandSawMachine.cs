@@ -19,7 +19,7 @@ namespace MenuiserieFPS
 
         private void Awake()
         {
-            bladeVisual = bladeVisual ?? FindDeepChild(transform, "Ruban_Lame");
+            if (bladeVisual == null) bladeVisual = FindDeepChild(transform, "Ruban_Lame");
             if (bladeVisual != null) _bladeRestPos = bladeVisual.localPosition;
         }
 

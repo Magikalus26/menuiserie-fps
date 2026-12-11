@@ -33,7 +33,7 @@ namespace MenuiserieFPS
 
         private void Awake()
         {
-            cutterShaft = cutterShaft ?? FindDeepChild(transform, "Raboteuse_Arbre");
+            if (cutterShaft == null) cutterShaft = FindDeepChild(transform, "Raboteuse_Arbre");
             if (thicknessWheelVisual != null)
                 _wheelBaseRot = thicknessWheelVisual.localRotation;
 

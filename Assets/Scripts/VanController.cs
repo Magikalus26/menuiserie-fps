@@ -66,13 +66,13 @@ namespace MenuiserieFPS
 
         private void Awake()
         {
-            rearDoorLeft = rearDoorLeft ?? FindDeepChild(transform, "Porte_Arriere_G");
-            rearDoorRight = rearDoorRight ?? FindDeepChild(transform, "Porte_Arriere_D");
-            steeringWheel = steeringWheel ?? FindDeepChild(transform, "Volant_Utilitaire");
-            wheelFL = wheelFL ?? FindDeepChild(transform, "Roue_AVG");
-            wheelFR = wheelFR ?? FindDeepChild(transform, "Roue_AVD");
-            wheelRL = wheelRL ?? FindDeepChild(transform, "Roue_ARG");
-            wheelRR = wheelRR ?? FindDeepChild(transform, "Roue_ARD");
+            if (rearDoorLeft == null) rearDoorLeft = FindDeepChild(transform, "Porte_Arriere_G");
+            if (rearDoorRight == null) rearDoorRight = FindDeepChild(transform, "Porte_Arriere_D");
+            if (steeringWheel == null) steeringWheel = FindDeepChild(transform, "Volant_Utilitaire");
+            if (wheelFL == null) wheelFL = FindDeepChild(transform, "Roue_AVG");
+            if (wheelFR == null) wheelFR = FindDeepChild(transform, "Roue_AVD");
+            if (wheelRL == null) wheelRL = FindDeepChild(transform, "Roue_ARG");
+            if (wheelRR == null) wheelRR = FindDeepChild(transform, "Roue_ARD");
 
             if (rearDoorLeft != null) _doorLClosedRot = rearDoorLeft.localRotation;
             if (rearDoorRight != null) _doorRClosedRot = rearDoorRight.localRotation;

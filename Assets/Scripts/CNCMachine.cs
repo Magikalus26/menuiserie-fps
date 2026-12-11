@@ -41,12 +41,12 @@ namespace MenuiserieFPS
 
         private void Awake()
         {
-            portiqueX = portiqueX ?? FindDeepChild(transform, "CNC_Portique_X");
-            chariotY = chariotY ?? FindDeepChild(transform, "CNC_Chariot_Y");
-            brocheZ = brocheZ ?? FindDeepChild(transform, "CNC_Broche_Z");
-            fraise = fraise ?? FindDeepChild(transform, "CNC_Fraise");
-            boutonStart = boutonStart ?? FindDeepChild(transform, "CNC_Bouton_Start");
-            selecteurMotif = selecteurMotif ?? FindDeepChild(transform, "CNC_Selecteur_Motif");
+            if (portiqueX == null) portiqueX = FindDeepChild(transform, "CNC_Portique_X");
+            if (chariotY == null) chariotY = FindDeepChild(transform, "CNC_Chariot_Y");
+            if (brocheZ == null) brocheZ = FindDeepChild(transform, "CNC_Broche_Z");
+            if (fraise == null) fraise = FindDeepChild(transform, "CNC_Fraise");
+            if (boutonStart == null) boutonStart = FindDeepChild(transform, "CNC_Bouton_Start");
+            if (selecteurMotif == null) selecteurMotif = FindDeepChild(transform, "CNC_Selecteur_Motif");
 
             if (portiqueX != null) _portiqueRestPos = portiqueX.localPosition;
             if (chariotY != null) _chariotRestPos = chariotY.localPosition;

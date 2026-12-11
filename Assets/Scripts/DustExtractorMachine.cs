@@ -48,7 +48,7 @@ namespace MenuiserieFPS
         private void Awake()
         {
             Instance = this;
-            turbinePart = turbinePart ?? FindDeepChild(transform, "Aspirateur_Turbine");
+            if (turbinePart == null) turbinePart = FindDeepChild(transform, "Aspirateur_Turbine");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.spatialBlend = 1f;
             _audio.loop = true;
