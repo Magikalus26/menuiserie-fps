@@ -179,15 +179,17 @@
       // Plafonne devicePixelRatio a 2.0 pour maintenir 60 FPS sans chauffer sur iPhone 16e Safari iOS
       var cappedDpr = Math.min(window.devicePixelRatio || 1, 2);
 
+      var buildVer = encodeURIComponent("0.2.0");
       var config = {
-        dataUrl: "Build/Build_Web.data.unityweb",
-        frameworkUrl: "Build/Build_Web.framework.js.unityweb",
-        codeUrl: "Build/Build_Web.wasm.unityweb",
+        dataUrl: "Build/Build_Web.data.unityweb?v=" + buildVer,
+        frameworkUrl: "Build/Build_Web.framework.js.unityweb?v=" + buildVer,
+        codeUrl: "Build/Build_Web.wasm.unityweb?v=" + buildVer,
         streamingAssetsUrl: "StreamingAssets",
         companyName: "Magikalus26",
         productName: "Atelier Menuiserie FPS",
-        productVersion: "0.1.0",
-        devicePixelRatio: cappedDpr
+        productVersion: "0.2.0",
+        devicePixelRatio: cappedDpr,
+        cacheControl: function () { return "no-store"; }
       };
 
       createUnityInstance(canvas, config, function (progress) {
