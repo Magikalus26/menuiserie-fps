@@ -60,6 +60,7 @@ namespace MenuiserieFPS
 
             TotalMoneyEarned += furniture.saleValue;
             DeliveredCount += 1;
+            CareerProgressionManager.Instance?.AddCash(furniture.saleValue, countAsFurnitureSale: true);
             _lastWasVarnished = furniture.isVarnished;
             _pulseTimer = 0.4f;
 

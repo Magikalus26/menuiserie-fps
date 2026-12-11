@@ -12,6 +12,21 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Asphalte_Route
+    second: {fileID: 2100000, guid: 8708329d2c1d8814abedef6a7bbd6437, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Bardage_Bois
+    second: {fileID: 2100000, guid: eb7cdb6e917a07a43819d5f017198b0a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Beton_Sol
+    second: {fileID: 2100000, guid: 0a57ac03455829046814f104e5c982df, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Bois_Chene
     second: {fileID: 2100000, guid: dcf62f34a36e046409eeaba0f19f1088, type: 2}
   - first:
@@ -37,6 +52,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Brique_Atelier
+    second: {fileID: 2100000, guid: bfa02eaaaf9e94c43bd9bfa786731b29, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Carrosserie_Blanche
+    second: {fileID: 2100000, guid: 6de1ba26444083f45a6c1f63a1b6e388, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Chene_Moyen
     second: {fileID: 2100000, guid: acb8897c3772cb3409d7d4dc34d9771e, type: 2}
   - first:
@@ -49,6 +74,26 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_Crayon_Rouge
     second: {fileID: 2100000, guid: 4dd8e08f4b0e9ee4ba64befde74e35c9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Enduit_BleuGris
+    second: {fileID: 2100000, guid: 89da7083dcff7784c84c34b2cf164edf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Enduit_Creme
+    second: {fileID: 2100000, guid: fdb93550a4905f94697368cb7683f35d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Enduit_Ocre
+    second: {fileID: 2100000, guid: 02c9f96763c7b3e4585d32abf5e710b7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Herbe_Village
+    second: {fileID: 2100000, guid: c54669d8ba0c72640a00f08ae73b72d9, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -92,13 +137,48 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Pneu_Noir
+    second: {fileID: 2100000, guid: f183a794e2cc8344b81c8682b99e79ac, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Rouge_Enseigne
+    second: {fileID: 2100000, guid: 4f5cdd143932f2943bc7225b00b4f34c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Sol_Atelier
     second: {fileID: 2100000, guid: 53fea26057bb8fa409093632f0c1ad22, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Toit_Ardoise
+    second: {fileID: 2100000, guid: f0aeebc5ba74780418b8b95f4672f384, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Toit_Tuile
+    second: {fileID: 2100000, guid: 4829bb981791f3944aab5d31f1905795, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Trottoir_Gris
+    second: {fileID: 2100000, guid: 3d649a8cffc44a64cabe499a87571af1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Vernis_Brillant
     second: {fileID: 2100000, guid: 6870a3ec9b1011a41b3e75716a352dd0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Vert_Enseigne
+    second: {fileID: 2100000, guid: 654287789734d4349b2f6b62a1d6d285, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Vitre_Clair
+    second: {fileID: 2100000, guid: 4e1964b9582ed5748bdbc70bb30e12e0, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

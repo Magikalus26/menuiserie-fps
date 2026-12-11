@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace MenuiserieFPS
+{
+    public enum WorkshopMachineId
+    {
+        ScieTable = 0,
+        Raboteuse = 1,
+        Ponceuse = 2,
+        PerceuseColonne = 3,
+        TourABois = 4,
+        FraiseuseCNC = 5
+    }
+
+    /// <summary>
+    /// Gere la progression carriere du menuisier dans le village ouvert :
+    /// - Depart dans Caravane_Joueur_Depart avec 150 EUR et uniquement 3 outils manuels de base
+    ///   (Scie a main, Rabot/Couteau a tailler, Ciseau/Gouge a sculpter).
+    /// - Verrouillage/deverrouillage des outils electriques et des 6 machines (achetes chez Brico Materiaux).
+    /// - Capital cash, compte bancaire, emprunt, energie/endurance, propriete des 5 maisons et du fourgon Trafic.
+    /// - Sauvegarde/chargement persistant (PlayerPrefs) lors du sommeil dans la caravane ou la maison achetee.
+    /// </summary>
+    public class CareerProgressionManager : MonoBehaviour
+    {
+        public static CareerProgressionManager Instance { get; private set; }
+
+        [Header("Capital & Etat initial")]
+        public int startingCash = 150;
+        public int cash = 150;
+        public int bankBalance = 0;
+        public int loanDebt = 0;
+        public int dayNumber = 1;
+        [Range(0f, 100f)] public float energy = 100f;
+        public int totalFurnitureSold = 0;
+
+        [Header("Proprietes (0 = Caravane, 1..5 = Maison_1..5)")]
+        public int ownedHouseIndex = 0;
+        public bool ownsVan = false;
+
+        [Header("Points de sommeil / reapparition (0 = Caravane, 1..5 = Maisons)")]
+        public Transform[] homeSpawnPoints = new Transform[6];
+
+        [Header("Machines d'atelier verrouillables (index = WorkshopMachineId)")]
+        public GameObject[] machineObjects = new GameObject[6];
+
+        [Header("Registre diegetique du bureau d'atelier")]
+        public TextMesh officeLedgerText;
+        public TextMesh caravanStatusText;
+
+        [Header("Drain d'endurance")]
+        [SerializeField] private float passiveEnergyDrainPerMinute = 2.2f;
+
+        private readonly HashSet<WorkshopToolType> _unlockedTools = new HashSet<WorkshopToolType>();
+        private readonly HashSet<WorkshopMachineId> _unlockedMachines = new HashSet<WorkshopMachineId>();
+
+        public event Action OnCareerChanged;
+
+        public static readonly string[] HouseNames =
+        {
+            "Caravane",
+            "Maison 1 - Studio",
+            "Maison 2 - Pavillon",
+            "Maison 3 - Famille",
+            "Maison 4 - Bourgeoise",
+            "Maison 5 - Villa"
+        };
+
+        public static readonly int[] HousePrices = { 0, 800, 1500, 2600, 4200, 6500 };
+
+        public static readonly string[] MachineNames =
+        {
+            "Scie sur Table",
+            "Degauchisseuse-Raboteuse",
+            "Ponceuse a Bande",
+            "Perceuse a Colonne",
+            "Tour a Bois",
+            "Fraiseuse CNC 3 Axes"
+        };
+
+        public static readonly int[] MachinePrices = { 220, 320, 260, 280, 340, 650 };
+
+        private void Awake()
+        {
+            Instance = this;
+            InitializeStarterUnlocks();
+        }
+
+        private void Start()
+        {
+            ApplyUnlockStatesToScene();
+            RefreshDiegeticDisplays();
+        }
+
+        private void Update()
+        {
+            FPSInteractionController fps = FindAnyObjectByType<FPSInteractionController>();
+            if (fps != null && fps.GameplayEnabled)
+            {
+                energy = Mathf.Clamp(energy - (passiveEnergyDrainPerMinute / 60f) * Time.deltaTime, 5f, 100f);
+            }
+        }
+
+        public void InitializeStarterUnlocks()
+        {
+            _unlockedTools.Clear();
+            // 3 outils manuels de depart uniquement !
+            _unlockedTools.Add(WorkshopToolType.ScieAMain);
+            _unlockedTools.Add(WorkshopToolType.RabotBois);
+            _unlockedTools.Add(WorkshopToolType.CiseauBois);
+
+            _unlockedMachines.Clear();
+            cash = startingCash;
+            bankBalance = 0;
+            loanDebt = 0;
+            dayNumber = 1;
+            energy = 100f;
+            ownedHouseIndex = 0;
+            ownsVan = false;
+        }
+
+        public bool IsToolUnlocked(WorkshopToolType tool) => _unlockedTools.Contains(tool);
+        public bool IsMachineUnlocked(WorkshopMachineId machine) => _unlockedMachines.Contains(machine);
+
+        public void UnlockTool(WorkshopToolType tool)
+        {
+            if (_unlockedTools.Add(tool))
+            {
+                ApplyUnlockStatesToScene();
+                NotifyChanged();
+            }
+        }
+
+        public void UnlockMachine(WorkshopMachineId machine)
+        {
+            if (_unlockedMachines.Add(machine))
+            {
+                ApplyUnlockStatesToScene();
+                NotifyChanged();
+            }
+        }
+
+        public void UnlockAllForSandbox()
+        {
+            foreach (WorkshopToolType t in Enum.GetValues(typeof(WorkshopToolType)))
+            {
+                if (t != WorkshopToolType.None) _unlockedTools.Add(t);
+            }
+            foreach (WorkshopMachineId m in Enum.GetValues(typeof(WorkshopMachineId)))
+            {
+                _unlockedMachines.Add(m);
+            }
+            ApplyUnlockStatesToScene();
+            NotifyChanged();
+        }
+
+        public void ApplyUnlockStatesToScene()
+        {
+            // Active / masque les machines selon les achats effectues chez Brico Materiaux
+            if (machineObjects != null)
+            {
+                for (int i = 0; i < machineObjects.Length; i++)
+                {
+                    if (machineObjects[i] != null)
+                        machineObjects[i].SetActive(_unlockedMachines.Contains((WorkshopMachineId)i));
+                }
+            }
+
+            // Met a jour la disponibilite des outils sur l'etabli / Shadow Boards
+            PowerDrillTool[] allTools = FindObjectsByType<PowerDrillTool>(FindObjectsInactive.Include);
+            for (int i = 0; i < allTools.Length; i++)
+            {
+                PowerDrillTool t = allTools[i];
+                if (t == null) continue;
+                bool unlocked = _unlockedTools.Contains(t.toolType);
+                t.isUnlocked = unlocked;
+                if (!t.IsEquipped)
+                    t.gameObject.SetActive(unlocked);
+            }
+        }
+
+        public bool CanAfford(int amount) => cash >= amount;
+
+        public bool TrySpendCash(int amount)
+        {
+            if (amount <= 0) return true;
+            if (cash < amount) return false;
+            cash -= amount;
+            NotifyChanged();
+            return true;
+        }
+
+        public void AddCash(int amount, bool countAsFurnitureSale = false)
+        {
+            cash += Mathf.Max(0, amount);
+            if (countAsFurnitureSale) totalFurnitureSold++;
+            NotifyChanged();
+        }
+
+        public bool DepositToBank(int amount)
+        {
+            int actual = Mathf.Min(amount, cash);
+            if (actual <= 0) return false;
+            cash -= actual;
+            bankBalance += actual;
+            NotifyChanged();
+            return true;
+        }
+
+        public bool WithdrawFromBank(int amount)
+        {
+            int actual = Mathf.Min(amount, bankBalance);
+            if (actual <= 0) return false;
+            bankBalance -= actual;
+            cash += actual;
+            NotifyChanged();
+            return true;
+        }
+
+        public bool TakeLoan(int amount)
+        {
+            if (loanDebt + amount > 1500) return false;
+            loanDebt += amount;
+            cash += amount;
+            NotifyChanged();
+            return true;
+        }
+
+        public bool RepayLoan(int amount)
+        {
+            if (loanDebt <= 0) return false;
+            int actual = Mathf.Min(amount, Mathf.Min(loanDebt, cash));
+            if (actual <= 0) return false;
+            cash -= actual;
+            loanDebt -= actual;
+            NotifyChanged();
+            return true;
+        }
+
+        public bool BuyHouse(int houseIndex)
+        {
+            if (houseIndex < 1 || houseIndex >= HousePrices.Length) return false;
+            if (houseIndex <= ownedHouseIndex) return false;
+            int price = HousePrices[houseIndex];
+            if (!TrySpendCash(price)) return false;
+
+            ownedHouseIndex = houseIndex;
+            SaveCareerToPrefs();
+            NotifyChanged();
+            return true;
+        }
+
+        public bool BuyVan(int price = 600)
+        {
+            if (ownsVan) return false;
+            if (!TrySpendCash(price)) return false;
+            ownsVan = true;
+            SaveCareerToPrefs();
+            NotifyChanged();
+            return true;
+        }
+
+        public void RestoreEnergy(float amount)
+        {
+            energy = Mathf.Clamp(energy + amount, 0f, 100f);
+            NotifyChanged();
+        }
+
+        public void ConsumeWorkEnergy(float amount)
+        {
+            energy = Mathf.Clamp(energy - amount, 5f, 100f);
+            NotifyChanged();
+        }
+
+        public void SleepAndSave(FPSInteractionController player)
+        {
+            dayNumber++;
+            energy = 100f;
+
+            // Remboursement automatique d'un petit interet de pret (5%) si dette active
+            if (loanDebt > 0)
+            {
+                int interest = Mathf.Max(10, Mathf.RoundToInt(loanDebt * 0.05f));
+                if (cash >= interest) cash -= interest;
+                else loanDebt += interest;
+            }
+
+            if (player != null && homeSpawnPoints != null
+                && ownedHouseIndex >= 0 && ownedHouseIndex < homeSpawnPoints.Length
+                && homeSpawnPoints[ownedHouseIndex] != null)
+            {
+                Transform sp = homeSpawnPoints[ownedHouseIndex];
+                CharacterController cc = player.GetComponent<CharacterController>();
+                if (cc != null) cc.enabled = false;
+                player.transform.SetPositionAndRotation(sp.position, sp.rotation);
+                if (cc != null) cc.enabled = true;
+            }
+
+            SaveCareerToPrefs();
+            NotifyChanged();
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip,
+                player != null ? player.transform.position : transform.position, 0.7f);
+        }
+
+        public void SaveCareerToPrefs()
+        {
+            PlayerPrefs.SetInt("Career_Cash", cash);
+            PlayerPrefs.SetInt("Career_Bank", bankBalance);
+            PlayerPrefs.SetInt("Career_Loan", loanDebt);
+            PlayerPrefs.SetInt("Career_Day", dayNumber);
+            PlayerPrefs.SetInt("Career_House", ownedHouseIndex);
+            PlayerPrefs.SetInt("Career_Van", ownsVan ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        public string GetCompactHudSummary()
+        {
+            string house = ownedHouseIndex >= 0 && ownedHouseIndex < HouseNames.Length
+                ? HouseNames[ownedHouseIndex] : "Caravane";
+            return $"J{dayNumber} | {cash} EUR | NRJ {Mathf.RoundToInt(energy)}% | {house}";
+        }
+
+        private void NotifyChanged()
+        {
+            RefreshDiegeticDisplays();
+            OnCareerChanged?.Invoke();
+        }
+
+        public void RefreshDiegeticDisplays()
+        {
+            string house = ownedHouseIndex >= 0 && ownedHouseIndex < HouseNames.Length
+                ? HouseNames[ownedHouseIndex] : "Caravane";
+            string vanState = ownsVan ? "OUI" : "NON";
+            string summary =
+                $"REGISTRE ATELIER - JOUR {dayNumber}\n" +
+                $"CASH : {cash} EUR | BANQUE : {bankBalance} EUR\n" +
+                $"PRET : {loanDebt} EUR | ENERGIE : {Mathf.RoundToInt(energy)}%\n" +
+                $"LOGEMENT : {house} | FOURGON : {vanState}\n" +
+                $"MACHINES : {_unlockedMachines.Count}/6 | VENTES : {totalFurnitureSold}";
+
+            if (officeLedgerText != null) officeLedgerText.text = summary;
+            if (caravanStatusText != null)
+                caravanStatusText.text = $"CARAVANE - JOUR {dayNumber}\nENERGIE : {Mathf.RoundToInt(energy)}%\nDORMIR & SAUVEGARDER";
+        }
+    }
+}

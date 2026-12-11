@@ -8,12 +8,10 @@ namespace MenuiserieFPS
 {
     /// <summary>
     /// Controles tactiles minimalistes pour iPhone 16e (Horizontal, Vertical & Auto sur Safari iOS)
-    /// respectant dynamiquement Screen.safeArea (encoche / Dynamic Island et barre d'accueil) :
-    /// - Stick virtuel gauche pour se deplacer
-    /// - Glisser sur la moitie droite de l'ecran pour tourner la camera
-    /// - Boutons tactiles contextuels en bas a droite qui n'apparaissent que lorsqu'une action est disponible
-    ///   (Attraper/Poser, Utiliser outil, Pivoter 45 deg).
-    /// - Bouton discret Pause / Options en haut a droite dans la Safe Area.
+    /// respectant dynamiquement Screen.safeArea :
+    /// - Mode a pied : stick gauche, rotation moitie droite, boutons contextuels (Attraper/Poser, Utiliser, Pivoter, Prix boutique)
+    /// - Mode conduite Utilitaire_Trafic : fleches Gauche/Droite + pedales Frein/Gaz + boutons Camera / Sortir
+    /// - Indicateur carriere discret en haut a gauche et bouton Options en haut a droite dans la Safe Area.
     /// </summary>
     public class MobileTouchControls : MonoBehaviour
     {
@@ -31,14 +29,26 @@ namespace MenuiserieFPS
         private RectTransform _stickBaseRect;
         private RectTransform _stickKnobRect;
 
-        // Boutons contextuels (visibles uniquement quand l'action est disponible)
+        // Boutons contextuels a pied
         private RectTransform _btnPrimaryRect;
         private Text _btnPrimaryLabel;
         private RectTransform _btnUseToolRect;
         private Text _btnUseToolLabel;
         private RectTransform _btnRotateRect;
         private RectTransform _btnCycleToolRect;
+        private RectTransform _btnPriceUpRect;
+        private RectTransform _btnPriceDownRect;
         private RectTransform _btnOptionsRect;
+        private RectTransform _careerPillRect;
+        private Text _careerPillText;
+
+        // Boutons dedies a la conduite du fourgon Renault Trafic
+        private RectTransform _btnSteerLeftRect;
+        private RectTransform _btnSteerRightRect;
+        private RectTransform _btnGasRect;
+        private RectTransform _btnBrakeRect;
+        private RectTransform _btnVanCamRect;
+        private RectTransform _btnVanExitRect;
 
         private bool _touchDetected;
         private Rect _lastSafeArea;
@@ -108,20 +118,17 @@ namespace MenuiserieFPS
         {
             if (fpsController == null) return;
 
-            // Active dynamiquement le mode tactile si l'utilisateur touche l'ecran
             if (!_touchDetected && Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
-            {
                 _touchDetected = true;
-            }
             else if (_touchDetected && !Application.isMobilePlatform && Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame)
-            {
                 _touchDetected = false;
-            }
 
             fpsController.TouchModeActive = _touchDetected;
 
-            bool gameplayActive = fpsController.GameplayEnabled;
-            // Le canvas reste actif en jeu pour le bouton discret OPTIONS + controles tactiles si tactile actif
+            VanController activeVan = VanController.ActiveDrivingVan;
+            bool isDriving = activeVan != null && activeVan.IsDriving;
+            bool gameplayActive = fpsController.GameplayEnabled || isDriving;
+
             SetCanvasVisible(gameplayActive);
             if (!gameplayActive)
             {
@@ -130,8 +137,20 @@ namespace MenuiserieFPS
             }
 
             ApplyOrientationAndSafeArea(force: false);
+            UpdateCareerPill();
 
-            // Sur desktop pur (non tactile), on masque le stick et les boutons tactiles mais on garde le bouton discret OPTIONS
+            if (isDriving)
+            {
+                SetOnFootControlsActive(false);
+                SetDrivingControlsActive(_touchDetected);
+                if (_touchDetected)
+                    ProcessDrivingMultiTouch(activeVan);
+                else
+                    ProcessDesktopDrivingClicks(activeVan);
+                return;
+            }
+
+            SetDrivingControlsActive(false);
             if (_stickBaseRect != null)
                 _stickBaseRect.gameObject.SetActive(_touchDetected);
 
@@ -143,12 +162,38 @@ namespace MenuiserieFPS
             else
             {
                 ResetTouchState();
-                if (_btnPrimaryRect != null) _btnPrimaryRect.gameObject.SetActive(false);
-                if (_btnUseToolRect != null) _btnUseToolRect.gameObject.SetActive(false);
-                if (_btnRotateRect != null) _btnRotateRect.gameObject.SetActive(false);
-                if (_btnCycleToolRect != null) _btnCycleToolRect.gameObject.SetActive(false);
+                SetOnFootControlsActive(false);
                 ProcessDesktopOptionsClick();
             }
+        }
+
+        private void UpdateCareerPill()
+        {
+            if (_careerPillText == null) return;
+            CareerProgressionManager c = CareerProgressionManager.Instance;
+            if (c != null)
+                _careerPillText.text = c.GetCompactHudSummary();
+        }
+
+        private void SetOnFootControlsActive(bool active)
+        {
+            if (_stickBaseRect != null) _stickBaseRect.gameObject.SetActive(active);
+            if (_btnPrimaryRect != null) _btnPrimaryRect.gameObject.SetActive(active);
+            if (_btnUseToolRect != null) _btnUseToolRect.gameObject.SetActive(active);
+            if (_btnRotateRect != null) _btnRotateRect.gameObject.SetActive(active);
+            if (_btnCycleToolRect != null) _btnCycleToolRect.gameObject.SetActive(active);
+            if (_btnPriceUpRect != null) _btnPriceUpRect.gameObject.SetActive(active);
+            if (_btnPriceDownRect != null) _btnPriceDownRect.gameObject.SetActive(active);
+        }
+
+        private void SetDrivingControlsActive(bool touchActive)
+        {
+            if (_btnSteerLeftRect != null) _btnSteerLeftRect.gameObject.SetActive(touchActive);
+            if (_btnSteerRightRect != null) _btnSteerRightRect.gameObject.SetActive(touchActive);
+            if (_btnGasRect != null) _btnGasRect.gameObject.SetActive(touchActive);
+            if (_btnBrakeRect != null) _btnBrakeRect.gameObject.SetActive(touchActive);
+            if (_btnVanCamRect != null) _btnVanCamRect.gameObject.SetActive(touchActive);
+            if (_btnVanExitRect != null) _btnVanExitRect.gameObject.SetActive(touchActive);
         }
 
         private void ProcessDesktopOptionsClick()
@@ -160,6 +205,53 @@ namespace MenuiserieFPS
                 if (HitTestRect(_btnOptionsRect, pos))
                     mainMenu?.OpenOptionsFromGameplay();
             }
+        }
+
+        private void ProcessDesktopDrivingClicks(VanController van)
+        {
+            if (van == null) return;
+            van.TouchThrottle = 0f;
+            van.TouchSteer = 0f;
+        }
+
+        private void ProcessDrivingMultiTouch(VanController van)
+        {
+            if (van == null) return;
+            Touchscreen ts = Touchscreen.current;
+            if (ts == null)
+            {
+                van.TouchThrottle = 0f;
+                van.TouchSteer = 0f;
+                return;
+            }
+
+            float throttle = 0f;
+            float steer = 0f;
+
+            var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+            {
+                TouchControl touch = touches[i];
+                if (!touch.press.isPressed && !touch.press.wasPressedThisFrame) continue;
+
+                Vector2 pos = touch.position.ReadValue();
+                bool began = touch.press.wasPressedThisFrame;
+
+                if (began)
+                {
+                    if (HitTestRect(_btnVanExitRect, pos)) { van.ExitVan(); return; }
+                    if (HitTestRect(_btnVanCamRect, pos)) { van.ToggleCameraView(); continue; }
+                    if (HitTestRect(_btnOptionsRect, pos)) { mainMenu?.OpenOptionsFromGameplay(); continue; }
+                }
+
+                if (HitTestRect(_btnSteerLeftRect, pos)) steer -= 1f;
+                if (HitTestRect(_btnSteerRightRect, pos)) steer += 1f;
+                if (HitTestRect(_btnGasRect, pos)) throttle += 1f;
+                if (HitTestRect(_btnBrakeRect, pos)) throttle -= 1f;
+            }
+
+            van.TouchThrottle = Mathf.Clamp(throttle, -1f, 1f);
+            van.TouchSteer = Mathf.Clamp(steer, -1f, 1f);
         }
 
         private void ResetTouchState()
@@ -176,9 +268,18 @@ namespace MenuiserieFPS
                 _stickKnobRect.anchoredPosition = Vector2.zero;
         }
 
+        private ShopPodiumSlot GetTargetedOccupiedPodium()
+        {
+            Collider col = fpsController != null ? fpsController.CurrentHitCollider : null;
+            if (col == null) return null;
+            ShopPodiumSlot slot = col.GetComponentInParent<ShopPodiumSlot>();
+            return (slot != null && slot.HasFurniture) ? slot : null;
+        }
+
         private void UpdateContextualButtonsVisibility()
         {
             InteractionContextInfo ctx = fpsController.CurrentContext;
+            ShopPodiumSlot targetPodium = GetTargetedOccupiedPodium();
 
             if (_btnPrimaryRect != null)
             {
@@ -192,9 +293,7 @@ namespace MenuiserieFPS
                 bool showUse = ctx.HasEquippedTool && !ctx.IsHoldingObject;
                 _btnUseToolRect.gameObject.SetActive(showUse);
                 if (showUse && _btnUseToolLabel != null)
-                {
                     _btnUseToolLabel.text = ctx.PrimaryActionLabel == "VERNIR" ? "VERNIR" : "UTILISER";
-                }
             }
 
             if (_btnRotateRect != null)
@@ -202,6 +301,10 @@ namespace MenuiserieFPS
 
             if (_btnCycleToolRect != null)
                 _btnCycleToolRect.gameObject.SetActive(!ctx.IsHoldingObject);
+
+            bool showPriceControls = targetPodium != null && !ctx.IsHoldingObject;
+            if (_btnPriceUpRect != null) _btnPriceUpRect.gameObject.SetActive(showPriceControls);
+            if (_btnPriceDownRect != null) _btnPriceDownRect.gameObject.SetActive(showPriceControls);
         }
 
         private void ProcessMultiTouch()
@@ -226,7 +329,16 @@ namespace MenuiserieFPS
 
                 if (began)
                 {
-                    // Verifie d'abord les boutons contextuels et le bouton Pause/Options
+                    if (HitTestRect(_btnPriceUpRect, pos))
+                    {
+                        GetTargetedOccupiedPodium()?.AdjustPrice(10);
+                        continue;
+                    }
+                    if (HitTestRect(_btnPriceDownRect, pos))
+                    {
+                        GetTargetedOccupiedPodium()?.AdjustPrice(-10);
+                        continue;
+                    }
                     if (HitTestRect(_btnPrimaryRect, pos))
                     {
                         fpsController.TriggerTouchPrimaryAction();
@@ -255,7 +367,6 @@ namespace MenuiserieFPS
                         continue;
                     }
 
-                    // Zone stick virtuel (moitie gauche) vs Camera Look (moitie droite)
                     float splitX = Screen.width * (_lastIsPortrait ? 0.50f : 0.45f);
                     if (pos.x < splitX && _stickTouchId == -1)
                     {
@@ -294,8 +405,7 @@ namespace MenuiserieFPS
                     _stickKnobRect.anchoredPosition = Vector2.zero;
             }
 
-            if (!lookStillActive)
-                _lookTouchId = -1;
+            if (!lookStillActive) _lookTouchId = -1;
 
             if (!useToolStillActive)
             {
@@ -307,7 +417,6 @@ namespace MenuiserieFPS
         private void UpdateVirtualStick(Vector2 screenPos)
         {
             if (_stickBaseRect == null || _stickKnobRect == null) return;
-
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_stickBaseRect, screenPos, null, out Vector2 localPt))
             {
                 Vector2 clamped = Vector2.ClampMagnitude(localPt, stickRadius);
@@ -348,7 +457,6 @@ namespace MenuiserieFPS
             _lastScreenHeight = Screen.height;
             _lastIsPortrait = isPortrait;
 
-            // 1. Safe Area dynamique (respecte Dynamic Island / encoche et barre d'accueil iPhone 16e dans les 2 orientations)
             Vector2 min = safe.position;
             Vector2 max = safe.position + safe.size;
             min.x /= Screen.width;
@@ -361,7 +469,6 @@ namespace MenuiserieFPS
             _safeAreaRoot.offsetMin = Vector2.zero;
             _safeAreaRoot.offsetMax = Vector2.zero;
 
-            // 2. Adaptation du CanvasScaler et du placement des controles (Portrait vs Paysage)
             if (_scaler != null)
             {
                 _scaler.referenceResolution = isPortrait
@@ -371,71 +478,41 @@ namespace MenuiserieFPS
 
             if (isPortrait)
             {
-                // Portrait (Vertical) : ergonomie a 2 pouces en bas de l'ecran dans la Safe Area
-                if (_stickBaseRect != null)
-                {
-                    _stickBaseRect.anchoredPosition = new Vector2(96f, 128f);
-                    _stickBaseRect.sizeDelta = new Vector2(146f, 146f);
-                }
-                if (_btnPrimaryRect != null)
-                {
-                    _btnPrimaryRect.anchoredPosition = new Vector2(-92f, 118f);
-                    _btnPrimaryRect.sizeDelta = new Vector2(138f, 66f);
-                }
-                if (_btnUseToolRect != null)
-                {
-                    _btnUseToolRect.anchoredPosition = new Vector2(-92f, 198f);
-                    _btnUseToolRect.sizeDelta = new Vector2(138f, 64f);
-                }
-                if (_btnRotateRect != null)
-                {
-                    _btnRotateRect.anchoredPosition = new Vector2(-92f, 274f);
-                    _btnRotateRect.sizeDelta = new Vector2(138f, 56f);
-                }
-                if (_btnCycleToolRect != null)
-                {
-                    _btnCycleToolRect.anchoredPosition = new Vector2(-92f, 274f);
-                    _btnCycleToolRect.sizeDelta = new Vector2(130f, 52f);
-                }
-                if (_btnOptionsRect != null)
-                {
-                    _btnOptionsRect.anchoredPosition = new Vector2(-68f, -44f);
-                    _btnOptionsRect.sizeDelta = new Vector2(102f, 40f);
-                }
+                if (_stickBaseRect != null) { _stickBaseRect.anchoredPosition = new Vector2(96f, 128f); _stickBaseRect.sizeDelta = new Vector2(146f, 146f); }
+                if (_btnPrimaryRect != null) { _btnPrimaryRect.anchoredPosition = new Vector2(-92f, 118f); _btnPrimaryRect.sizeDelta = new Vector2(146f, 66f); }
+                if (_btnUseToolRect != null) { _btnUseToolRect.anchoredPosition = new Vector2(-92f, 198f); _btnUseToolRect.sizeDelta = new Vector2(146f, 64f); }
+                if (_btnRotateRect != null) { _btnRotateRect.anchoredPosition = new Vector2(-92f, 274f); _btnRotateRect.sizeDelta = new Vector2(142f, 56f); }
+                if (_btnCycleToolRect != null) { _btnCycleToolRect.anchoredPosition = new Vector2(-92f, 274f); _btnCycleToolRect.sizeDelta = new Vector2(134f, 52f); }
+                if (_btnPriceUpRect != null) { _btnPriceUpRect.anchoredPosition = new Vector2(-92f, 344f); }
+                if (_btnPriceDownRect != null) { _btnPriceDownRect.anchoredPosition = new Vector2(-216f, 344f); }
+                if (_btnOptionsRect != null) { _btnOptionsRect.anchoredPosition = new Vector2(-68f, -44f); }
+                if (_careerPillRect != null) { _careerPillRect.anchoredPosition = new Vector2(158f, -44f); _careerPillRect.sizeDelta = new Vector2(284f, 36f); }
+                // Conduite Portrait
+                if (_btnSteerLeftRect != null) { _btnSteerLeftRect.anchoredPosition = new Vector2(68f, 122f); }
+                if (_btnSteerRightRect != null) { _btnSteerRightRect.anchoredPosition = new Vector2(174f, 122f); }
+                if (_btnGasRect != null) { _btnGasRect.anchoredPosition = new Vector2(-74f, 194f); }
+                if (_btnBrakeRect != null) { _btnBrakeRect.anchoredPosition = new Vector2(-74f, 108f); }
+                if (_btnVanCamRect != null) { _btnVanCamRect.anchoredPosition = new Vector2(-68f, -100f); }
+                if (_btnVanExitRect != null) { _btnVanExitRect.anchoredPosition = new Vector2(-180f, -44f); }
             }
             else
             {
-                // Paysage (Horizontal) : placement classique iPhone 16e
-                if (_stickBaseRect != null)
-                {
-                    _stickBaseRect.anchoredPosition = new Vector2(108f, 102f);
-                    _stickBaseRect.sizeDelta = new Vector2(156f, 156f);
-                }
-                if (_btnPrimaryRect != null)
-                {
-                    _btnPrimaryRect.anchoredPosition = new Vector2(-95f, 92f);
-                    _btnPrimaryRect.sizeDelta = new Vector2(132f, 64f);
-                }
-                if (_btnUseToolRect != null)
-                {
-                    _btnUseToolRect.anchoredPosition = new Vector2(-95f, 170f);
-                    _btnUseToolRect.sizeDelta = new Vector2(132f, 64f);
-                }
-                if (_btnRotateRect != null)
-                {
-                    _btnRotateRect.anchoredPosition = new Vector2(-242f, 92f);
-                    _btnRotateRect.sizeDelta = new Vector2(134f, 58f);
-                }
-                if (_btnCycleToolRect != null)
-                {
-                    _btnCycleToolRect.anchoredPosition = new Vector2(-242f, 92f);
-                    _btnCycleToolRect.sizeDelta = new Vector2(118f, 52f);
-                }
-                if (_btnOptionsRect != null)
-                {
-                    _btnOptionsRect.anchoredPosition = new Vector2(-68f, -38f);
-                    _btnOptionsRect.sizeDelta = new Vector2(100f, 38f);
-                }
+                if (_stickBaseRect != null) { _stickBaseRect.anchoredPosition = new Vector2(108f, 102f); _stickBaseRect.sizeDelta = new Vector2(156f, 156f); }
+                if (_btnPrimaryRect != null) { _btnPrimaryRect.anchoredPosition = new Vector2(-95f, 92f); _btnPrimaryRect.sizeDelta = new Vector2(142f, 64f); }
+                if (_btnUseToolRect != null) { _btnUseToolRect.anchoredPosition = new Vector2(-95f, 170f); _btnUseToolRect.sizeDelta = new Vector2(142f, 64f); }
+                if (_btnRotateRect != null) { _btnRotateRect.anchoredPosition = new Vector2(-248f, 92f); _btnRotateRect.sizeDelta = new Vector2(134f, 58f); }
+                if (_btnCycleToolRect != null) { _btnCycleToolRect.anchoredPosition = new Vector2(-248f, 92f); _btnCycleToolRect.sizeDelta = new Vector2(118f, 52f); }
+                if (_btnPriceUpRect != null) { _btnPriceUpRect.anchoredPosition = new Vector2(-248f, 170f); }
+                if (_btnPriceDownRect != null) { _btnPriceDownRect.anchoredPosition = new Vector2(-372f, 170f); }
+                if (_btnOptionsRect != null) { _btnOptionsRect.anchoredPosition = new Vector2(-68f, -38f); }
+                if (_careerPillRect != null) { _careerPillRect.anchoredPosition = new Vector2(196f, -38f); _careerPillRect.sizeDelta = new Vector2(360f, 36f); }
+                // Conduite Paysage
+                if (_btnSteerLeftRect != null) { _btnSteerLeftRect.anchoredPosition = new Vector2(82f, 98f); }
+                if (_btnSteerRightRect != null) { _btnSteerRightRect.anchoredPosition = new Vector2(194f, 98f); }
+                if (_btnGasRect != null) { _btnGasRect.anchoredPosition = new Vector2(-84f, 106f); }
+                if (_btnBrakeRect != null) { _btnBrakeRect.anchoredPosition = new Vector2(-206f, 98f); }
+                if (_btnVanCamRect != null) { _btnVanCamRect.anchoredPosition = new Vector2(-184f, -38f); }
+                if (_btnVanExitRect != null) { _btnVanExitRect.anchoredPosition = new Vector2(-296f, -38f); }
             }
         }
 
@@ -453,7 +530,6 @@ namespace MenuiserieFPS
             _scaler.referenceResolution = new Vector2(1179f, 544f);
             _scaler.matchWidthOrHeight = 0.5f;
 
-            // Conteneur Safe Area (evite l'encoche / Dynamic Island et la barre Home iPhone 16e)
             GameObject safeGo = new GameObject("SafeAreaRoot");
             safeGo.transform.SetParent(canvasGo.transform, false);
             _safeAreaRoot = safeGo.AddComponent<RectTransform>();
@@ -464,12 +540,12 @@ namespace MenuiserieFPS
 
             Sprite circle = GetCircleSprite();
 
-            // 1. Stick virtuel gauche (bas gauche dans la Safe Area)
+            // Stick virtuel gauche
             GameObject stickBase = new GameObject("VirtualStick_Base");
             stickBase.transform.SetParent(_safeAreaRoot, false);
             _stickBaseRect = stickBase.AddComponent<RectTransform>();
-            _stickBaseRect.anchorMin = new Vector2(0f, 0f);
-            _stickBaseRect.anchorMax = new Vector2(0f, 0f);
+            _stickBaseRect.anchorMin = Vector2.zero;
+            _stickBaseRect.anchorMax = Vector2.zero;
             _stickBaseRect.pivot = new Vector2(0.5f, 0.5f);
             _stickBaseRect.anchoredPosition = new Vector2(108f, 102f);
             _stickBaseRect.sizeDelta = new Vector2(156f, 156f);
@@ -491,41 +567,71 @@ namespace MenuiserieFPS
             knobImg.color = new Color(0.95f, 0.72f, 0.16f, 0.78f);
             knobImg.raycastTarget = false;
 
-            // 2. Boutons contextuels minimalistes en bas a droite (Safe Area)
-            (_btnPrimaryRect, _btnPrimaryLabel) = CreateContextualButton(
-                "Btn_ContextPrimary", "ATTRAPER", new Vector2(-95f, 92f), new Vector2(132f, 64f),
-                new Color(0.94f, 0.66f, 0.08f, 0.84f), new Color(0.12f, 0.08f, 0.04f, 1f));
+            // Boutons contextuels a pied
+            (_btnPrimaryRect, _btnPrimaryLabel) = CreateAnchoredButton(
+                "Btn_ContextPrimary", "ATTRAPER", new Vector2(1f, 0f), new Vector2(-95f, 92f), new Vector2(142f, 64f),
+                new Color(0.94f, 0.66f, 0.08f, 0.86f), new Color(0.12f, 0.08f, 0.04f, 1f), 17);
 
-            (_btnUseToolRect, _btnUseToolLabel) = CreateContextualButton(
-                "Btn_ContextUseTool", "UTILISER", new Vector2(-95f, 170f), new Vector2(132f, 64f),
-                new Color(0.22f, 0.68f, 0.36f, 0.86f), Color.white);
+            (_btnUseToolRect, _btnUseToolLabel) = CreateAnchoredButton(
+                "Btn_ContextUseTool", "UTILISER", new Vector2(1f, 0f), new Vector2(-95f, 170f), new Vector2(142f, 64f),
+                new Color(0.22f, 0.68f, 0.36f, 0.86f), Color.white, 17);
 
-            (_btnRotateRect, _) = CreateContextualButton(
-                "Btn_ContextRotate45", "PIVOTER 45°", new Vector2(-242f, 92f), new Vector2(134f, 58f),
-                new Color(0.22f, 0.25f, 0.30f, 0.82f), Color.white);
+            (_btnRotateRect, _) = CreateAnchoredButton(
+                "Btn_ContextRotate45", "PIVOTER 45°", new Vector2(1f, 0f), new Vector2(-248f, 92f), new Vector2(134f, 58f),
+                new Color(0.22f, 0.25f, 0.30f, 0.82f), Color.white, 16);
 
-            (_btnCycleToolRect, _) = CreateContextualButton(
-                "Btn_CycleTool", "OUTIL ↻", new Vector2(-242f, 92f), new Vector2(118f, 52f),
-                new Color(0.20f, 0.15f, 0.11f, 0.72f), new Color(0.97f, 0.90f, 0.75f, 1f));
+            (_btnCycleToolRect, _) = CreateAnchoredButton(
+                "Btn_CycleTool", "OUTIL ↻", new Vector2(1f, 0f), new Vector2(-248f, 92f), new Vector2(118f, 52f),
+                new Color(0.20f, 0.15f, 0.11f, 0.72f), new Color(0.97f, 0.90f, 0.75f, 1f), 17);
 
-            // Bouton discret Pause / Options en haut a droite (Safe Area)
-            (_btnOptionsRect, _) = CreateContextualButton(
-                "Btn_InGameOptions", "OPTIONS", new Vector2(-68f, -38f), new Vector2(100f, 38f),
-                new Color(0.16f, 0.11f, 0.08f, 0.58f), new Color(0.97f, 0.90f, 0.75f, 0.92f),
-                anchorTopRight: true);
+            // Boutons etiquetage prix en boutique
+            (_btnPriceUpRect, _) = CreateAnchoredButton(
+                "Btn_ShopPriceUp", "PRIX +10€", new Vector2(1f, 0f), new Vector2(-248f, 170f), new Vector2(114f, 50f),
+                new Color(0.18f, 0.56f, 0.28f, 0.85f), Color.white, 16);
+            (_btnPriceDownRect, _) = CreateAnchoredButton(
+                "Btn_ShopPriceDown", "PRIX -10€", new Vector2(1f, 0f), new Vector2(-372f, 170f), new Vector2(114f, 50f),
+                new Color(0.72f, 0.22f, 0.18f, 0.85f), Color.white, 16);
 
+            // Boutons dedies conduite fourgon Trafic
+            (_btnSteerLeftRect, _) = CreateAnchoredButton(
+                "Btn_VanSteerLeft", "◀", new Vector2(0f, 0f), new Vector2(82f, 98f), new Vector2(96f, 76f),
+                new Color(0.18f, 0.20f, 0.24f, 0.82f), Color.white, 28);
+            (_btnSteerRightRect, _) = CreateAnchoredButton(
+                "Btn_VanSteerRight", "▶", new Vector2(0f, 0f), new Vector2(194f, 98f), new Vector2(96f, 76f),
+                new Color(0.18f, 0.20f, 0.24f, 0.82f), Color.white, 28);
+            (_btnGasRect, _) = CreateAnchoredButton(
+                "Btn_VanGas", "GAZ", new Vector2(1f, 0f), new Vector2(-84f, 106f), new Vector2(106f, 82f),
+                new Color(0.20f, 0.68f, 0.32f, 0.86f), Color.white, 20);
+            (_btnBrakeRect, _) = CreateAnchoredButton(
+                "Btn_VanBrake", "FREIN", new Vector2(1f, 0f), new Vector2(-206f, 98f), new Vector2(106f, 68f),
+                new Color(0.80f, 0.22f, 0.16f, 0.86f), Color.white, 18);
+            (_btnVanCamRect, _) = CreateAnchoredButton(
+                "Btn_VanCam", "CAM", new Vector2(1f, 1f), new Vector2(-184f, -38f), new Vector2(94f, 38f),
+                new Color(0.16f, 0.22f, 0.30f, 0.78f), Color.white, 16);
+            (_btnVanExitRect, _) = CreateAnchoredButton(
+                "Btn_VanExit", "SORTIR", new Vector2(1f, 1f), new Vector2(-296f, -38f), new Vector2(102f, 38f),
+                new Color(0.76f, 0.34f, 0.12f, 0.84f), Color.white, 16);
+
+            // Bouton discret Options (haut droite) & indicateur Carriere (haut gauche)
+            (_btnOptionsRect, _) = CreateAnchoredButton(
+                "Btn_InGameOptions", "OPTIONS", new Vector2(1f, 1f), new Vector2(-68f, -38f), new Vector2(100f, 38f),
+                new Color(0.16f, 0.11f, 0.08f, 0.58f), new Color(0.97f, 0.90f, 0.75f, 0.92f), 17);
+            (_careerPillRect, _careerPillText) = CreateAnchoredButton(
+                "CareerStatus_Pill", "J1 | 150 EUR | NRJ 100%", new Vector2(0f, 1f), new Vector2(196f, -38f), new Vector2(360f, 36f),
+                new Color(0.14f, 0.10f, 0.07f, 0.52f), new Color(0.98f, 0.90f, 0.68f, 0.95f), 15);
+
+            SetDrivingControlsActive(false);
             ApplyOrientationAndSafeArea(force: true);
         }
 
-        private (RectTransform rect, Text label) CreateContextualButton(
-            string name, string text, Vector2 anchoredPos, Vector2 size,
-            Color bgColor, Color textColor, bool anchorTopRight = false)
+        private (RectTransform rect, Text label) CreateAnchoredButton(
+            string name, string text, Vector2 anchor, Vector2 anchoredPos, Vector2 size,
+            Color bgColor, Color textColor, int fontSize)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(_safeAreaRoot, false);
 
             RectTransform rt = go.AddComponent<RectTransform>();
-            Vector2 anchor = anchorTopRight ? new Vector2(1f, 1f) : new Vector2(1f, 0f);
             rt.anchorMin = anchor;
             rt.anchorMax = anchor;
             rt.pivot = new Vector2(0.5f, 0.5f);
@@ -548,7 +654,7 @@ namespace MenuiserieFPS
             label.text = text;
             label.alignment = TextAnchor.MiddleCenter;
             label.fontStyle = FontStyle.Bold;
-            label.fontSize = 18;
+            label.fontSize = fontSize;
             label.color = textColor;
             label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             label.raycastTarget = false;

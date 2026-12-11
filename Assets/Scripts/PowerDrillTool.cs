@@ -12,7 +12,10 @@ namespace MenuiserieFPS
         Tracage = 5,
         Colle = 6,
         SerreJoint = 7,
-        Pinceau = 8
+        Pinceau = 8,
+        ScieAMain = 9,
+        RabotBois = 10,
+        CiseauBois = 11
     }
 
     /// <summary>
@@ -24,6 +27,7 @@ namespace MenuiserieFPS
     {
         [Header("Identification de l'outil")]
         public WorkshopToolType toolType = WorkshopToolType.Visseuse;
+        public bool isUnlocked = true;
 
         [Header("Sous-pieces animees")]
         public Transform rotatingPart; // Visseuse_Mandrin ou Perceuse_Foret
@@ -185,11 +189,77 @@ namespace MenuiserieFPS
         /// </summary>
         public void TriggerHammerSwing()
         {
-            if (!IsEquipped || toolType != WorkshopToolType.Marteau) return;
+            if (!IsEquipped || (toolType != WorkshopToolType.Marteau
+                && toolType != WorkshopToolType.ScieAMain
+                && toolType != WorkshopToolType.RabotBois
+                && toolType != WorkshopToolType.CiseauBois)) return;
             if (_hammerTimer > 0f) return;
 
             _hammerTimer = hammerSwingDuration;
-            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.HammerHitClip, transform.position, 0.7f);
+            AudioClip clip = toolType == WorkshopToolType.ScieAMain
+                ? WorkshopAudioSynthesizer.WoodCutClip
+                : WorkshopAudioSynthesizer.HammerHitClip;
+            AudioSource.PlayClipAtPoint(clip, transform.position, 0.7f);
+        }
+
+        /// <summary>
+        /// Action des 3 outils manuels de depart sur une piece de bois :
+        /// - ScieAMain : coupe une Planche_Brute / Poutre_Brute en 2 moities sur place.
+        /// - RabotBois : degrossit et passe le bois a l'etat Rabote.
+        /// - CiseauBois : taille/sculpte les assemblages (passe a l'etat Usine).
+        /// </summary>
+        public bool TriggerManualWoodworkAction(WoodCraftPiece wood, GameObject demiPlanchePrefab, GameObject demiPoutrePrefab)
+        {
+            if (!IsEquipped || wood == null || wood.IsSnapped) return false;
+
+            TriggerHammerSwing();
+            CareerProgressionManager.Instance?.ConsumeWorkEnergy(2.5f);
+
+            if (toolType == WorkshopToolType.ScieAMain)
+            {
+                if (wood.pieceType != WoodPieceType.PlancheBrute && wood.pieceType != WoodPieceType.PoutreBrute)
+                    return false;
+                GameObject halfPrefab = wood.pieceType == WoodPieceType.PlancheBrute ? demiPlanchePrefab : demiPoutrePrefab;
+                if (halfPrefab == null) return false;
+
+                Vector3 pos = wood.transform.position;
+                Quaternion rot = wood.transform.rotation;
+                Vector3 right = wood.transform.right;
+                WoodData src = wood.GetComponent<WoodData>();
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    GameObject half = Instantiate(halfPrefab, pos + right * (side * 0.22f) + Vector3.up * 0.03f, rot);
+                    half.name = halfPrefab.name;
+                    if (src != null)
+                    {
+                        WoodData dst = half.GetComponent<WoodData>() ?? half.AddComponent<WoodData>();
+                        dst.CopyMetadataFrom(src);
+                    }
+                }
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCutClip, pos, 0.85f);
+                Destroy(wood.gameObject);
+                return true;
+            }
+
+            if (toolType == WorkshopToolType.RabotBois)
+            {
+                WoodData wd = wood.GetComponent<WoodData>() ?? wood.gameObject.AddComponent<WoodData>();
+                wd.AdvanceState(WoodState.Rabote);
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, wood.transform.position, 0.7f);
+                return true;
+            }
+
+            if (toolType == WorkshopToolType.CiseauBois)
+            {
+                WoodData wd = wood.GetComponent<WoodData>() ?? wood.gameObject.AddComponent<WoodData>();
+                wd.AdvanceState(WoodState.Usine);
+                wd.isDrilled = true;
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, wood.transform.position, 0.7f);
+                return true;
+            }
+
+            return false;
         }
 
         public void StopOperating()
@@ -214,7 +284,10 @@ namespace MenuiserieFPS
         {
             if (!IsEquipped) return;
 
-            if (toolType == WorkshopToolType.Marteau && _hammerTimer > 0f)
+            if ((toolType == WorkshopToolType.Marteau
+                || toolType == WorkshopToolType.ScieAMain
+                || toolType == WorkshopToolType.RabotBois
+                || toolType == WorkshopToolType.CiseauBois) && _hammerTimer > 0f)
             {
                 _hammerTimer -= Time.deltaTime;
                 float t = 1f - Mathf.Clamp01(_hammerTimer / hammerSwingDuration);

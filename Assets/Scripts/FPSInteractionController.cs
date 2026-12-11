@@ -46,6 +46,8 @@ namespace MenuiserieFPS
         [Header("Outils & Quincaillerie")]
         public List<PowerDrillTool> workshopTools = new List<PowerDrillTool>();
         public GameObject screwPrefab;
+        public GameObject demiPlanchePrefab;
+        public GameObject demiPoutrePrefab;
         public WoodGluingSystem gluingSystem;
 
         public bool GameplayEnabled { get; private set; }
@@ -156,21 +158,40 @@ namespace MenuiserieFPS
         public void CycleWorkshopTool(int step = 1)
         {
             if (!GameplayEnabled) return;
-            const int toolSlots = 9; // 0=None, 1..8=Outils
+            const int toolSlots = 12; // 0=None, 1..11=Outils (inclut les 3 outils manuels de depart)
             int current = EquippedTool != null ? (int)EquippedTool.toolType : 0;
-            int next = (current + step + toolSlots) % toolSlots;
-            if (next == 0)
+
+            for (int attempt = 1; attempt <= toolSlots; attempt++)
             {
-                if (EquippedTool != null)
+                int next = (current + step * attempt + toolSlots * 4) % toolSlots;
+                if (next == 0)
                 {
-                    EquippedTool.ReturnToBench();
-                    EquippedTool = null;
+                    if (EquippedTool != null)
+                    {
+                        EquippedTool.ReturnToBench();
+                        EquippedTool = null;
+                    }
+                    return;
+                }
+
+                WorkshopToolType candidate = (WorkshopToolType)next;
+                if (IsToolAvailable(candidate))
+                {
+                    ToggleEquipTool(candidate);
+                    return;
                 }
             }
-            else
+        }
+
+        private bool IsToolAvailable(WorkshopToolType type)
+        {
+            for (int i = 0; i < workshopTools.Count; i++)
             {
-                ToggleEquipTool((WorkshopToolType)next);
+                PowerDrillTool t = workshopTools[i];
+                if (t != null && t.toolType == type && t.isUnlocked)
+                    return true;
             }
+            return false;
         }
 
         private void Update()
@@ -310,6 +331,12 @@ namespace MenuiserieFPS
                     ToggleEquipTool(WorkshopToolType.SerreJoint);
                 else if (Keyboard.current.digit8Key.wasPressedThisFrame || Keyboard.current.numpad8Key.wasPressedThisFrame)
                     ToggleEquipTool(WorkshopToolType.Pinceau);
+                else if (Keyboard.current.digit9Key.wasPressedThisFrame || Keyboard.current.numpad9Key.wasPressedThisFrame)
+                    ToggleEquipTool(WorkshopToolType.ScieAMain);
+                else if (Keyboard.current.digit0Key.wasPressedThisFrame || Keyboard.current.numpad0Key.wasPressedThisFrame)
+                    ToggleEquipTool(WorkshopToolType.RabotBois);
+                else if (Keyboard.current.rKey.wasPressedThisFrame)
+                    ToggleEquipTool(WorkshopToolType.CiseauBois);
             }
 
             // Manette PS5 DualSense : D-Pad pour selection directe des 4 outils, L1/R1 pour cycler si mains libres
@@ -347,7 +374,7 @@ namespace MenuiserieFPS
                 }
             }
 
-            if (target == null) return;
+            if (target == null || !target.isUnlocked) return;
 
             if (_heldRb != null)
                 ReleaseHeldObject();
@@ -356,6 +383,7 @@ namespace MenuiserieFPS
                 EquippedTool.ReturnToBench();
 
             EquippedTool = target;
+            EquippedTool.gameObject.SetActive(true);
             EquippedTool.EquipTo(toolHoldPoint);
         }
 
@@ -476,6 +504,24 @@ namespace MenuiserieFPS
                         if (hit.collider.GetComponentInParent<FinishedFurniture>() != null && vt != null && vt.IsLoadedWithVarnish)
                             return true;
                     }
+                    else if (EquippedTool.toolType == WorkshopToolType.ScieAMain
+                          || EquippedTool.toolType == WorkshopToolType.RabotBois
+                          || EquippedTool.toolType == WorkshopToolType.CiseauBois)
+                    {
+                        WoodCraftPiece wManual = hit.collider.GetComponentInParent<WoodCraftPiece>();
+                        if (wManual != null && EquippedTool.TriggerManualWoodworkAction(wManual, demiPlanchePrefab, demiPoutrePrefab))
+                            return true;
+                        if (EquippedTool.toolType == WorkshopToolType.CiseauBois)
+                        {
+                            ScrewSocket sPre = hit.collider.GetComponentInParent<ScrewSocket>();
+                            if (sPre != null && sPre.NeedsPreDrill)
+                            {
+                                EquippedTool.TriggerHammerSwing();
+                                sPre.PreDrill(1.0f);
+                                return true;
+                            }
+                        }
+                    }
                 }
 
                 TableSawSwitchProxy sawSwitch = hit.collider.GetComponentInParent<TableSawSwitchProxy>();
@@ -573,7 +619,7 @@ namespace MenuiserieFPS
                 }
 
                 IWorkshopMachineInteractable machine = col.GetComponentInParent<IWorkshopMachineInteractable>();
-                if (machine != null && (_heldWood != null || _heldRb == null))
+                if (machine != null)
                 {
                     info.CanGrabOrInteract = true;
                     info.PrimaryActionLabel = machine.GetActionLabel(_heldWood, "default");
@@ -640,6 +686,21 @@ namespace MenuiserieFPS
                         {
                             info.CanGrabOrInteract = true;
                             info.PrimaryActionLabel = "VERNIR";
+                            CurrentContext = info;
+                            return;
+                        }
+                    }
+                    else if (EquippedTool.toolType == WorkshopToolType.ScieAMain
+                          || EquippedTool.toolType == WorkshopToolType.RabotBois
+                          || EquippedTool.toolType == WorkshopToolType.CiseauBois)
+                    {
+                        WoodCraftPiece w = col.GetComponentInParent<WoodCraftPiece>();
+                        if (w != null && !w.IsSnapped)
+                        {
+                            info.CanGrabOrInteract = true;
+                            info.PrimaryActionLabel = EquippedTool.toolType == WorkshopToolType.ScieAMain
+                                ? "SCIER A MAIN"
+                                : (EquippedTool.toolType == WorkshopToolType.RabotBois ? "RABOTER A MAIN" : "SCULPTER / CISEAU");
                             CurrentContext = info;
                             return;
                         }
