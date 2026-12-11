@@ -29,6 +29,7 @@ namespace MenuiserieFPS
         public int version = 1;
         public int cash = 150;
         public int bankBalance = 0;
+        public int savingsBalance = 0;
         public int loanDebt = 0;
         public int dayNumber = 1;
         public float energy = 100f;
@@ -126,6 +127,7 @@ namespace MenuiserieFPS
             {
                 cash = career.cash,
                 bankBalance = career.bankBalance,
+                savingsBalance = career.savingsBalance,
                 loanDebt = career.loanDebt,
                 dayNumber = career.dayNumber,
                 energy = career.energy,

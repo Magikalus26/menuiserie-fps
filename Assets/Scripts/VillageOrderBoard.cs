@@ -113,9 +113,17 @@ namespace MenuiserieFPS
             furniture.isDelivered = true;
             player?.ReleaseIfHolding(furniture.gameObject);
 
-            // Recompense majoree +40 % par rapport a la vente libre
+            // Recompense majoree +40 % par rapport a la vente libre + cheque physique bonus a encaisser a la Banque !
             int reward = Mathf.Max(order.boostedReward, Mathf.RoundToInt(furniture.saleValue * 1.40f));
             CareerProgressionManager.Instance?.AddCash(reward, countAsFurnitureSale: true);
+            int bonusCheque = Mathf.Max(40, Mathf.RoundToInt(reward * 0.25f));
+            BankChequeItem.SpawnPhysicalCheque(
+                null,
+                transform.position + transform.forward * 0.45f + Vector3.up * 0.95f,
+                Quaternion.identity,
+                "Prime Commande",
+                "Client Village",
+                bonusCheque);
             CompletedOrdersCount++;
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 1.0f);

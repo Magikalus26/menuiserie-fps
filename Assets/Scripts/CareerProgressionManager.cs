@@ -33,7 +33,10 @@ namespace MenuiserieFPS
         public int startingCash = 150;
         public int cash = 150;
         public int bankBalance = 0;
+        public int savingsBalance = 0;
         public int loanDebt = 0;
+        public const int MaxProfessionalLoanDebt = 6500;
+        public readonly List<string> bankTransactionHistory = new List<string>();
         public int dayNumber = 1;
         [Range(0f, 100f)] public float energy = 100f;
         public int totalFurnitureSold = 0;
@@ -125,7 +128,10 @@ namespace MenuiserieFPS
             _unlockedMachines.Clear();
             cash = startingCash;
             bankBalance = 0;
+            savingsBalance = 0;
             loanDebt = 0;
+            bankTransactionHistory.Clear();
+            bankTransactionHistory.Add("J1 | Ouverture compte artisan (0 EUR)");
             dayNumber = 1;
             energy = 100f;
             ownedHouseIndex = 0;
@@ -256,12 +262,41 @@ namespace MenuiserieFPS
             NotifyChanged();
         }
 
+        public void RecordBankTransaction(string label)
+        {
+            if (string.IsNullOrEmpty(label)) return;
+            bankTransactionHistory.Insert(0, $"J{dayNumber} | {label}");
+            if (bankTransactionHistory.Count > 12)
+                bankTransactionHistory.RemoveAt(bankTransactionHistory.Count - 1);
+        }
+
         public bool DepositToBank(int amount)
         {
             int actual = Mathf.Min(amount, cash);
             if (actual <= 0) return false;
             cash -= actual;
             bankBalance += actual;
+            RecordBankTransaction($"+{actual} EUR Depot DAB");
+            NotifyChanged();
+            return true;
+        }
+
+        public int DepositAllCashToBank(string label = "Versement Monnayeur")
+        {
+            int actual = cash;
+            if (actual <= 0) return 0;
+            cash = 0;
+            bankBalance += actual;
+            RecordBankTransaction($"+{actual} EUR {label}");
+            NotifyChanged();
+            return actual;
+        }
+
+        public bool CreditBankFromCheque(int amount, string emitter)
+        {
+            if (amount <= 0) return false;
+            bankBalance += amount;
+            RecordBankTransaction($"+{amount} EUR Cheque {emitter}");
             NotifyChanged();
             return true;
         }
@@ -272,26 +307,58 @@ namespace MenuiserieFPS
             if (actual <= 0) return false;
             bankBalance -= actual;
             cash += actual;
+            RecordBankTransaction($"-{actual} EUR Retrait DAB");
             NotifyChanged();
             return true;
         }
 
-        public bool TakeLoan(int amount)
+        public bool TransferCheckingToSavings(int amount)
         {
-            if (loanDebt + amount > 1500) return false;
+            int actual = Mathf.Min(amount, bankBalance);
+            if (actual <= 0) return false;
+            bankBalance -= actual;
+            savingsBalance += actual;
+            RecordBankTransaction($"-{actual} EUR -> Epargne");
+            NotifyChanged();
+            return true;
+        }
+
+        public bool TransferSavingsToChecking(int amount)
+        {
+            int actual = Mathf.Min(amount, savingsBalance);
+            if (actual <= 0) return false;
+            savingsBalance -= actual;
+            bankBalance += actual;
+            RecordBankTransaction($"+{actual} EUR <- Epargne");
+            NotifyChanged();
+            return true;
+        }
+
+        public bool TakeLoan(int amount, bool creditToBank = false)
+        {
+            if (amount <= 0 || loanDebt + amount > MaxProfessionalLoanDebt) return false;
             loanDebt += amount;
-            cash += amount;
+            if (creditToBank) bankBalance += amount;
+            else cash += amount;
+            RecordBankTransaction($"+{amount} EUR Pret Pro");
             NotifyChanged();
             return true;
         }
 
         public bool RepayLoan(int amount)
         {
-            if (loanDebt <= 0) return false;
-            int actual = Mathf.Min(amount, Mathf.Min(loanDebt, cash));
-            if (actual <= 0) return false;
-            cash -= actual;
-            loanDebt -= actual;
+            if (loanDebt <= 0 || amount <= 0) return false;
+            int target = Mathf.Min(amount, loanDebt);
+            int fromBank = Mathf.Min(target, bankBalance);
+            int remaining = target - fromBank;
+            int fromCash = Mathf.Min(remaining, cash);
+            int paid = fromBank + fromCash;
+            if (paid <= 0) return false;
+
+            bankBalance -= fromBank;
+            cash -= fromCash;
+            loanDebt -= paid;
+            RecordBankTransaction($"-{paid} EUR Remb. Pret");
             NotifyChanged();
             return true;
         }
@@ -384,6 +451,7 @@ namespace MenuiserieFPS
             if (data == null) return;
             cash = data.cash;
             bankBalance = data.bankBalance;
+            savingsBalance = data.savingsBalance;
             loanDebt = data.loanDebt;
             dayNumber = Mathf.Max(1, data.dayNumber);
             energy = Mathf.Clamp(data.energy, 5f, 100f);

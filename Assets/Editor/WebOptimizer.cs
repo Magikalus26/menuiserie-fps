@@ -45,7 +45,7 @@ namespace MenuiserieFPS.Editor
         {
             if (!AssetDatabase.IsValidFolder("Assets/Textures/PBR")) return;
 
-            string[] small512Prefixes = { "Yellow_Tool", "Steel_Brushed", "Plaster_Wall", "Roof_Slate", "Asphalt_Road", "Grass_Meadow", "Fabric_Blue", "Leather_Book", "Parchment_Page", "Pegboard_Metal", "Red_ToolChest", "Wood_Bark", "Foliage_Leaves" };
+            string[] small512Prefixes = { "Yellow_Tool", "Steel_Brushed", "Plaster_Wall", "Roof_Slate", "Asphalt_Road", "Grass_Meadow", "Fabric_Blue", "Leather_Book", "Parchment_Page", "Pegboard_Metal", "Red_ToolChest", "Wood_Bark", "Foliage_Leaves", "Bank_Plaster", "Bank_Steel", "Bank_Brass" };
             string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Textures/PBR" });
 
             foreach (string guid in guids)
@@ -170,7 +170,7 @@ namespace MenuiserieFPS.Editor
 
             PlayerSettings.productName = "Atelier Menuiserie FPS";
             PlayerSettings.companyName = "Magikalus26";
-            PlayerSettings.bundleVersion = "0.2.4";
+            PlayerSettings.bundleVersion = "0.2.5";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = true;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
