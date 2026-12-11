@@ -297,6 +297,43 @@ namespace MenuiserieFPS
         }
 
         /// <summary>
+        /// Genere une rangee continue de piles cote a cote sur toute la longueur d'un niveau de rayon bois/materiaux,
+        /// avec un ecart realiste de 2 a 3 cm (gapMeters) entre chaque pile et option de profondeur multi-rangees.
+        /// Chaque piece de chaque pile reste un vrai objet physique recuperable par le haut avec E (isKinematic = true + GPU Instancing).
+        /// </summary>
+        public void AddContinuousStackRow(
+            BricoStoreManager storeMgr,
+            float startZ, float endZ, float shelfY, float[] rowXs,
+            float itemLengthAlongZ, float gapMeters,
+            int stackCountPerPile, float heightStep,
+            Vector3 localEuler, Vector3 localScale,
+            (GameObject prefab, string idPrefix, string displayName, int price, BricoProductCategory cat, WoodSpecies species, int subIndex)[] sequence)
+        {
+            if (sequence == null || sequence.Length == 0 || rowXs == null || rowXs.Length == 0) return;
+
+            float pitchZ = itemLengthAlongZ + Mathf.Max(0.02f, gapMeters);
+            int totalAlongZ = Mathf.Max(1, Mathf.FloorToInt((endZ - startZ + gapMeters) / pitchZ));
+
+            for (int iz = 0; iz < totalAlongZ; iz++)
+            {
+                float cz = startZ + itemLengthAlongZ * 0.5f + iz * pitchZ;
+                // Repartit les essences/materiaux de maniere continue et equilibree d'un bout a l'autre du rayon
+                int seqIdx = Mathf.Min(sequence.Length - 1, (iz * sequence.Length) / totalAlongZ);
+                var spec = sequence[seqIdx];
+
+                for (int ix = 0; ix < rowXs.Length; ix++)
+                {
+                    string pileId = $"{spec.idPrefix}_R{ix + 1}_{iz + 1:00}";
+                    AddWoodStack(
+                        storeMgr, spec.prefab, pileId, spec.displayName, spec.price,
+                        spec.cat, spec.species, spec.subIndex,
+                        new Vector3(rowXs[ix], shelfY, cz), localEuler, localScale,
+                        stackCountPerPile, heightStep);
+                }
+            }
+        }
+
+        /// <summary>
         /// Cree un facing complet de magasin (ex: 4 a 6 outils cote a cote, ou 8 a 12 pots/boites en largeur x profondeur).
         /// Chaque exemplaire est son propre ShelfProductSlot (restock auto 20s) contenant un vrai prefab physique!
         /// </summary>
