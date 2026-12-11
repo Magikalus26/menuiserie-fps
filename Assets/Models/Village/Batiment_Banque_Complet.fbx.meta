@@ -32,6 +32,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Bank_Green_Btn
+    second: {fileID: 2100000, guid: e6bb41e029591394eaa1455b031020cd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Bank_Iron
     second: {fileID: 2100000, guid: 5491798ef4cf04e4c883fba2fca043e3, type: 2}
   - first:
@@ -99,6 +104,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Bank_Wood_Oak
     second: {fileID: 2100000, guid: f393f26dc813bb24682e390218e60e79, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Bank_Yellow_Btn
+    second: {fileID: 2100000, guid: 27a18cdb8185cb04a844f4b5fa786285, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
