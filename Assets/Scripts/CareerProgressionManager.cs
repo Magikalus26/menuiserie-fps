@@ -214,6 +214,15 @@ namespace MenuiserieFPS
             return true;
         }
 
+        public bool TrySpendBank(int amount)
+        {
+            if (amount <= 0) return true;
+            if (bankBalance < amount) return false;
+            bankBalance -= amount;
+            NotifyChanged();
+            return true;
+        }
+
         public bool TrySpendCardOrCash(int amount)
         {
             if (amount <= 0) return true;

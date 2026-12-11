@@ -525,6 +525,14 @@ namespace MenuiserieFPS
                         continue;
                     }
 
+                    // Tap tactile direct sur l'ecran 3D d'une caisse automatique (SelfCheckoutOS) sur iPhone 16e
+                    if (Camera.main != null && SelfCheckoutOS.AllCheckouts.Count > 0)
+                    {
+                        Ray tapRay = Camera.main.ScreenPointToRay(pos);
+                        if (SelfCheckoutOS.TryGlobalTouchRay(tapRay, fpsController))
+                            continue;
+                    }
+
                     float splitX = Screen.width * (_lastIsPortrait ? 0.50f : 0.45f);
                     if (pos.x < splitX && _stickTouchId == -1)
                     {

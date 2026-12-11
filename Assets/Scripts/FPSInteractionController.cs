@@ -572,15 +572,27 @@ namespace MenuiserieFPS
             bool primaryHeld = mouseLeftHeld || keyEHeld || r2Down || _touchToolUseHeld;
             bool dropOrReleasePressed = keyADropPressed || mouseRightPressed || gpReleasePressed;
 
-            if (dropOrReleasePressed && HasAnythingInHand)
+            if (dropOrReleasePressed)
             {
-                if (PushedCart != null)
+                if (HasAnythingInHand)
                 {
-                    PushedCart.SetPushed(this, false);
+                    if (PushedCart != null)
+                    {
+                        PushedCart.SetPushed(this, false);
+                        return;
+                    }
+                    DropOrStowCurrentHandItem();
                     return;
                 }
-                DropOrStowCurrentHandItem();
-                return;
+                else if (_lastHasHit && _lastHit.collider != null)
+                {
+                    SelfCheckoutOS targetOs = _lastHit.collider.GetComponentInParent<SelfCheckoutOS>();
+                    if (targetOs != null && targetOs.CurrentState != CheckoutOSState.VEILLE)
+                    {
+                        targetOs.CancelAndResetSession();
+                        return;
+                    }
+                }
             }
 
             if (primaryPressed)

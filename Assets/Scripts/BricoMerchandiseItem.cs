@@ -18,8 +18,10 @@ namespace MenuiserieFPS
         public BricoProductCategory category = BricoProductCategory.WoodPlank;
         public WoodSpecies woodSpecies = WoodSpecies.Pin;
         public int subIndex;
+        public bool isScanned;
         public bool isPaid;
         public bool IsInCart { get; set; }
+        public SelfCheckoutOS ScannedByCheckout { get; set; }
 
         public Rigidbody Rb { get; private set; }
         public TextMesh StatusBadgeText { get; set; }
@@ -43,6 +45,11 @@ namespace MenuiserieFPS
             {
                 StatusBadgeText.text = $"{displayName}\n[PAYE]";
                 StatusBadgeText.color = new Color(0.15f, 0.72f, 0.28f);
+            }
+            else if (isScanned)
+            {
+                StatusBadgeText.text = $"{displayName}\n{price} EUR [SCANNE]";
+                StatusBadgeText.color = new Color(0.16f, 0.62f, 0.98f);
             }
             else
             {
