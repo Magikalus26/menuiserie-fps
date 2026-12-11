@@ -24,6 +24,7 @@ namespace MenuiserieFPS
         public Vector3 itemLocalEuler = new Vector3(0f, 90f, 0f);
         public Vector3 itemLocalScale = Vector3.one;
         public float restockIntervalSeconds = 20f;
+        public bool isHighReserveOnly;
 
         [System.NonSerialized]
         public List<StoreProductItem> stackedItems = new List<StoreProductItem>();
@@ -50,6 +51,7 @@ namespace MenuiserieFPS
 
         public void TickRestock(float dt, Transform playerTransform)
         {
+            if (isHighReserveOnly) return;
             CleanupList();
             if (stackedItems.Count >= maxStackCount)
             {
@@ -72,6 +74,33 @@ namespace MenuiserieFPS
 
         public void PopulateFullStack()
         {
+            if (isHighReserveOnly)
+            {
+                if (transform.childCount > 0) return;
+                for (int i = 0; i < maxStackCount; i++)
+                {
+                    if (productPrefab == null) break;
+                    GameObject go = Object.Instantiate(productPrefab, transform);
+                    go.name = $"Reserve_{productId}_{i + 1:00}";
+                    go.SetActive(true);
+                    go.transform.localPosition = new Vector3(0f, i * itemHeightStep, 0f);
+                    go.transform.localRotation = Quaternion.Euler(itemLocalEuler);
+                    go.transform.localScale = itemLocalScale;
+                    foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                    Rigidbody rb = go.GetComponent<Rigidbody>();
+                    if (rb != null) { rb.isKinematic = true; rb.useGravity = false; rb.detectCollisions = false; }
+                    WoodCraftPiece w = go.GetComponent<WoodCraftPiece>();
+                    if (w != null && w.Data != null) { w.Data.species = woodSpecies; w.Data.ApplySpeciesMaterial(); }
+                    Renderer[] rends = go.GetComponentsInChildren<Renderer>(true);
+                    for (int r = 0; r < rends.Length; r++)
+                    {
+                        if (rends[r] == null) continue;
+                        foreach (Material m in rends[r].sharedMaterials)
+                            if (m != null && !m.enableInstancing) m.enableInstancing = true;
+                    }
+                }
+                return;
+            }
             CleanupList();
             while (stackedItems.Count < maxStackCount)
                 SpawnOneOnTop();
@@ -89,6 +118,24 @@ namespace MenuiserieFPS
             go.transform.localPosition = new Vector3(0f, idx * itemHeightStep, 0f);
             go.transform.localRotation = Quaternion.Euler(itemLocalEuler);
             go.transform.localScale = itemLocalScale;
+
+            if (isHighReserveOnly)
+            {
+                // Niveau 4 (reserve haute d'entrepot a 4-5m) : zero collider/physics pour 60 FPS iPhone 16e, 100% GPU Instancing!
+                foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                Rigidbody rb = go.GetComponent<Rigidbody>();
+                if (rb != null) { rb.isKinematic = true; rb.useGravity = false; rb.detectCollisions = false; }
+                WoodCraftPiece w = go.GetComponent<WoodCraftPiece>();
+                if (w != null && w.Data != null) { w.Data.species = woodSpecies; w.Data.ApplySpeciesMaterial(); }
+                Renderer[] rends = go.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < rends.Length; r++)
+                {
+                    if (rends[r] == null) continue;
+                    foreach (Material m in rends[r].sharedMaterials)
+                        if (m != null && !m.enableInstancing) m.enableInstancing = true;
+                }
+                return null;
+            }
 
             StoreProductItem item = ConfigurePhysicalShelfItem(
                 go, storeManager, productId, displayName, price, category, woodSpecies, subIndex,
@@ -322,12 +369,13 @@ namespace MenuiserieFPS
             int stackHeight, float heightStep,
             Vector3 localEuler, Vector3 localScale,
             (GameObject prefab, string idPrefix, string displayName, int price, BricoProductCategory cat, WoodSpecies species, int subIndex)[] sequence,
-            int maxDepthRows = 3)
+            int maxDepthRows = 3,
+            bool isHighReserve = false)
         {
             if (sequence == null || sequence.Length == 0) return;
 
             float rackLength = Mathf.Max(itemWidthAlongZ, rackEndZ - rackStartZ);
-            // Formule exacte demandee : pileCount = FloorToInt(rackLength / (itemWidth + 0.02f))
+            // Formule exacte demandee : pileCount = FloorToInt(bayLength / (itemWidth + 0.02f))
             int pileCount = Mathf.Max(1, Mathf.FloorToInt(rackLength / (itemWidthAlongZ + 0.02f)));
             float evenStepZ = rackLength / pileCount;
 
@@ -349,7 +397,7 @@ namespace MenuiserieFPS
                         storeMgr, spec.prefab, pileId, spec.displayName, spec.price,
                         spec.cat, spec.species, spec.subIndex,
                         new Vector3(cx, shelfTopY, cz), localEuler, localScale,
-                        stackHeight, heightStep);
+                        stackHeight, heightStep, isHighReserve);
                 }
             }
         }
@@ -358,7 +406,7 @@ namespace MenuiserieFPS
             BricoStoreManager storeMgr, GameObject prefab, string id, string displayName, int price,
             BricoProductCategory cat, WoodSpecies species, int subIndex,
             Vector3 localPos, Vector3 localEuler, Vector3 localScale,
-            int stackCount, float heightStep)
+            int stackCount, float heightStep, bool isHighReserve = false)
         {
             GameObject stackGo = new GameObject($"ShelfStack_{id}");
             stackGo.transform.SetParent(transform, false);
@@ -378,6 +426,7 @@ namespace MenuiserieFPS
             stack.itemLocalEuler = localEuler;
             stack.itemLocalScale = localScale;
             stack.restockIntervalSeconds = 20f;
+            stack.isHighReserveOnly = isHighReserve;
 
             // Instancie automatiquement dans Start() au lancement (evite de gonfler/corrompre level0 WebGL!)
             if (Application.isPlaying)
