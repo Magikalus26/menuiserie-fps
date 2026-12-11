@@ -15,9 +15,10 @@ namespace MenuiserieFPS
 
     /// <summary>
     /// Controleur FPS et manipulation physique 100 % diegetique :
-    /// - Clavier/Souris (ZQSD/WASD + Espace + souris + molette 45 deg + touches 1-4)
-    /// - Manette PS5 DualSense native via Unity Input System (Sticks, R2, L2/O, L1/R1, Croix, D-Pad)
-    /// - Entrees tactiles mobiles iPhone 16e Safari iOS via MobileTouchControls
+    /// - Clavier PC : ZQSD/WASD (deplacement), Espace (saut), Fleches directionnelles + Souris (camera -85/+85 deg),
+    ///   E (interagir / ramasser / utiliser outil), A (fermer / poser / ranger), Molette (pivoter 45 deg), Tab (Quest Book).
+    /// - Regle stricte Single-Hand : un seul outil ou objet en main a la fois (aucun inventaire cache 1-4).
+    /// - Manette PS5 DualSense native & controles tactiles mobiles iPhone 16e Safari iOS.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class FPSInteractionController : MonoBehaviour
@@ -28,11 +29,12 @@ namespace MenuiserieFPS
         public Transform handHoldPoint;
         public Transform toolHoldPoint;
 
-        [Header("Deplacement FPS")]
+        [Header("Deplacement & Camera FPS")]
         [SerializeField] private float moveSpeed = 3.6f;
         [SerializeField] private float jumpHeight = 1.15f;
         [SerializeField] private float gravity = -18f;
         public float mouseSensitivity = 0.14f;
+        public float keyboardLookSpeed = 115f;
         [SerializeField] private float gamepadLookSpeed = 145f;
 
         [Header("Manipulation Physique")]
@@ -55,8 +57,21 @@ namespace MenuiserieFPS
         public PowerDrillTool EquippedTool { get; private set; }
         public GameObject HeldObject => _heldRb != null ? _heldRb.gameObject : null;
         public bool IsHoldingObject => _heldRb != null;
+        public bool HasAnythingInHand => _heldRb != null || EquippedTool != null;
         public Collider CurrentHitCollider => _lastHasHit ? _lastHit.collider : null;
         public InteractionContextInfo CurrentContext { get; private set; }
+
+        /// <summary>
+        /// Touche A sur clavier AZERTY (touche physique top-left Key.Q dans Unity Input System,
+        /// sans aucun conflit avec ZQSD ni WASD). Utilisee pour Fermer / Ranger / Poser.
+        /// </summary>
+        public static bool IsCloseOrDropKeyPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            return kb != null && kb.qKey.wasPressedThisFrame;
+        }
+
+        private PowerDrillTool _stowedToolForBook;
 
         // Entrees injectees par MobileTouchControls (Safari iOS / ecran tactile)
         public Vector2 TouchMoveInput { get; set; }
@@ -156,43 +171,122 @@ namespace MenuiserieFPS
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, _heldRb.position, 0.25f);
         }
 
-        public void CycleWorkshopTool(int step = 1)
+        /// <summary>
+        /// Regle Single-Hand : repose proprement l'outil ou l'objet actuellement en main
+        /// (sur un panneau mural vise, dans un tiroir ouvert, ou pose sur la surface devant le joueur).
+        /// </summary>
+        public void DropOrStowCurrentHandItem()
         {
             if (!GameplayEnabled) return;
-            const int toolSlots = 12; // 0=None, 1..11=Outils (inclut les 3 outils manuels de depart)
-            int current = EquippedTool != null ? (int)EquippedTool.toolType : 0;
 
-            for (int attempt = 1; attempt <= toolSlots; attempt++)
+            // 1. Si on tient une piece de bois, une boite ou un meuble
+            if (_heldRb != null)
             {
-                int next = (current + step * attempt + toolSlots * 4) % toolSlots;
-                if (next == 0)
+                if (_lastHasHit && _lastHit.collider != null)
                 {
-                    if (EquippedTool != null)
-                    {
-                        EquippedTool.ReturnToBench();
-                        EquippedTool = null;
-                    }
-                    return;
+                    ShadowBoardSlot slot = _lastHit.collider.GetComponentInParent<ShadowBoardSlot>();
+                    if (slot != null && !slot.IsOccupied && slot.Interact(this, _heldWood, "drop"))
+                        return;
+
+                    ToolChestDrawer drawer = _lastHit.collider.GetComponentInParent<ToolChestDrawer>();
+                    if (drawer != null && drawer.IsOpen && _heldWood == null && drawer.TryStoreSmallItem(this, _heldRb.gameObject))
+                        return;
                 }
 
-                WorkshopToolType candidate = (WorkshopToolType)next;
-                if (IsToolAvailable(candidate))
-                {
-                    ToggleEquipTool(candidate);
-                    return;
-                }
+                ReleaseHeldObject();
+                return;
+            }
+
+            // 2. Si on tient un outil en main
+            if (EquippedTool != null)
+            {
+                PlaceOrDockEquippedTool();
             }
         }
 
-        private bool IsToolAvailable(WorkshopToolType type)
+        public void DockEquippedToolOnSlot(ShadowBoardSlot slot)
         {
-            for (int i = 0; i < workshopTools.Count; i++)
+            if (EquippedTool == null) return;
+            PowerDrillTool tool = EquippedTool;
+            EquippedTool = null;
+            tool.DockOnShadowSlot(slot);
+        }
+
+        public void DetachEquippedToolForStorage(PowerDrillTool tool)
+        {
+            if (EquippedTool == tool)
+                EquippedTool = null;
+        }
+
+        private void PlaceOrDockEquippedTool()
+        {
+            if (EquippedTool == null) return;
+            PowerDrillTool tool = EquippedTool;
+
+            if (_lastHasHit && _lastHit.collider != null)
             {
-                PowerDrillTool t = workshopTools[i];
-                if (t != null && t.toolType == type && t.isUnlocked)
-                    return true;
+                // Priorite 1 : Panneau mural ShadowBoard compatible
+                ShadowBoardSlot slot = _lastHit.collider.GetComponentInParent<ShadowBoardSlot>();
+                if (slot != null && !slot.IsOccupied && slot.expectedToolType == tool.toolType)
+                {
+                    DockEquippedToolOnSlot(slot);
+                    return;
+                }
+
+                // Priorite 2 : Tiroir ouvert de la servante metallique
+                ToolChestDrawer drawer = _lastHit.collider.GetComponentInParent<ToolChestDrawer>();
+                if (drawer != null && drawer.IsOpen && drawer.TryStoreTool(this, tool))
+                    return;
+
+                // Priorite 3 : Surface solide visee (etabli, table, etagere, sol)
+                if (!_lastHit.collider.isTrigger && _lastHit.normal.y > 0.45f)
+                {
+                    EquippedTool = null;
+                    Vector3 placePos = _lastHit.point + Vector3.up * 0.045f;
+                    Quaternion placeRot = Quaternion.Euler(0f, transform.eulerAngles.y + 180f, 0f);
+                    tool.PlaceAtWorldPose(placePos, placeRot);
+                    return;
+                }
             }
-            return false;
+
+            // Priorite 4 : Pose proprement sur la surface directement devant le joueur
+            EquippedTool = null;
+            Vector3 dropOrigin = playerCamera != null
+                ? playerCamera.transform.position + transform.forward * 0.85f
+                : transform.position + transform.forward * 0.85f + Vector3.up * 1.1f;
+
+            Vector3 finalPos = dropOrigin;
+            if (Physics.Raycast(dropOrigin + Vector3.up * 0.25f, Vector3.down, out RaycastHit downHit, 2.5f, ~0, QueryTriggerInteraction.Ignore))
+                finalPos = downHit.point + Vector3.up * 0.045f;
+            else
+                finalPos.y = Mathf.Max(transform.position.y + 0.05f, 0.12f);
+
+            tool.PlaceAtWorldPose(finalPos, Quaternion.Euler(0f, transform.eulerAngles.y + 180f, 0f));
+        }
+
+        /// <summary>
+        /// Range temporairement l'outil tenu a la ceinture (ou pose l'objet tenu) avant d'ouvrir le QuestBook_Physique,
+        /// afin que le joueur ne tienne jamais deux objets simultanement.
+        /// </summary>
+        public void TemporarilyStowHandForQuestBook()
+        {
+            if (_heldRb != null)
+                ReleaseHeldObject();
+
+            if (EquippedTool != null)
+            {
+                _stowedToolForBook = EquippedTool;
+                _stowedToolForBook.SetTemporarilyStowedForBook(true);
+            }
+        }
+
+        public void RestoreHandAfterQuestBook()
+        {
+            if (_stowedToolForBook != null)
+            {
+                _stowedToolForBook.SetTemporarilyStowedForBook(false);
+                _stowedToolForBook = null;
+            }
         }
 
         private void Update()
@@ -201,7 +295,6 @@ namespace MenuiserieFPS
 
             HandleLook();
             HandleMovement();
-            HandleToolSelection();
             HandleRaycastAndInteractions();
             HandleHeldObjectRotationInput();
         }
@@ -227,7 +320,25 @@ namespace MenuiserieFPS
                 pitchDelta += delta.y * mouseSensitivity;
             }
 
-            // 2. Glisser sur la moitie droite de l'ecran tactile (iPhone 16e Safari iOS)
+            // 2. Fleches directionnelles clavier PC (orientation fluide de la camera en plus de la souris)
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                float kbYaw = 0f;
+                float kbPitch = 0f;
+                if (kb.leftArrowKey.isPressed) kbYaw -= 1f;
+                if (kb.rightArrowKey.isPressed) kbYaw += 1f;
+                if (kb.upArrowKey.isPressed) kbPitch += 1f;
+                if (kb.downArrowKey.isPressed) kbPitch -= 1f;
+
+                if (Mathf.Abs(kbYaw) > 0.01f || Mathf.Abs(kbPitch) > 0.01f)
+                {
+                    yaw += kbYaw * keyboardLookSpeed * Time.deltaTime;
+                    pitchDelta += kbPitch * keyboardLookSpeed * Time.deltaTime;
+                }
+            }
+
+            // 3. Glisser sur la moitie droite de l'ecran tactile (iPhone 16e Safari iOS)
             if (_pendingTouchLookDelta.sqrMagnitude > 0.0001f)
             {
                 float touchSens = mouseSensitivity * 1.45f;
@@ -236,7 +347,7 @@ namespace MenuiserieFPS
                 _pendingTouchLookDelta = Vector2.zero;
             }
 
-            // 3. Stick droit manette PS5 DualSense / Gamepad
+            // 4. Stick droit manette PS5 DualSense / Gamepad
             Gamepad gp = Gamepad.current;
             if (gp != null)
             {
@@ -253,7 +364,7 @@ namespace MenuiserieFPS
 
             if (Mathf.Abs(pitchDelta) > 0.0001f)
             {
-                _pitch = Mathf.Clamp(_pitch - pitchDelta, -80f, 80f);
+                _pitch = Mathf.Clamp(_pitch - pitchDelta, -85f, 85f);
                 cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
             }
         }
@@ -264,13 +375,13 @@ namespace MenuiserieFPS
             float z = 0f;
             bool jumpPressed = false;
 
-            // 1. Clavier ZQSD/WASD + fleches
+            // 1. Clavier ZQSD (AZERTY) et WASD (QWERTY) uniquement + Espace (les fleches pilotent la camera)
             if (Keyboard.current != null)
             {
-                if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed) z += 1f;
-                if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed) z -= 1f;
-                if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed) x += 1f;
-                if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed) x -= 1f;
+                if (Keyboard.current.wKey.isPressed) z += 1f;
+                if (Keyboard.current.sKey.isPressed) z -= 1f;
+                if (Keyboard.current.dKey.isPressed) x += 1f;
+                if (Keyboard.current.aKey.isPressed) x -= 1f;
                 if (Keyboard.current.spaceKey.wasPressedThisFrame) jumpPressed = true;
             }
 
@@ -311,57 +422,33 @@ namespace MenuiserieFPS
             _cc.Move((move * moveSpeed + Vector3.up * _verticalVelocity) * Time.deltaTime);
         }
 
-        private void HandleToolSelection()
+        /// <summary>
+        /// Regle stricte Single-Hand : ne peut ramasser un outil que si les mains sont entierement libres.
+        /// Pour changer d'outil, le joueur doit d'abord poser son outil actuel (touche A ou support mural/tiroir).
+        /// </summary>
+        public bool TryPickUpTool(PowerDrillTool target)
         {
-            // Clavier 1..8 (1-4 outils electriques/main, 5 Tracage, 6 Colle, 7 Serre-joint, 8 Pinceau)
-            if (Keyboard.current != null)
+            if (target == null || !target.isUnlocked || target.IsEquipped) return false;
+            if (HasAnythingInHand)
             {
-                if (Keyboard.current.digit1Key.wasPressedThisFrame || Keyboard.current.numpad1Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.Visseuse);
-                else if (Keyboard.current.digit2Key.wasPressedThisFrame || Keyboard.current.numpad2Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.Perceuse);
-                else if (Keyboard.current.digit3Key.wasPressedThisFrame || Keyboard.current.numpad3Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.Tournevis);
-                else if (Keyboard.current.digit4Key.wasPressedThisFrame || Keyboard.current.numpad4Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.Marteau);
-                else if (Keyboard.current.digit5Key.wasPressedThisFrame || Keyboard.current.numpad5Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.Tracage);
-                else if (Keyboard.current.digit6Key.wasPressedThisFrame || Keyboard.current.numpad6Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.Colle);
-                else if (Keyboard.current.digit7Key.wasPressedThisFrame || Keyboard.current.numpad7Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.SerreJoint);
-                else if (Keyboard.current.digit8Key.wasPressedThisFrame || Keyboard.current.numpad8Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.Pinceau);
-                else if (Keyboard.current.digit9Key.wasPressedThisFrame || Keyboard.current.numpad9Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.ScieAMain);
-                else if (Keyboard.current.digit0Key.wasPressedThisFrame || Keyboard.current.numpad0Key.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.RabotBois);
-                else if (Keyboard.current.rKey.wasPressedThisFrame)
-                    ToggleEquipTool(WorkshopToolType.CiseauBois);
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.35f);
+                return false;
             }
 
-            // Manette PS5 DualSense : D-Pad pour selection directe des 4 outils, L1/R1 pour cycler si mains libres
-            Gamepad gp = Gamepad.current;
-            if (gp != null)
-            {
-                if (gp.dpad.up.wasPressedThisFrame) ToggleEquipTool(WorkshopToolType.Visseuse);
-                else if (gp.dpad.right.wasPressedThisFrame) ToggleEquipTool(WorkshopToolType.Perceuse);
-                else if (gp.dpad.down.wasPressedThisFrame) ToggleEquipTool(WorkshopToolType.Tournevis);
-                else if (gp.dpad.left.wasPressedThisFrame) ToggleEquipTool(WorkshopToolType.Marteau);
-                else if (_heldRb == null)
-                {
-                    if (gp.rightShoulder.wasPressedThisFrame) CycleWorkshopTool(1);
-                    else if (gp.leftShoulder.wasPressedThisFrame) CycleWorkshopTool(-1);
-                }
-            }
+            EquippedTool = target;
+            EquippedTool.gameObject.SetActive(true);
+            EquippedTool.EquipTo(toolHoldPoint);
+            return true;
         }
 
+        /// <summary>
+        /// Conserve pour les tests automatises / equipement direct, tout en respectant Single-Hand.
+        /// </summary>
         public void ToggleEquipTool(WorkshopToolType type)
         {
             if (EquippedTool != null && EquippedTool.toolType == type)
             {
-                EquippedTool.ReturnToBench();
-                EquippedTool = null;
+                PlaceOrDockEquippedTool();
                 return;
             }
 
@@ -375,17 +462,7 @@ namespace MenuiserieFPS
                 }
             }
 
-            if (target == null || !target.isUnlocked) return;
-
-            if (_heldRb != null)
-                ReleaseHeldObject();
-
-            if (EquippedTool != null)
-                EquippedTool.ReturnToBench();
-
-            EquippedTool = target;
-            EquippedTool.gameObject.SetActive(true);
-            EquippedTool.EquipTo(toolHoldPoint);
+            TryPickUpTool(target);
         }
 
         private void HandleRaycastAndInteractions()
@@ -401,10 +478,15 @@ namespace MenuiserieFPS
             if (_heldWood != null)
                 _heldWood.UpdateSnapPreview();
 
-            // Souris + Manette PS5 DualSense (R2 = principal, L2 ou Rond = relacher)
+            // Clavier PC (E = interagir/utiliser, A = poser/ranger) + Souris + Manette PS5 DualSense
             bool mouseLeftPressed = !TouchModeActive && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
             bool mouseLeftHeld = !TouchModeActive && Mouse.current != null && Mouse.current.leftButton.isPressed;
             bool mouseRightPressed = !TouchModeActive && Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
+
+            Keyboard kb = Keyboard.current;
+            bool keyEPressed = kb != null && kb.eKey.wasPressedThisFrame;
+            bool keyEHeld = kb != null && kb.eKey.isPressed;
+            bool keyADropPressed = IsCloseOrDropKeyPressed();
 
             Gamepad gp = Gamepad.current;
             bool r2Down = gp != null && gp.rightTrigger.ReadValue() > 0.5f;
@@ -414,13 +496,13 @@ namespace MenuiserieFPS
             _prevR2Pressed = r2Down;
             _prevL2Pressed = l2Down;
 
-            bool primaryPressed = mouseLeftPressed || gpPrimaryPressed;
-            bool primaryHeld = mouseLeftHeld || r2Down || _touchToolUseHeld;
-            bool releasePressed = mouseRightPressed || gpReleasePressed;
+            bool primaryPressed = mouseLeftPressed || keyEPressed || gpPrimaryPressed;
+            bool primaryHeld = mouseLeftHeld || keyEHeld || r2Down || _touchToolUseHeld;
+            bool dropOrReleasePressed = keyADropPressed || mouseRightPressed || gpReleasePressed;
 
-            if (releasePressed && _heldRb != null)
+            if (dropOrReleasePressed && HasAnythingInHand)
             {
-                ReleaseHeldObject();
+                DropOrStowCurrentHandItem();
                 return;
             }
 
@@ -546,11 +628,12 @@ namespace MenuiserieFPS
                 PowerDrillTool benchTool = hit.collider.GetComponentInParent<PowerDrillTool>();
                 if (benchTool != null && !benchTool.IsEquipped)
                 {
-                    ToggleEquipTool(benchTool.toolType);
+                    TryPickUpTool(benchTool);
                     return true;
                 }
 
-                if (EquippedTool == null || socket == null)
+                // Regle Single-Hand : on ne peut attraper une piece de bois/boite/meuble que mains vides (aucun outil en main)
+                if (EquippedTool == null)
                 {
                     WoodCraftPiece wood = hit.collider.GetComponentInParent<WoodCraftPiece>();
                     if (wood != null && !wood.IsSnapped)
@@ -742,14 +825,14 @@ namespace MenuiserieFPS
                     else if (col.GetComponentInParent<PowerDrillTool>() is PowerDrillTool t && !t.IsEquipped)
                     {
                         info.CanGrabOrInteract = true;
-                        info.PrimaryActionLabel = "PRENDRE";
+                        info.PrimaryActionLabel = HasAnythingInHand ? "MAINS PLEINES (A POSER)" : "PRENDRE (E)";
                     }
                     else if ((col.GetComponentInParent<WoodCraftPiece>() is WoodCraftPiece w && !w.IsSnapped)
                           || col.GetComponentInParent<ScrewBoxInteractable>() != null
                           || (col.GetComponentInParent<FinishedFurniture>() is FinishedFurniture f && !f.isDelivered))
                     {
                         info.CanGrabOrInteract = true;
-                        info.PrimaryActionLabel = "ATTRAPER";
+                        info.PrimaryActionLabel = EquippedTool != null ? "MAINS PLEINES (A POSER)" : "ATTRAPER (E)";
                     }
                 }
             }
@@ -781,7 +864,7 @@ namespace MenuiserieFPS
 
         private void GrabRigidbody(Rigidbody rb, WoodCraftPiece wood)
         {
-            if (rb == null) return;
+            if (rb == null || EquippedTool != null) return;
 
             if (wood != null && wood.CurrentRack != null)
                 wood.CurrentRack.ReleasePiece(wood);
@@ -795,12 +878,6 @@ namespace MenuiserieFPS
             {
                 if (allSlots[i].DockedObject == rb.gameObject)
                     allSlots[i].SetOccupied(false);
-            }
-
-            if (EquippedTool != null)
-            {
-                EquippedTool.ReturnToBench();
-                EquippedTool = null;
             }
 
             _heldRb = rb;

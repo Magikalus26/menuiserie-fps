@@ -330,10 +330,12 @@ namespace MenuiserieFPS
 
             if (!IsDriving) return;
 
-            // Quitter le fourgon (E / F / DualSense Carre) ou changer vue camera (C / DualSense Triangle)
+            // Quitter le fourgon (A / E / F / DualSense Carre) ou changer vue camera (C / DualSense Triangle)
             if (Keyboard.current != null)
             {
-                if (Keyboard.current.eKey.wasPressedThisFrame || Keyboard.current.fKey.wasPressedThisFrame)
+                if (FPSInteractionController.IsCloseOrDropKeyPressed()
+                    || Keyboard.current.eKey.wasPressedThisFrame
+                    || Keyboard.current.fKey.wasPressedThisFrame)
                 {
                     ExitVan();
                     return;

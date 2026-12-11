@@ -7,12 +7,9 @@ namespace MenuiserieFPS
 {
     /// <summary>
     /// Quest Book physique 100 % diegetique tenu devant la camera (QuestBook_Physique) :
-    /// - Inventaire permanent (Tab / Q sur PC, Select sur DualSense, bouton "LIVRE" sur iPhone 16e).
+    /// - Ouverture via exemplaire physique sur l'etabli (touche E) ou ceinture (Tab PC, Select DualSense, bouton "LIVRE" iPhone 16e).
+    /// - Regle Single-Hand : range temporairement l'outil tenu avant d'ouvrir le livre, puis le restitue a la fermeture (A / Echap / Tab).
     /// - Anime l'ouverture physique des couvertures (Couverture_Gauche & Couverture_Droite a 150 deg).
-    /// - Rendu World Space Canvas plaque directement sur les 2 pages du livre (zero fenetre HUD externe) :
-    ///   * Page gauche : 6 chapitres, 72 quetes en silhouettes d'outils/machines + fleches d'embranchements.
-    ///   * Page droite : detail, recompense fixe, tirage aleatoire anime, bouton "VALIDER / RECLAMER",
-    ///     melodie joyeuse de felicitation + effet dore sur la page.
     /// </summary>
     public class DiegeticQuestBook : MonoBehaviour
     {
@@ -38,6 +35,7 @@ namespace MenuiserieFPS
         private Transform _leftCover;
         private Transform _rightCover;
         private float _openLerp;
+        private GameObject _activeWorldBookVisual;
 
         private List<QuestChapterDefinition> _chapters;
         private readonly Dictionary<string, QuestDefinition> _questById = new Dictionary<string, QuestDefinition>();
@@ -152,11 +150,24 @@ namespace MenuiserieFPS
             else OpenBook();
         }
 
+        public void OpenFromWorldBook(GameObject worldBookVisual)
+        {
+            if (IsOpen) return;
+            _activeWorldBookVisual = worldBookVisual;
+            OpenBook();
+            if (IsOpen && _activeWorldBookVisual != null)
+                _activeWorldBookVisual.SetActive(false);
+        }
+
         public void OpenBook()
         {
             if (IsOpen) return;
             if (DiegeticMainMenuExistsAndActive()) return;
             if (VanController.ActiveDrivingVan != null && VanController.ActiveDrivingVan.IsDriving) return;
+
+            // Regle Single-Hand : range temporairement l'outil tenu (ou pose le bois) avant d'ouvrir le livre
+            if (fpsController != null)
+                fpsController.TemporarilyStowHandForQuestBook();
 
             IsOpen = true;
             if (bookModelInstance != null) bookModelInstance.SetActive(true);
@@ -182,8 +193,17 @@ namespace MenuiserieFPS
             IsOpen = false;
             _isRollingMystery = false;
 
+            if (_activeWorldBookVisual != null)
+            {
+                _activeWorldBookVisual.SetActive(true);
+                _activeWorldBookVisual = null;
+            }
+
             if (fpsController != null)
+            {
+                fpsController.RestoreHandAfterQuestBook();
                 fpsController.SetGameplayEnabled(true);
+            }
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.BookPageFlipClip,
                 Camera.main != null ? Camera.main.transform.position : transform.position, 0.65f);
@@ -307,16 +327,30 @@ namespace MenuiserieFPS
 
         private void Update()
         {
-            // Raccourcis d'ouverture/fermeture (Tab / Q sur PC, Select sur DualSense)
+            // Raccourcis PC : Tab ouvre/ferme depuis la ceinture, A (AZERTY) ou Echap ferme immediatement
             if (!DiegeticMainMenuExistsAndActive())
             {
-                bool toggleKey = Keyboard.current != null
-                    && (Keyboard.current.tabKey.wasPressedThisFrame || Keyboard.current.qKey.wasPressedThisFrame);
-                bool closeEsc = IsOpen && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+                Keyboard kb = Keyboard.current;
+                bool tabPressed = kb != null && kb.tabKey.wasPressedThisFrame;
+                bool closeKey = IsOpen && (FPSInteractionController.IsCloseOrDropKeyPressed()
+                    || (kb != null && kb.escapeKey.wasPressedThisFrame)
+                    || (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame));
                 bool gpToggle = Gamepad.current != null && Gamepad.current.selectButton.wasPressedThisFrame;
 
-                if (closeEsc) CloseBook();
-                else if (toggleKey || gpToggle) ToggleOpen();
+                if (closeKey)
+                {
+                    CloseBook();
+                }
+                else if (tabPressed || gpToggle)
+                {
+                    ToggleOpen();
+                }
+                else if (IsOpen && kb != null)
+                {
+                    if (kb.leftArrowKey.wasPressedThisFrame) SelectChapter(CurrentChapterIndex - 1);
+                    else if (kb.rightArrowKey.wasPressedThisFrame) SelectChapter(CurrentChapterIndex + 1);
+                    else if (kb.eKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) TryClaimSelectedQuest();
+                }
             }
 
             // Animation fluide d'ouverture/fermeture des couvertures (150 deg) et zoom iPhone 16e

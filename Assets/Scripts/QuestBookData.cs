@@ -55,7 +55,7 @@ namespace MenuiserieFPS
             var ch1 = new QuestChapterDefinition { index = 0, title = "Ch.1 : Les Premiers Copeaux", silhouetteName = "Scie a Main" };
             // Poignee boucle a gauche + longue lame dentee vers la droite (12 noeuds)
             AddQ(ch1, "c1_q1",  "1.1", "Reveil a la Caravane",       "Prenez connaissance de votre caravane et ouvrez le manuel.",       0.12f, 0.52f, new string[0],                  "always_ready", 1, 25,  "+1 Planche Pin", "");
-            AddQ(ch1, "c1_q2",  "1.2", "Prise en main : Scie",       "Equipez votre Scie a main de depart (touche 9 ou Outil).",         0.20f, 0.72f, new[] { "c1_q1" },              "tool_scie_main", 1, 30, "", "");
+            AddQ(ch1, "c1_q2",  "1.2", "Prise en main : Scie",       "Prenez votre Scie a main posee sur l'etabli avec E.",              0.20f, 0.72f, new[] { "c1_q1" },              "tool_scie_main", 1, 30, "", "");
             AddQ(ch1, "c1_q3",  "1.3", "Prise en main : Rabot",      "Equipez votre Rabot a main de depart.",                            0.20f, 0.32f, new[] { "c1_q1" },              "tool_rabot", 1, 30, "", "");
             AddQ(ch1, "c1_q4",  "1.4", "Prise en main : Ciseau",     "Equipez votre Ciseau a bois / Gouge.",                             0.30f, 0.52f, new[] { "c1_q2", "c1_q3" },     "tool_ciseau", 1, 35, "", "");
             AddQ(ch1, "c1_q5",  "1.5", "Premiere Coupe Manuelle",    "Sciez une planche brute en deux demi-planches a la main.",         0.42f, 0.68f, new[] { "c1_q4" },              "has_half_plank", 1, 45, "+1 Contreplaque", "plywood");

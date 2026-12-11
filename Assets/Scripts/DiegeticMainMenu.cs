@@ -52,6 +52,7 @@ namespace MenuiserieFPS
 
         private int _sensitivityIndex = 1;
         private readonly float[] _sensitivityValues = { 0.08f, 0.14f, 0.22f };
+        private readonly float[] _keyboardLookValues = { 75f, 115f, 165f };
         private readonly string[] _sensitivityShortLabels = { "LENT", "NORMAL", "RAPIDE" };
 
         private TextMesh _jouerTextMesh;
@@ -212,6 +213,7 @@ namespace MenuiserieFPS
             if (fpsController != null)
             {
                 fpsController.mouseSensitivity = _sensitivityValues[_sensitivityIndex];
+                fpsController.keyboardLookSpeed = _keyboardLookValues[_sensitivityIndex];
                 fpsController.SetGameplayEnabled(true);
             }
         }
@@ -227,6 +229,10 @@ namespace MenuiserieFPS
             // Retour au menu via Echap / Options (DualSense) ou acces direct aux options via touche O
             if (!IsMenuActive)
             {
+                // Ne pas ouvrir le menu Pause si le Quest Book est ouvert (Echap/A sert a fermer le livre)
+                if (DiegeticQuestBook.Instance != null && DiegeticQuestBook.Instance.IsOpen)
+                    return;
+
                 bool esc = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
                 bool openOptKey = Keyboard.current != null && Keyboard.current.oKey.wasPressedThisFrame;
                 bool start = Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame;
@@ -238,14 +244,21 @@ namespace MenuiserieFPS
                 return;
             }
 
-            // Retour depuis la vue Options via Echap ou bouton Rond DualSense
-            if (IsOptionsOpen)
+            // Touche A (Fermer) ou Echap / Rond DualSense : ferme les Options ou reprend le jeu
+            bool closeActionPressed = FPSInteractionController.IsCloseOrDropKeyPressed()
+                || (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+                || (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame);
+
+            if (closeActionPressed)
             {
-                bool backKey = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
-                bool backGp = Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame;
-                if (backKey || backGp)
+                if (IsOptionsOpen)
                 {
                     CloseOptionsView();
+                    return;
+                }
+                if (_hasEnteredGameplayOnce)
+                {
+                    StartGameplay();
                     return;
                 }
             }
@@ -307,6 +320,23 @@ namespace MenuiserieFPS
                     SetHoveredButton(hitBtn);
 
                 if (_hoveredButton != null && Mouse.current.leftButton.wasPressedThisFrame)
+                    activateTriggered = true;
+            }
+
+            // 2b. Clavier PC dans le menu (Fleches Haut/Bas + E ou Entree pour valider)
+            if (!activateTriggered && Keyboard.current != null)
+            {
+                int itemCount = (IsOptionsOpen && btnRetourOptions != null) ? 4 : 3;
+                int kbDelta = 0;
+                if (Keyboard.current.downArrowKey.wasPressedThisFrame || Keyboard.current.sKey.wasPressedThisFrame) kbDelta = 1;
+                else if (Keyboard.current.upArrowKey.wasPressedThisFrame || Keyboard.current.wKey.wasPressedThisFrame) kbDelta = -1;
+
+                if (kbDelta != 0)
+                {
+                    _gamepadSelectionIndex = (_gamepadSelectionIndex + kbDelta + itemCount) % itemCount;
+                    SetHoveredButton(GetButtonByIndex(_gamepadSelectionIndex));
+                }
+                if ((Keyboard.current.eKey.wasPressedThisFrame || Keyboard.current.enterKey.wasPressedThisFrame) && _hoveredButton != null)
                     activateTriggered = true;
             }
 
@@ -445,7 +475,10 @@ namespace MenuiserieFPS
         {
             _sensitivityIndex = (_sensitivityIndex + 1) % _sensitivityValues.Length;
             if (fpsController != null)
+            {
                 fpsController.mouseSensitivity = _sensitivityValues[_sensitivityIndex];
+                fpsController.keyboardLookSpeed = _keyboardLookValues[_sensitivityIndex];
+            }
             RefreshBoardLabels();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip,
                 btnQuitter != null ? btnQuitter.position : transform.position, 0.7f);

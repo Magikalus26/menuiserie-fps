@@ -53,15 +53,32 @@ namespace MenuiserieFPS
 
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
         {
-            // Si le tiroir est ouvert et que le joueur tient une petite boite (Boite_Vis / Boite_Clous), on la range dedans
-            if (IsOpen && player != null && player.HeldObject != null && heldWood == null)
+            // Si le tiroir est ouvert et que le joueur tient un outil ou une petite boite, on le range dedans
+            if (IsOpen && player != null)
             {
-                if (TryStoreSmallItem(player, player.HeldObject))
+                if (player.EquippedTool != null && TryStoreTool(player, player.EquippedTool))
+                    return true;
+
+                if (player.HeldObject != null && heldWood == null && TryStoreSmallItem(player, player.HeldObject))
                     return true;
             }
 
             ToggleOpen();
             return true;
+        }
+
+        public bool TryStoreTool(FPSInteractionController player, PowerDrillTool tool)
+        {
+            if (!IsOpen || tool == null || foamPockets == null) return false;
+            for (int i = 0; i < _storedItems.Length; i++)
+            {
+                if (_storedItems[i] != null) continue;
+                _storedItems[i] = tool.gameObject;
+                player?.DetachEquippedToolForStorage(tool);
+                tool.DockInDrawerPocket(foamPockets[i]);
+                return true;
+            }
+            return false;
         }
 
         public void ToggleOpen()

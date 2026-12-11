@@ -102,8 +102,8 @@ namespace MenuiserieFPS
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
         {
             if (!IsOccupied)
-                return $"RANGER {slotDisplayName.ToUpper()}";
-            return $"PRENDRE {slotDisplayName.ToUpper()}";
+                return $"RANGER {slotDisplayName.ToUpper()} (E / A)";
+            return $"PRENDRE {slotDisplayName.ToUpper()} (E)";
         }
 
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
@@ -115,13 +115,14 @@ namespace MenuiserieFPS
             {
                 if (!IsOccupied && player.EquippedTool != null && player.EquippedTool.toolType == expectedToolType)
                 {
-                    player.ToggleEquipTool(expectedToolType); // Repose directement sur ce ShadowBoardSlot !
+                    player.DockEquippedToolOnSlot(this);
                     return true;
                 }
                 if (IsOccupied && DockedObject != null)
                 {
-                    player.ToggleEquipTool(expectedToolType);
-                    return true;
+                    PowerDrillTool dockedTool = DockedObject.GetComponent<PowerDrillTool>();
+                    if (dockedTool != null)
+                        return player.TryPickUpTool(dockedTool);
                 }
                 return false;
             }

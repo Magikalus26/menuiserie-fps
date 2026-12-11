@@ -91,10 +91,16 @@ namespace MenuiserieFPS
 
         public void EquipTo(Transform toolHoldPoint)
         {
+            // Libere un eventuel tiroir de servante ou ShadowBoard ou l'outil etait pose
+            ToolChestDrawer parentDrawer = GetComponentInParent<ToolChestDrawer>();
+            if (parentDrawer != null)
+                parentDrawer.NotifyItemRemoved(gameObject);
+
             IsEquipped = true;
+            gameObject.SetActive(true);
             SetCollidersEnabled(false);
 
-            if (homeShadowSlot != null)
+            if (homeShadowSlot != null && homeShadowSlot.DockedObject == gameObject)
                 homeShadowSlot.SetOccupied(false);
 
             transform.SetParent(toolHoldPoint, false);
@@ -114,6 +120,7 @@ namespace MenuiserieFPS
         {
             StopOperating();
             IsEquipped = false;
+            gameObject.SetActive(true);
             transform.SetParent(null, true);
             if (homeShadowSlot != null && homeShadowSlot.mountPoint != null)
             {
@@ -126,6 +133,66 @@ namespace MenuiserieFPS
             }
             SetCollidersEnabled(true);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, transform.position, 0.4f);
+        }
+
+        /// <summary>
+        /// Pose physiquement l'outil devant le joueur (sur l'etabli, une table ou le sol).
+        /// </summary>
+        public void PlaceAtWorldPose(Vector3 worldPos, Quaternion worldRot)
+        {
+            StopOperating();
+            IsEquipped = false;
+            gameObject.SetActive(true);
+            transform.SetParent(null, true);
+            transform.SetPositionAndRotation(worldPos, worldRot);
+            SetCollidersEnabled(true);
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, worldPos, 0.45f);
+        }
+
+        /// <summary>
+        /// Accroche l'outil sur un emplacement mural ShadowBoardSlot precis.
+        /// </summary>
+        public void DockOnShadowSlot(ShadowBoardSlot slot)
+        {
+            if (slot == null || slot.mountPoint == null)
+            {
+                ReturnToBench();
+                return;
+            }
+            StopOperating();
+            IsEquipped = false;
+            gameObject.SetActive(true);
+            transform.SetParent(null, true);
+            transform.SetPositionAndRotation(slot.mountPoint.position, slot.mountPoint.rotation);
+            slot.SetOccupied(true, gameObject);
+            homeShadowSlot = slot;
+            SetCollidersEnabled(true);
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, slot.mountPoint.position, 0.55f);
+        }
+
+        /// <summary>
+        /// Range l'outil dans une empreinte en mousse d'un tiroir de la servante metallique.
+        /// </summary>
+        public void DockInDrawerPocket(Transform pocket)
+        {
+            if (pocket == null) return;
+            StopOperating();
+            IsEquipped = false;
+            gameObject.SetActive(true);
+            transform.SetParent(pocket, false);
+            transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            SetCollidersEnabled(true);
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, pocket.position, 0.55f);
+        }
+
+        /// <summary>
+        /// Range temporairement l'outil a la ceinture pendant que le QuestBook_Physique est ouvert en main.
+        /// </summary>
+        public void SetTemporarilyStowedForBook(bool stowed)
+        {
+            if (stowed) StopOperating();
+            gameObject.SetActive(!stowed);
         }
 
         /// <summary>

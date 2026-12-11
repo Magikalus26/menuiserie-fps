@@ -313,7 +313,7 @@ namespace MenuiserieFPS
                 _btnRotateRect.gameObject.SetActive(ctx.IsHoldingWood);
 
             if (_btnCycleToolRect != null)
-                _btnCycleToolRect.gameObject.SetActive(!ctx.IsHoldingObject);
+                _btnCycleToolRect.gameObject.SetActive(ctx.HasEquippedTool && !ctx.IsHoldingObject);
 
             bool showPriceControls = targetPodium != null && !ctx.IsHoldingObject;
             if (_btnPriceUpRect != null) _btnPriceUpRect.gameObject.SetActive(showPriceControls);
@@ -364,7 +364,7 @@ namespace MenuiserieFPS
                     }
                     if (HitTestRect(_btnCycleToolRect, pos))
                     {
-                        fpsController.CycleWorkshopTool(1);
+                        fpsController.DropOrStowCurrentHandItem();
                         continue;
                     }
                     if (HitTestRect(_btnOptionsRect, pos))
@@ -601,8 +601,8 @@ namespace MenuiserieFPS
                 new Color(0.22f, 0.25f, 0.30f, 0.82f), Color.white, 16);
 
             (_btnCycleToolRect, _) = CreateAnchoredButton(
-                "Btn_CycleTool", "OUTIL ↻", new Vector2(1f, 0f), new Vector2(-248f, 92f), new Vector2(118f, 52f),
-                new Color(0.20f, 0.15f, 0.11f, 0.72f), new Color(0.97f, 0.90f, 0.75f, 1f), 17);
+                "Btn_DropTool", "POSER OUTIL", new Vector2(1f, 0f), new Vector2(-248f, 92f), new Vector2(128f, 54f),
+                new Color(0.20f, 0.15f, 0.11f, 0.80f), new Color(0.97f, 0.90f, 0.75f, 1f), 15);
 
             // Boutons etiquetage prix en boutique
             (_btnPriceUpRect, _) = CreateAnchoredButton(
