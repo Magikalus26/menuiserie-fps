@@ -46,6 +46,10 @@ namespace MenuiserieFPS
         public bool isTurned;
         public bool isSanded;
         public bool isDrilled;
+        public bool isMarkedForCut;
+        public bool hasPrecisionCut;
+        public bool hasGlueApplied;
+        public bool isGluedAndClamped;
 
         [Header("Palette partagee des 5 essences (assignation automatique)")]
         public Material matPin;
@@ -136,6 +140,8 @@ namespace MenuiserieFPS
             float mult = GetSpeciesPriceMultiplier(species) * GetStatePriceMultiplier(state);
             if (isCncMachined) mult *= 1.15f;
             if (isDrilled) mult *= 1.08f;
+            if (hasPrecisionCut) mult *= 1.10f;
+            if (isGluedAndClamped) mult *= 1.12f;
             return mult;
         }
 
@@ -180,6 +186,10 @@ namespace MenuiserieFPS
             isTurned = source.isTurned;
             isSanded = source.isSanded;
             isDrilled = source.isDrilled;
+            isMarkedForCut = source.isMarkedForCut;
+            hasPrecisionCut = source.hasPrecisionCut;
+            hasGlueApplied = source.hasGlueApplied;
+            isGluedAndClamped = source.isGluedAndClamped;
             matPin = source.matPin;
             matHetre = source.matHetre;
             matChene = source.matChene;
@@ -198,7 +208,10 @@ namespace MenuiserieFPS
             {
                 MeshRenderer mr = renderers[i];
                 if (mr == null) continue;
-                if (mr.gameObject.name.StartsWith("MachinedDetail") || mr.gameObject.name.StartsWith("DrillHoleMarker"))
+                if (mr.gameObject.name.StartsWith("MachinedDetail")
+                    || mr.gameObject.name.StartsWith("DrillHoleMarker")
+                    || mr.gameObject.name.StartsWith("CutLine_")
+                    || mr.gameObject.name.StartsWith("GlueBead_"))
                     continue;
 
                 Material[] mats = mr.sharedMaterials;

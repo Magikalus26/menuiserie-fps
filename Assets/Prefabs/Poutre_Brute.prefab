@@ -160,6 +160,10 @@ MonoBehaviour:
   isTurned: 0
   isSanded: 0
   isDrilled: 0
+  isMarkedForCut: 0
+  hasPrecisionCut: 0
+  hasGlueApplied: 0
+  isGluedAndClamped: 0
   matPin: {fileID: 2100000, guid: bf5369fd610721e4c9a548a6da95a6c0, type: 2}
   matHetre: {fileID: 2100000, guid: 4c185454cc708304eb054ed85a6c6d7d, type: 2}
   matChene: {fileID: 2100000, guid: dcf62f34a36e046409eeaba0f19f1088, type: 2}

@@ -8,7 +8,11 @@ namespace MenuiserieFPS
         Visseuse = 1,
         Perceuse = 2,
         Tournevis = 3,
-        Marteau = 4
+        Marteau = 4,
+        Tracage = 5,
+        Colle = 6,
+        SerreJoint = 7,
+        Pinceau = 8
     }
 
     /// <summary>
@@ -91,6 +95,9 @@ namespace MenuiserieFPS
 
             _equippedLocalPos = transform.localPosition;
             _equippedLocalRot = transform.localRotation;
+
+            VarnishingTool vt = GetComponent<VarnishingTool>();
+            if (vt != null) vt.CaptureEquippedRestPose();
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.5f);
         }
@@ -176,6 +183,8 @@ namespace MenuiserieFPS
             {
                 transform.localPosition = _equippedLocalPos;
                 transform.localRotation = _equippedLocalRot;
+                VarnishingTool vt = GetComponent<VarnishingTool>();
+                if (vt != null) vt.ResetBrushPose();
             }
         }
 

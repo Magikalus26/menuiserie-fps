@@ -140,6 +140,11 @@ namespace MenuiserieFPS
             Vector3 rightPos = new Vector3(cutCenter.x, spawnY, cutCenter.z) + splitAxis * splitLateralOffset;
 
             WoodData srcData = piece.GetComponent<WoodData>();
+            if (srcData != null && srcData.isMarkedForCut)
+            {
+                srcData.hasPrecisionCut = true;
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, cutCenter, 0.5f);
+            }
             SpawnHalfPiece(halfPrefab, leftPos, spawnRot, -splitAxis, srcData);
             SpawnHalfPiece(halfPrefab, rightPos, spawnRot, splitAxis, srcData);
 

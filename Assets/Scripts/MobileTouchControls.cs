@@ -32,6 +32,7 @@ namespace MenuiserieFPS
         private RectTransform _btnPrimaryRect;
         private Text _btnPrimaryLabel;
         private RectTransform _btnUseToolRect;
+        private Text _btnUseToolLabel;
         private RectTransform _btnRotateRect;
         private RectTransform _btnCycleToolRect;
         private RectTransform _btnMenuRect;
@@ -130,7 +131,14 @@ namespace MenuiserieFPS
             }
 
             if (_btnUseToolRect != null)
-                _btnUseToolRect.gameObject.SetActive(ctx.HasEquippedTool && !ctx.IsHoldingObject);
+            {
+                bool showUse = ctx.HasEquippedTool && !ctx.IsHoldingObject;
+                _btnUseToolRect.gameObject.SetActive(showUse);
+                if (showUse && _btnUseToolLabel != null)
+                {
+                    _btnUseToolLabel.text = ctx.PrimaryActionLabel == "VERNIR" ? "VERNIR" : "UTILISER";
+                }
+            }
 
             if (_btnRotateRect != null)
                 _btnRotateRect.gameObject.SetActive(ctx.IsHoldingWood);
@@ -339,7 +347,7 @@ namespace MenuiserieFPS
                 "Btn_ContextPrimary", "ATTRAPER", new Vector2(-95f, 92f), new Vector2(126f, 64f),
                 new Color(0.94f, 0.66f, 0.08f, 0.84f), new Color(0.12f, 0.08f, 0.04f, 1f));
 
-            (_btnUseToolRect, _) = CreateContextualButton(
+            (_btnUseToolRect, _btnUseToolLabel) = CreateContextualButton(
                 "Btn_ContextUseTool", "UTILISER", new Vector2(-95f, 170f), new Vector2(126f, 64f),
                 new Color(0.22f, 0.68f, 0.36f, 0.86f), Color.white);
 

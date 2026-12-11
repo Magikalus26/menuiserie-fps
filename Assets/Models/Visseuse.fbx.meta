@@ -42,6 +42,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Colle_Blanche
+    second: {fileID: 2100000, guid: 54342d621520a6240a8e84abab0d2bb7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Crayon_Rouge
+    second: {fileID: 2100000, guid: 4dd8e08f4b0e9ee4ba64befde74e35c9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Metal_Outil
     second: {fileID: 2100000, guid: 74b75dc7f63e5b748b1b76e7e6e56e15, type: 2}
   - first:
@@ -62,6 +72,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Plastique_Flacon
+    second: {fileID: 2100000, guid: e753bf944a258644a8bcc3be63c83727, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Plastique_Jaune
     second: {fileID: 2100000, guid: a8ec8b2b68b829548971c65a062f3197, type: 2}
   - first:
@@ -69,6 +84,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_Sol_Atelier
     second: {fileID: 2100000, guid: 53fea26057bb8fa409093632f0c1ad22, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Vernis_Brillant
+    second: {fileID: 2100000, guid: 6870a3ec9b1011a41b3e75716a352dd0, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

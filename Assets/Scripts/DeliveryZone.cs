@@ -47,18 +47,20 @@ namespace MenuiserieFPS
             DeliverFurniture(furniture);
         }
 
+        private bool _lastWasVarnished;
+
         public void DeliverFurniture(FinishedFurniture furniture)
         {
             if (furniture == null || furniture.isDelivered) return;
             furniture.isDelivered = true;
 
-            // Si le joueur le porte encore en main, on le relache proprement
             FPSInteractionController fps = FindAnyObjectByType<FPSInteractionController>();
             if (fps != null)
                 fps.ReleaseIfHolding(furniture.gameObject);
 
             TotalMoneyEarned += furniture.saleValue;
             DeliveredCount += 1;
+            _lastWasVarnished = furniture.isVarnished;
             _pulseTimer = 0.4f;
 
             UpdateCounterDisplay();
@@ -80,7 +82,8 @@ namespace MenuiserieFPS
         {
             if (counterTextMesh != null)
             {
-                counterTextMesh.text = $"CAISSE ATELIER\n{TotalMoneyEarned} EUR\nLIVRES : {DeliveredCount}";
+                string bonusTag = _lastWasVarnished ? " (VERNI +50%)" : "";
+                counterTextMesh.text = $"CAISSE ATELIER\n{TotalMoneyEarned} EUR{bonusTag}\nLIVRES : {DeliveredCount}";
             }
         }
     }

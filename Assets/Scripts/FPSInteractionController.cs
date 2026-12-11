@@ -46,6 +46,7 @@ namespace MenuiserieFPS
         [Header("Outils & Quincaillerie")]
         public List<PowerDrillTool> workshopTools = new List<PowerDrillTool>();
         public GameObject screwPrefab;
+        public WoodGluingSystem gluingSystem;
 
         public bool GameplayEnabled { get; private set; }
         public PowerDrillTool EquippedTool { get; private set; }
@@ -154,8 +155,9 @@ namespace MenuiserieFPS
         public void CycleWorkshopTool(int step = 1)
         {
             if (!GameplayEnabled) return;
+            const int toolSlots = 9; // 0=None, 1..8=Outils
             int current = EquippedTool != null ? (int)EquippedTool.toolType : 0;
-            int next = (current + step + 5) % 5; // 0=None, 1..4=Tools
+            int next = (current + step + toolSlots) % toolSlots;
             if (next == 0)
             {
                 if (EquippedTool != null)
@@ -288,7 +290,7 @@ namespace MenuiserieFPS
 
         private void HandleToolSelection()
         {
-            // Clavier 1, 2, 3, 4
+            // Clavier 1..8 (1-4 outils electriques/main, 5 Tracage, 6 Colle, 7 Serre-joint, 8 Pinceau)
             if (Keyboard.current != null)
             {
                 if (Keyboard.current.digit1Key.wasPressedThisFrame || Keyboard.current.numpad1Key.wasPressedThisFrame)
@@ -299,6 +301,14 @@ namespace MenuiserieFPS
                     ToggleEquipTool(WorkshopToolType.Tournevis);
                 else if (Keyboard.current.digit4Key.wasPressedThisFrame || Keyboard.current.numpad4Key.wasPressedThisFrame)
                     ToggleEquipTool(WorkshopToolType.Marteau);
+                else if (Keyboard.current.digit5Key.wasPressedThisFrame || Keyboard.current.numpad5Key.wasPressedThisFrame)
+                    ToggleEquipTool(WorkshopToolType.Tracage);
+                else if (Keyboard.current.digit6Key.wasPressedThisFrame || Keyboard.current.numpad6Key.wasPressedThisFrame)
+                    ToggleEquipTool(WorkshopToolType.Colle);
+                else if (Keyboard.current.digit7Key.wasPressedThisFrame || Keyboard.current.numpad7Key.wasPressedThisFrame)
+                    ToggleEquipTool(WorkshopToolType.SerreJoint);
+                else if (Keyboard.current.digit8Key.wasPressedThisFrame || Keyboard.current.numpad8Key.wasPressedThisFrame)
+                    ToggleEquipTool(WorkshopToolType.Pinceau);
             }
 
             // Manette PS5 DualSense : D-Pad pour selection directe des 4 outils, L1/R1 pour cycler si mains libres
@@ -390,17 +400,30 @@ namespace MenuiserieFPS
                     return;
             }
 
-            // Utilisation continue de l'outil equipe (Visseuse, Perceuse, Tournevis)
+            // Utilisation continue de l'outil equipe (Visseuse, Perceuse, Tournevis, Pinceau de vernis)
             if (EquippedTool != null && _heldRb == null)
             {
                 if (primaryHeld)
                 {
-                    ScrewSocket targetSocket = _lastHasHit ? _lastHit.collider.GetComponentInParent<ScrewSocket>() : null;
-                    EquippedTool.UseToolContinuous(targetSocket, Time.deltaTime);
+                    if (EquippedTool.toolType == WorkshopToolType.Pinceau)
+                    {
+                        FinishedFurniture furn = _lastHasHit ? _lastHit.collider.GetComponentInParent<FinishedFurniture>() : null;
+                        VarnishingTool vt = EquippedTool.GetComponent<VarnishingTool>();
+                        if (vt != null && furn != null && vt.IsLoadedWithVarnish)
+                            vt.ApplyVarnishContinuous(furn, Time.deltaTime);
+                    }
+                    else
+                    {
+                        ScrewSocket targetSocket = _lastHasHit ? _lastHit.collider.GetComponentInParent<ScrewSocket>() : null;
+                        EquippedTool.UseToolContinuous(targetSocket, Time.deltaTime);
+                    }
                 }
-                else if (EquippedTool.IsOperating)
+                else
                 {
-                    EquippedTool.StopOperating();
+                    if (EquippedTool.IsOperating)
+                        EquippedTool.StopOperating();
+                    if (EquippedTool.toolType == WorkshopToolType.Pinceau)
+                        EquippedTool.GetComponent<VarnishingTool>()?.ResetBrushPose();
                 }
             }
         }
@@ -414,6 +437,46 @@ namespace MenuiserieFPS
 
             if (_heldRb == null && hasHit)
             {
+                // 0b. Actions des nouveaux outils de precision / finition (Tracage, Colle, Serre-Joint, Pinceau)
+                if (EquippedTool != null)
+                {
+                    if (EquippedTool.toolType == WorkshopToolType.Tracage)
+                    {
+                        WoodCraftPiece wMark = hit.collider.GetComponentInParent<WoodCraftPiece>();
+                        MarkingTool mt = EquippedTool.GetComponent<MarkingTool>();
+                        if (wMark != null && mt != null && mt.MarkWoodPiece(wMark))
+                            return true;
+                    }
+                    else if (EquippedTool.toolType == WorkshopToolType.Colle)
+                    {
+                        WoodCraftPiece wGlue = hit.collider.GetComponentInParent<WoodCraftPiece>();
+                        if (wGlue != null && gluingSystem != null && gluingSystem.ApplyGlueBead(wGlue))
+                            return true;
+                    }
+                    else if (EquippedTool.toolType == WorkshopToolType.SerreJoint)
+                    {
+                        WoodCraftPiece wClamp = hit.collider.GetComponentInParent<WoodCraftPiece>();
+                        if (wClamp != null && gluingSystem != null && gluingSystem.CanPlaceClampOn(wClamp, out WoodCraftPiece neighbor))
+                        {
+                            gluingSystem.PlaceClampOnPair(wClamp, neighbor);
+                            return true;
+                        }
+                    }
+                    else if (EquippedTool.toolType == WorkshopToolType.Pinceau)
+                    {
+                        VarnishPotInteractable pot = hit.collider.GetComponentInParent<VarnishPotInteractable>();
+                        VarnishingTool vt = EquippedTool.GetComponent<VarnishingTool>();
+                        if (pot != null && vt != null)
+                        {
+                            vt.DipInVarnish(pot.matVernisBrillant);
+                            return true;
+                        }
+                        // Ne pas attraper le meuble pendant qu'on tient le pinceau pret a vernir
+                        if (hit.collider.GetComponentInParent<FinishedFurniture>() != null && vt != null && vt.IsLoadedWithVarnish)
+                            return true;
+                    }
+                }
+
                 TableSawSwitchProxy sawSwitch = hit.collider.GetComponentInParent<TableSawSwitchProxy>();
                 if (sawSwitch != null)
                 {
@@ -525,6 +588,63 @@ namespace MenuiserieFPS
             }
             else if (col != null)
             {
+                // Etiquettes contextuelles pour les outils Etape 1 (PC & Boutons Tactiles iPhone 16e Safe Area)
+                if (EquippedTool != null)
+                {
+                    if (EquippedTool.toolType == WorkshopToolType.Tracage)
+                    {
+                        WoodCraftPiece w = col.GetComponentInParent<WoodCraftPiece>();
+                        if (w != null && !w.IsSnapped && (w.Data == null || !w.Data.isMarkedForCut))
+                        {
+                            info.CanGrabOrInteract = true;
+                            info.PrimaryActionLabel = "TRACER";
+                            CurrentContext = info;
+                            return;
+                        }
+                    }
+                    else if (EquippedTool.toolType == WorkshopToolType.Colle)
+                    {
+                        WoodCraftPiece w = col.GetComponentInParent<WoodCraftPiece>();
+                        if (w != null && WoodGluingSystem.IsGlueableBoard(w) && (w.Data == null || !w.Data.hasGlueApplied))
+                        {
+                            info.CanGrabOrInteract = true;
+                            info.PrimaryActionLabel = "APPLIQUER COLLE";
+                            CurrentContext = info;
+                            return;
+                        }
+                    }
+                    else if (EquippedTool.toolType == WorkshopToolType.SerreJoint)
+                    {
+                        WoodCraftPiece w = col.GetComponentInParent<WoodCraftPiece>();
+                        if (w != null && gluingSystem != null && gluingSystem.CanPlaceClampOn(w, out _))
+                        {
+                            info.CanGrabOrInteract = true;
+                            info.PrimaryActionLabel = "SERRER";
+                            CurrentContext = info;
+                            return;
+                        }
+                    }
+                    else if (EquippedTool.toolType == WorkshopToolType.Pinceau)
+                    {
+                        if (col.GetComponentInParent<VarnishPotInteractable>() != null)
+                        {
+                            info.CanGrabOrInteract = true;
+                            info.PrimaryActionLabel = "TREMPER PINCEAU";
+                            CurrentContext = info;
+                            return;
+                        }
+                        VarnishingTool vt = EquippedTool.GetComponent<VarnishingTool>();
+                        FinishedFurniture furn = col.GetComponentInParent<FinishedFurniture>();
+                        if (furn != null && !furn.isVarnished && vt != null && vt.IsLoadedWithVarnish)
+                        {
+                            info.CanGrabOrInteract = true;
+                            info.PrimaryActionLabel = "VERNIR";
+                            CurrentContext = info;
+                            return;
+                        }
+                    }
+                }
+
                 if (col.GetComponentInParent<TableSawSwitchProxy>() != null)
                 {
                     info.CanGrabOrInteract = true;
