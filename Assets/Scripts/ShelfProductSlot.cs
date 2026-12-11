@@ -81,50 +81,15 @@ namespace MenuiserieFPS
 
             GameObject go = Object.Instantiate(productPrefab, transform);
             go.name = $"Produit_{productId}";
+            go.layer = 0;
             go.SetActive(true);
             go.transform.localPosition = itemLocalOffset;
             go.transform.localRotation = Quaternion.Euler(itemLocalEuler);
             go.transform.localScale = itemLocalScale;
 
-            // S'assurer que l'objet a un collider actif et un Rigidbody cinematique sur l'etagere
-            if (go.GetComponentInChildren<Collider>() == null)
-            {
-                BoxCollider bc = go.AddComponent<BoxCollider>();
-                bc.size = new Vector3(0.32f, 0.20f, 0.32f);
-            }
-
-            Rigidbody rb = go.GetComponent<Rigidbody>();
-            if (rb == null) rb = go.AddComponent<Rigidbody>();
-            rb.mass = 2.0f;
-            rb.isKinematic = true;
-            rb.useGravity = false;
-            rb.interpolation = RigidbodyInterpolation.Interpolate;
-
-            // Appliquer l'essence reelle pour les pieces de bois (Pin, Hetre, Chene, Erable, Noyer)
-            WoodCraftPiece wood = go.GetComponent<WoodCraftPiece>();
-            if (wood != null && wood.Data != null)
-            {
-                wood.Data.species = woodSpecies;
-                wood.Data.ApplySpeciesMaterial();
-            }
-
-            // Si c'est un outil jouable PowerDrillTool, il reste non-equipe tant qu'il n'est pas paye
-            PowerDrillTool tool = go.GetComponent<PowerDrillTool>();
-            if (tool != null)
-                tool.isUnlocked = false;
-
-            StoreProductItem item = go.GetComponent<StoreProductItem>();
-            if (item == null) item = go.AddComponent<StoreProductItem>();
-            item.originSlot = this;
-            item.isOnShelf = true;
-            item.isSmallDetailProduct = isSmallDetailProduct;
-            item.productId = productId;
-            item.displayName = displayName;
-            item.price = price;
-            item.category = category;
-            item.woodSpecies = woodSpecies;
-            item.subIndex = subIndex;
-            item.isPaid = false;
+            StoreProductItem item = ShelfProductStack.ConfigurePhysicalShelfItem(
+                go, storeManager, productId, displayName, price, category, woodSpecies, subIndex,
+                isSmallDetailProduct, parentStack: null, originSlot: this);
 
             currentItem = item;
             _restockTimer = -1f;

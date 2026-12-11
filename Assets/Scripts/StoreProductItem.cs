@@ -14,6 +14,7 @@ namespace MenuiserieFPS
     public class StoreProductItem : BricoMerchandiseItem, IWorkshopMachineInteractable
     {
         public ShelfProductSlot originSlot;
+        public ShelfProductStack parentStack;
         public bool isOnShelf = true;
         public bool isSmallDetailProduct;
 
@@ -118,6 +119,7 @@ namespace MenuiserieFPS
                 originSlot = null;
                 slot.NotifyProductTaken(this);
             }
+            parentStack = null;
         }
 
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
@@ -129,23 +131,28 @@ namespace MenuiserieFPS
                     : $"PRENDRE {displayName} ({price} EUR) [E]";
             }
 
+            string stackSuffix = parentStack != null ? $" (pile {parentStack.CurrentCount})" : "";
             FPSInteractionController player = Object.FindAnyObjectByType<FPSInteractionController>();
             if (player != null && player.PushedCart != null)
             {
                 return player.PushedCart.IsFull
                     ? "CHARIOT PLEIN (8/8)"
-                    : $"METTRE {displayName} ({price} EUR) AU CHARIOT [E]";
+                    : $"METTRE {displayName}{stackSuffix} ({price} EUR) AU CHARIOT [E]";
             }
 
             if (player != null && player.HasAnythingInHand)
                 return "MAINS PLEINES (A POUR POSER)";
 
-            return $"PRENDRE {displayName} ({price} EUR) [E]";
+            return $"PRENDRE {displayName}{stackSuffix} ({price} EUR) [E]";
         }
 
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
         {
             if (player == null || IsInCart) return false;
+
+            // Si ce produit fait partie d'une pile de bois/panneaux en rayon, on donne TOUJOURS celui du dessus!
+            if (isOnShelf && parentStack != null)
+                return parentStack.TakeTopItem(player);
 
             // Si l'objet est deja paye et qu'il s'agit d'un vrai outil debloque hors rayon, laisser le joueur l'equiper ou le prendre !
             if (!isOnShelf && isPaid)

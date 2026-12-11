@@ -38,7 +38,7 @@ namespace MenuiserieFPS
         [SerializeField] private float gamepadLookSpeed = 145f;
 
         [Header("Manipulation Physique")]
-        [SerializeField] private float interactDistance = 2.8f;
+        [SerializeField] private float interactDistance = 3.6f;
         [SerializeField] private float holdFollowStrength = 18f;
         [SerializeField] private float maxHoldVelocity = 9f;
         [SerializeField] private float holdDistanceMin = 0.65f;
@@ -997,6 +997,19 @@ namespace MenuiserieFPS
             _heldYawOffset = Mathf.Round((rb.rotation.eulerAngles.y - transform.eulerAngles.y) / rotationStepDegrees) * rotationStepDegrees;
             _heldTargetRot = Quaternion.Euler(0f, transform.eulerAngles.y + _heldYawOffset, 0f);
 
+            // Evite que l'objet tenu en main (planche longue, machine, pot) ne bloque ou ne pousse le joueur!
+            CharacterController playerCc = GetComponent<CharacterController>();
+            if (playerCc != null)
+            {
+                Collider[] heldCols = rb.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < heldCols.Length; i++)
+                    if (heldCols[i] != null) Physics.IgnoreCollision(heldCols[i], playerCc, true);
+            }
+
+            // Place immediatement devant la camera pour un ressenti instantane et bien visible
+            if (handHoldPoint != null)
+                rb.position = Vector3.Lerp(rb.position, handHoldPoint.position, 0.35f);
+
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, rb.position, 0.45f);
         }
 
@@ -1010,6 +1023,14 @@ namespace MenuiserieFPS
             rb.useGravity = _heldPreviousUseGravity;
             rb.linearDamping = _heldPreviousDamping;
             rb.angularDamping = _heldPreviousAngularDamping;
+
+            CharacterController playerCc = GetComponent<CharacterController>();
+            if (playerCc != null)
+            {
+                Collider[] heldCols = rb.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < heldCols.Length; i++)
+                    if (heldCols[i] != null) Physics.IgnoreCollision(heldCols[i], playerCc, false);
+            }
 
             _heldRb = null;
             _heldWood = null;

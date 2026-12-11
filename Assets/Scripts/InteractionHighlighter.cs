@@ -86,6 +86,17 @@ namespace MenuiserieFPS
         {
             if (col == null) return null;
 
+            StoreProductItem storeProd = col.GetComponentInParent<StoreProductItem>();
+            if (storeProd != null && !storeProd.IsInCart)
+            {
+                if (storeProd.isOnShelf && storeProd.parentStack != null)
+                {
+                    StoreProductItem top = storeProd.parentStack.GetTopItem();
+                    if (top != null) return top.gameObject;
+                }
+                return storeProd.gameObject;
+            }
+
             MachineButtonProxy btnProxy = col.GetComponentInParent<MachineButtonProxy>();
             if (btnProxy != null) return btnProxy.gameObject;
 
@@ -121,6 +132,7 @@ namespace MenuiserieFPS
 
         private static bool IsMachineOrContainer(GameObject go)
         {
+            if (go.GetComponent<StoreProductItem>() != null) return false;
             return go.GetComponent<MachineButtonProxy>() != null
                 || go.GetComponent<IWorkshopMachineInteractable>() != null
                 || go.GetComponent<TableSawSwitchProxy>() != null;

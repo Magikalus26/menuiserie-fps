@@ -180,11 +180,22 @@ namespace MenuiserieFPS
             }
 
             // Met a jour la disponibilite des outils sur l'etabli / Shadow Boards
+            // (NE JAMAIS masquer les vrais produits physiques exposes en rayon dans Magasin_Brico_Grand!)
             PowerDrillTool[] allTools = FindObjectsByType<PowerDrillTool>(FindObjectsInactive.Include);
             for (int i = 0; i < allTools.Length; i++)
             {
                 PowerDrillTool t = allTools[i];
                 if (t == null) continue;
+
+                StoreProductItem storeProd = t.GetComponent<StoreProductItem>();
+                if (storeProd != null)
+                {
+                    // Les outils exposes en magasin restent TOUJOURS visibles & recuperables en main !
+                    // Ils deviennent equipables/utilisables des qu'ils sont payes en caisse (storeProd.isPaid == true).
+                    t.isUnlocked = storeProd.isPaid;
+                    continue;
+                }
+
                 bool unlocked = _unlockedTools.Contains(t.toolType);
                 t.isUnlocked = unlocked;
                 if (!t.IsEquipped)
