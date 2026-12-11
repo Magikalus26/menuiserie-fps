@@ -170,6 +170,7 @@ namespace MenuiserieFPS.Editor
 
             PlayerSettings.productName = "Atelier Menuiserie FPS";
             PlayerSettings.companyName = "Magikalus26";
+            PlayerSettings.bundleVersion = "0.2.0";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = true;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
@@ -179,10 +180,11 @@ namespace MenuiserieFPS.Editor
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { GraphicsDeviceType.OpenGLES3 });
 
-            // Compression Gzip + Decompression Fallback (indispensable pour GitHub Pages & Safari iOS)
+            // Compression Gzip + Decompression Fallback (GitHub Pages & Safari iOS)
+            // dataCaching = false evite le DOMException IndexedDB et les caches corrompus apres mise a jour!
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
             PlayerSettings.WebGL.decompressionFallback = true;
-            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.WebGL.dataCaching = false;
             PlayerSettings.WebGL.initialMemorySize = 256; // 256 Mo
             PlayerSettings.WebGL.maximumMemorySize = 1024;
             PlayerSettings.WebGL.memoryGrowthMode = WebGLMemoryGrowthMode.Geometric;
@@ -190,8 +192,9 @@ namespace MenuiserieFPS.Editor
             PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
             PlayerSettings.WebGL.template = "PROJECT:iPhoneLandscape";
 
-            PlayerSettings.stripEngineCode = true;
-            PlayerSettings.SetManagedStrippingLevel(webTarget, ManagedStrippingLevel.Medium);
+            // Desactive le stripping agressif qui pouvait corrompre la deserialisation de level0 en WebGL!
+            PlayerSettings.stripEngineCode = false;
+            PlayerSettings.SetManagedStrippingLevel(webTarget, ManagedStrippingLevel.Minimal);
             PlayerSettings.SetIl2CppCodeGeneration(webTarget, Il2CppCodeGeneration.OptimizeSize);
             UserBuildSettings.codeOptimization = WasmCodeOptimization.DiskSize;
         }

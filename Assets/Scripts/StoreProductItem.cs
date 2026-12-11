@@ -5,10 +5,11 @@ namespace MenuiserieFPS
 {
     /// <summary>
     /// Composant pose directement sur chaque VRAI produit physique jouable expose en rayon dans Magasin_Brico_Grand.
-    /// - Tant qu'il est en rayon : Rigidbody.isKinematic = true (zero calcul physique sur iPhone 16e).
-    /// - Touche E (ou tap iPhone) : saisit directement CET objet precis en main (regle 1 objet en main) ou le charge dans le chariot pousse.
-    /// - L'emplacement en rayon (ShelfProductSlot) devient vide et se reapprovisionne automatiquement apres 15 s.
-    /// - Une fois paye en caisse (isPaid = true), l'objet reste utilisable directement dans le Renault Trafic et l'atelier sans aucune conversion !
+    /// OPTIMISATION 60 FPS IPHONE 16e :
+    /// - AUCUNE methode Update() sur ce composant (0 cout CPU par frame meme avec 600+ produits en rayon !).
+    /// - Tant qu'il est en rayon : Rigidbody.isKinematic = true, useGravity = false, MonoBehaviour.enabled = false.
+    /// - GPU Instancing force sur tous les materiaux partages (SRP Batcher + Instancing).
+    /// - Touche E (ou tap iPhone) : saisit directement CET objet (ou le dessus de la pile) en main ou dans le chariot.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class StoreProductItem : BricoMerchandiseItem, IWorkshopMachineInteractable
@@ -21,12 +22,9 @@ namespace MenuiserieFPS
         private Renderer[] _renderers;
         private bool _culledHidden;
 
-        private static readonly List<StoreProductItem> SmallShelfProducts = new List<StoreProductItem>();
-        private static float _lastCullUpdateTime;
-        private static Transform _cachedCamTransform;
-        private const float SmallProductCullDistanceSq = 26f * 26f;
+        public static readonly List<StoreProductItem> SmallShelfProducts = new List<StoreProductItem>();
 
-        private void Start()
+        public void InitializeShelfOptimizations()
         {
             _renderers = GetComponentsInChildren<Renderer>(true);
             EnableGpuInstancingOnRenderers();
@@ -42,55 +40,27 @@ namespace MenuiserieFPS
 
             if (isSmallDetailProduct && !SmallShelfProducts.Contains(this))
                 SmallShelfProducts.Add(this);
+
+            // Desactive le script tant qu'il est stocke en rayon (zero Update/lifecycle par frame!)
+            if (isOnShelf)
+                enabled = false;
         }
 
-        private void OnDisable()
+        private void OnDestroy()
         {
             SmallShelfProducts.Remove(this);
+            ActiveItems.Remove(this);
         }
 
-        private void Update()
+        public void SetCulledHidden(bool hidden)
         {
-            // Culling de proximite centralise (execute 1 seule fois toutes les 0.35s pour tous les petits produits -> 60 FPS Safari iOS!)
-            if (isSmallDetailProduct && Time.time - _lastCullUpdateTime >= 0.35f)
+            if (hidden == _culledHidden) return;
+            _culledHidden = hidden;
+            if (_renderers == null) _renderers = GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < _renderers.Length; r++)
             {
-                _lastCullUpdateTime = Time.time;
-                RunProximityCullingPass();
-            }
-        }
-
-        private static void RunProximityCullingPass()
-        {
-            if (_cachedCamTransform == null && Camera.main != null)
-                _cachedCamTransform = Camera.main.transform;
-            if (_cachedCamTransform == null) return;
-
-            Vector3 camPos = _cachedCamTransform.position;
-            for (int i = SmallShelfProducts.Count - 1; i >= 0; i--)
-            {
-                StoreProductItem p = SmallShelfProducts[i];
-                if (p == null)
-                {
-                    SmallShelfProducts.RemoveAt(i);
-                    continue;
-                }
-
-                // Ne jamais masquer un produit deja pris hors rayon ou dans le chariot!
-                bool shouldHide = p.isOnShelf && !p.IsInCart
-                    && (p.transform.position - camPos).sqrMagnitude > SmallProductCullDistanceSq;
-
-                if (shouldHide != p._culledHidden)
-                {
-                    p._culledHidden = shouldHide;
-                    if (p._renderers != null)
-                    {
-                        for (int r = 0; r < p._renderers.Length; r++)
-                        {
-                            if (p._renderers[r] != null)
-                                p._renderers[r].enabled = !shouldHide;
-                        }
-                    }
-                }
+                if (_renderers[r] != null)
+                    _renderers[r].enabled = !hidden;
             }
         }
 
@@ -98,13 +68,8 @@ namespace MenuiserieFPS
         {
             if (!isOnShelf) return;
             isOnShelf = false;
-
-            if (_culledHidden && _renderers != null)
-            {
-                _culledHidden = false;
-                for (int r = 0; r < _renderers.Length; r++)
-                    if (_renderers[r] != null) _renderers[r].enabled = true;
-            }
+            enabled = true;
+            SetCulledHidden(false);
 
             transform.SetParent(null, true);
             if (Rb != null)
@@ -154,7 +119,7 @@ namespace MenuiserieFPS
             if (isOnShelf && parentStack != null)
                 return parentStack.TakeTopItem(player);
 
-            // Si l'objet est deja paye et qu'il s'agit d'un vrai outil debloque hors rayon, laisser le joueur l'equiper ou le prendre !
+            // Si l'objet est deja paye et qu'il s'agit d'un vrai outil debloque hors rayon, laisser le joueur l'equiper !
             if (!isOnShelf && isPaid)
             {
                 PowerDrillTool tool = GetComponent<PowerDrillTool>();
