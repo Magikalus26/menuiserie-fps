@@ -98,6 +98,7 @@ namespace MenuiserieFPS
 
         // Retour diegetique au survol
         private ScrewSocket _currentHoveredSocket;
+        private SupermarketItem _currentHoveredSuperItem;
         private RaycastHit _lastHit;
         private bool _lastHasHit;
 
@@ -157,9 +158,15 @@ namespace MenuiserieFPS
         public void TriggerTouchPrimaryAction()
         {
             if (!GameplayEnabled) return;
-            // Si on vise une machine en tenant une piece de bois, on interagit directement avec la machine
+            // Si on vise une machine/caisse en tenant un objet, on interagit directement avec elle
             if (_heldRb != null && _lastHasHit && TryInteractWithMachine(_lastHit.collider))
                 return;
+            // Si on tient un produit alimentaire paye, E / bouton tactile le consomme pour +NRJ & Boost Atelier
+            if (_heldRb != null && _heldRb.TryGetComponent<SupermarketItem>(out SupermarketItem paidFood) && paidFood.isPaid)
+            {
+                paidFood.ConsumeIfPaid(this);
+                return;
+            }
             if (_heldRb != null)
             {
                 ReleaseHeldObject();
@@ -631,10 +638,15 @@ namespace MenuiserieFPS
 
         private bool TryPrimaryPressAction(bool hasHit, RaycastHit hit)
         {
-            // 0. Interaction avec les 5 nouvelles machines (CNC, Raboteuse, Tour, Ponceuse, Perceuse a colonne)
-            //    fonctionne aussi bien les mains libres qu'en portant une piece de bois !
+            // 0. Interaction avec les machines / caisses / rayons (mains libres OU avec objet/panier en main!)
             if (hasHit && TryInteractWithMachine(hit.collider))
                 return true;
+
+            // 0a. Consommation directe d'un produit alimentaire paye tenu en main (E)
+            if (_heldRb != null && _heldRb.TryGetComponent<SupermarketItem>(out SupermarketItem paidFood) && paidFood.isPaid)
+            {
+                return paidFood.ConsumeIfPaid(this);
+            }
 
             if (_heldRb == null && hasHit)
             {
@@ -826,7 +838,10 @@ namespace MenuiserieFPS
             if (_heldRb != null)
             {
                 info.CanGrabOrInteract = true;
-                info.PrimaryActionLabel = "POSER";
+                if (_heldRb.TryGetComponent<SupermarketItem>(out SupermarketItem heldFood) && heldFood.isPaid)
+                    info.PrimaryActionLabel = $"MANGER / BOIRE {heldFood.itemName} (+{Mathf.RoundToInt(heldFood.energyRestore)} NRJ)";
+                else
+                    info.PrimaryActionLabel = "POSER";
             }
             else if (col != null)
             {
@@ -1117,6 +1132,16 @@ namespace MenuiserieFPS
                 if (_currentHoveredSocket != null)
                     _currentHoveredSocket.SetHovered(true);
             }
+
+            SupermarketItem superItem = col != null ? col.GetComponentInParent<SupermarketItem>() : null;
+            if (superItem != _currentHoveredSuperItem)
+            {
+                if (_currentHoveredSuperItem != null)
+                    _currentHoveredSuperItem.SetHovered(false);
+                _currentHoveredSuperItem = superItem;
+                if (_currentHoveredSuperItem != null)
+                    _currentHoveredSuperItem.SetHovered(true);
+            }
         }
 
         private void ClearHoverFeedback()
@@ -1125,6 +1150,11 @@ namespace MenuiserieFPS
             {
                 _currentHoveredSocket.SetHovered(false);
                 _currentHoveredSocket = null;
+            }
+            if (_currentHoveredSuperItem != null)
+            {
+                _currentHoveredSuperItem.SetHovered(false);
+                _currentHoveredSuperItem = null;
             }
         }
 

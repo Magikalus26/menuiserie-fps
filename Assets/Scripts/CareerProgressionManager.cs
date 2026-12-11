@@ -61,8 +61,11 @@ namespace MenuiserieFPS
         public TextMesh officeLedgerText;
         public TextMesh caravanStatusText;
 
-        [Header("Drain d'endurance")]
+        [Header("Drain d'endurance & Boost Alimentaire")]
         [SerializeField] private float passiveEnergyDrainPerMinute = 2.2f;
+        public float workshopSpeedBoostRemaining = 0f;
+        public int homeFridgeStockCount = 0;
+        public float WorkshopSpeedMultiplier => workshopSpeedBoostRemaining > 0f ? 1.35f : 1.0f;
 
         private readonly HashSet<WorkshopToolType> _unlockedTools = new HashSet<WorkshopToolType>();
         private readonly HashSet<WorkshopMachineId> _unlockedMachines = new HashSet<WorkshopMachineId>();
@@ -110,10 +113,14 @@ namespace MenuiserieFPS
 
         private void Update()
         {
+            if (workshopSpeedBoostRemaining > 0f)
+                workshopSpeedBoostRemaining = Mathf.Max(0f, workshopSpeedBoostRemaining - Time.deltaTime);
+
             FPSInteractionController fps = FindAnyObjectByType<FPSInteractionController>();
             if (fps != null && fps.GameplayEnabled)
             {
-                energy = Mathf.Clamp(energy - (passiveEnergyDrainPerMinute / 60f) * Time.deltaTime, 5f, 100f);
+                float drainFactor = workshopSpeedBoostRemaining > 0f ? 0.55f : 1.0f;
+                energy = Mathf.Clamp(energy - (passiveEnergyDrainPerMinute * drainFactor / 60f) * Time.deltaTime, 5f, 100f);
             }
         }
 
@@ -392,9 +399,24 @@ namespace MenuiserieFPS
             NotifyChanged();
         }
 
+        public void ApplyFoodBoost(float energyRestore, float speedBoostSeconds)
+        {
+            energy = Mathf.Clamp(energy + Mathf.Max(0f, energyRestore), 0f, 100f);
+            if (speedBoostSeconds > 0f)
+                workshopSpeedBoostRemaining = Mathf.Max(workshopSpeedBoostRemaining, speedBoostSeconds);
+            NotifyChanged();
+        }
+
+        public void StoreFoodInHomeFridge(int count = 1)
+        {
+            homeFridgeStockCount += Mathf.Max(1, count);
+            NotifyChanged();
+        }
+
         public void ConsumeWorkEnergy(float amount)
         {
-            energy = Mathf.Clamp(energy - amount, 5f, 100f);
+            float factor = workshopSpeedBoostRemaining > 0f ? 0.70f : 1.0f;
+            energy = Mathf.Clamp(energy - amount * factor, 5f, 100f);
             NotifyChanged();
         }
 

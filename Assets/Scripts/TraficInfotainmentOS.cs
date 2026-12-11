@@ -103,7 +103,7 @@ namespace MenuiserieFPS
             new GpsLandmark { ShortName = "BRICO",   FullName = "Grand Brico & Drive", WorldXZ = new Vector2(-36f, -6f) },
             new GpsLandmark { ShortName = "MAIRIE",  FullName = "Mairie du Village", WorldXZ = new Vector2(0f, -32f) },
             new GpsLandmark { ShortName = "BANQUE",  FullName = "Poste & Banque",    WorldXZ = new Vector2(-14f, -31f) },
-            new GpsLandmark { ShortName = "SUPER",   FullName = "Supermarche",       WorldXZ = new Vector2(15f, -31f) },
+            new GpsLandmark { ShortName = "SUPER",   FullName = "Supermarche",       WorldXZ = new Vector2(19.5f, -25f) },
             new GpsLandmark { ShortName = "M1",      FullName = "Maison 1 Studio",   WorldXZ = new Vector2(-24f, -56f) },
             new GpsLandmark { ShortName = "M2",      FullName = "Maison 2 Pavillon", WorldXZ = new Vector2(-8f, -56f) },
             new GpsLandmark { ShortName = "M3",      FullName = "Maison 3 Famille",  WorldXZ = new Vector2(10f, -56f) },

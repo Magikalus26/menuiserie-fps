@@ -116,7 +116,7 @@ namespace MenuiserieFPS
             new MapDestination { ShortLabel = "BRICO",    FullName = "Brico-Materiaux (Drive)", WorldPos = new Vector3(-36.0f, 0f,   4.5f) },
             new MapDestination { ShortLabel = "MAIRIE",   FullName = "Mairie",                  WorldPos = new Vector3(  0.0f, 0f, -32.0f) },
             new MapDestination { ShortLabel = "BANQUE",   FullName = "Poste / Banque",          WorldPos = new Vector3(-14.0f, 0f, -31.0f) },
-            new MapDestination { ShortLabel = "SUPER",    FullName = "Supermarche",             WorldPos = new Vector3( 15.0f, 0f, -31.0f) },
+            new MapDestination { ShortLabel = "SUPER",    FullName = "Supermarche",             WorldPos = new Vector3( 19.5f, 0f, -25.0f) },
             new MapDestination { ShortLabel = "MAISONS",  FullName = "Mes Maisons",             WorldPos = new Vector3( -8.0f, 0f, -54.0f) }
         };
 
