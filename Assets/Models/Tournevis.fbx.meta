@@ -22,6 +22,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Bardage_Metal
+    second: {fileID: 2100000, guid: a2d119a654079b14a8e8b462bb3021ab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Beton_Sol
     second: {fileID: 2100000, guid: 0a57ac03455829046814f104e5c982df, type: 2}
   - first:
@@ -87,6 +92,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Ecorce_Bois
+    second: {fileID: 2100000, guid: e65c7a1290a927140b491795cc14446a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Enduit_BleuGris
     second: {fileID: 2100000, guid: 89da7083dcff7784c84c34b2cf164edf, type: 2}
   - first:
@@ -137,6 +147,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_Panneau_Perfore
+    second: {fileID: 2100000, guid: ef582bb4ca02688489794b704962164d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Pierre_Village
+    second: {fileID: 2100000, guid: 8cf1d43f7b3e99946a1bc8a1e9138d9d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_Pin_Clair
     second: {fileID: 2100000, guid: 34a5830619f270b46b1d15b703222a7e, type: 2}
   - first:
@@ -159,6 +179,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_Rouge_Enseigne
     second: {fileID: 2100000, guid: 4f5cdd143932f2943bc7225b00b4f34c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Servante_Rouge
+    second: {fileID: 2100000, guid: 8bb0d3575d7c70841882929b8841a418, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
