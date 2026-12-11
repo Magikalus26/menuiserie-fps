@@ -55,9 +55,10 @@ namespace MenuiserieFPS
 
         public bool GameplayEnabled { get; private set; }
         public PowerDrillTool EquippedTool { get; private set; }
+        public TraficKeyCardItem HeldKeyCard { get; private set; }
         public GameObject HeldObject => _heldRb != null ? _heldRb.gameObject : null;
         public bool IsHoldingObject => _heldRb != null;
-        public bool HasAnythingInHand => _heldRb != null || EquippedTool != null;
+        public bool HasAnythingInHand => _heldRb != null || EquippedTool != null || HeldKeyCard != null;
         public Collider CurrentHitCollider => _lastHasHit ? _lastHit.collider : null;
         public InteractionContextInfo CurrentContext { get; private set; }
 
@@ -72,6 +73,7 @@ namespace MenuiserieFPS
         }
 
         private PowerDrillTool _stowedToolForBook;
+        private TraficKeyCardItem _stowedCardForBook;
 
         // Entrees injectees par MobileTouchControls (Safari iOS / ecran tactile)
         public Vector2 TouchMoveInput { get; set; }
@@ -197,11 +199,68 @@ namespace MenuiserieFPS
                 return;
             }
 
-            // 2. Si on tient un outil en main
+            // 2. Si on tient la carte de demarrage du Renault Trafic
+            if (HeldKeyCard != null)
+            {
+                PlaceHeldKeyCard();
+                return;
+            }
+
+            // 3. Si on tient un outil en main
             if (EquippedTool != null)
             {
                 PlaceOrDockEquippedTool();
             }
+        }
+
+        public bool TryPickUpKeyCard(TraficKeyCardItem card)
+        {
+            if (card == null || card.IsHeldInHand || card.IsInsertedInVehicle) return false;
+            if (HasAnythingInHand)
+            {
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.35f);
+                return false;
+            }
+            HeldKeyCard = card;
+            card.PickUpToHand(toolHoldPoint != null ? toolHoldPoint : handHoldPoint);
+            return true;
+        }
+
+        public void TakeKeyCardDirectly(TraficKeyCardItem card)
+        {
+            if (card == null) return;
+            HeldKeyCard = card;
+            card.PickUpToHand(toolHoldPoint != null ? toolHoldPoint : handHoldPoint);
+        }
+
+        public TraficKeyCardItem ReleaseKeyCardForSlot()
+        {
+            TraficKeyCardItem c = HeldKeyCard;
+            HeldKeyCard = null;
+            return c;
+        }
+
+        private void PlaceHeldKeyCard()
+        {
+            if (HeldKeyCard == null) return;
+            TraficKeyCardItem card = HeldKeyCard;
+            HeldKeyCard = null;
+
+            Vector3 placePos;
+            if (_lastHasHit && _lastHit.collider != null && !_lastHit.collider.isTrigger && _lastHit.normal.y > 0.45f)
+            {
+                placePos = _lastHit.point + Vector3.up * 0.015f;
+            }
+            else
+            {
+                Vector3 dropOrigin = playerCamera != null
+                    ? playerCamera.transform.position + transform.forward * 0.75f
+                    : transform.position + transform.forward * 0.75f + Vector3.up * 1.0f;
+                placePos = dropOrigin;
+                if (Physics.Raycast(dropOrigin + Vector3.up * 0.25f, Vector3.down, out RaycastHit downHit, 2.5f, ~0, QueryTriggerInteraction.Ignore))
+                    placePos = downHit.point + Vector3.up * 0.015f;
+            }
+            card.PlaceInWorld(placePos, Quaternion.Euler(0f, transform.eulerAngles.y, 0f));
         }
 
         public void DockEquippedToolOnSlot(ShadowBoardSlot slot)
@@ -278,6 +337,12 @@ namespace MenuiserieFPS
                 _stowedToolForBook = EquippedTool;
                 _stowedToolForBook.SetTemporarilyStowedForBook(true);
             }
+
+            if (HeldKeyCard != null)
+            {
+                _stowedCardForBook = HeldKeyCard;
+                _stowedCardForBook.gameObject.SetActive(false);
+            }
         }
 
         public void RestoreHandAfterQuestBook()
@@ -286,6 +351,11 @@ namespace MenuiserieFPS
             {
                 _stowedToolForBook.SetTemporarilyStowedForBook(false);
                 _stowedToolForBook = null;
+            }
+            if (_stowedCardForBook != null)
+            {
+                _stowedCardForBook.gameObject.SetActive(true);
+                _stowedCardForBook = null;
             }
         }
 
@@ -625,6 +695,13 @@ namespace MenuiserieFPS
                     return true;
                 }
 
+                TraficKeyCardItem keyCard = hit.collider.GetComponentInParent<TraficKeyCardItem>();
+                if (keyCard != null && !keyCard.IsHeldInHand && !keyCard.IsInsertedInVehicle)
+                {
+                    TryPickUpKeyCard(keyCard);
+                    return true;
+                }
+
                 PowerDrillTool benchTool = hit.collider.GetComponentInParent<PowerDrillTool>();
                 if (benchTool != null && !benchTool.IsEquipped)
                 {
@@ -632,8 +709,8 @@ namespace MenuiserieFPS
                     return true;
                 }
 
-                // Regle Single-Hand : on ne peut attraper une piece de bois/boite/meuble que mains vides (aucun outil en main)
-                if (EquippedTool == null)
+                // Regle Single-Hand : on ne peut attraper une piece de bois/boite/meuble que mains vides (aucun outil ni carte en main)
+                if (EquippedTool == null && HeldKeyCard == null)
                 {
                     WoodCraftPiece wood = hit.collider.GetComponentInParent<WoodCraftPiece>();
                     if (wood != null && !wood.IsSnapped)
@@ -822,6 +899,11 @@ namespace MenuiserieFPS
                             info.PrimaryActionLabel = "POSER VIS";
                         }
                     }
+                    else if (col.GetComponentInParent<TraficKeyCardItem>() is TraficKeyCardItem kc && !kc.IsHeldInHand && !kc.IsInsertedInVehicle)
+                    {
+                        info.CanGrabOrInteract = true;
+                        info.PrimaryActionLabel = HasAnythingInHand ? "MAINS PLEINES (A POSER)" : "PRENDRE CARTE TRAFIC (E)";
+                    }
                     else if (col.GetComponentInParent<PowerDrillTool>() is PowerDrillTool t && !t.IsEquipped)
                     {
                         info.CanGrabOrInteract = true;
@@ -832,7 +914,7 @@ namespace MenuiserieFPS
                           || (col.GetComponentInParent<FinishedFurniture>() is FinishedFurniture f && !f.isDelivered))
                     {
                         info.CanGrabOrInteract = true;
-                        info.PrimaryActionLabel = EquippedTool != null ? "MAINS PLEINES (A POSER)" : "ATTRAPER (E)";
+                        info.PrimaryActionLabel = HasAnythingInHand ? "MAINS PLEINES (A POSER)" : "ATTRAPER (E)";
                     }
                 }
             }

@@ -20,6 +20,13 @@ namespace MenuiserieFPS
         private static AudioClip _woodCrackWarningClip;
         private static AudioClip _questCelebrationMelodyClip;
         private static AudioClip _bookPageFlipClip;
+        private static AudioClip _carDoorLatchClip;
+        private static AudioClip _cardInsertClip;
+        private static AudioClip _engineStarterClip;
+        private static AudioClip _engineIdleLoopClip;
+        private static AudioClip _radioStation1ChillClip;
+        private static AudioClip _radioStation2RockClip;
+        private static AudioClip _radioStation3SynthClip;
 
         public static AudioClip SawLoopClip => _sawLoopClip ??= CreateSawLoopClip();
         public static AudioClip WoodCutClip => _woodCutClip ??= CreateWoodCutClip();
@@ -32,6 +39,13 @@ namespace MenuiserieFPS
         public static AudioClip WoodCrackWarningClip => _woodCrackWarningClip ??= CreateCrackWarningClip();
         public static AudioClip QuestCelebrationMelodyClip => _questCelebrationMelodyClip ??= CreateQuestCelebrationMelodyClip();
         public static AudioClip BookPageFlipClip => _bookPageFlipClip ??= CreateBookPageFlipClip();
+        public static AudioClip CarDoorLatchClip => _carDoorLatchClip ??= CreateCarDoorLatchClip();
+        public static AudioClip CardInsertClip => _cardInsertClip ??= CreateCardInsertClip();
+        public static AudioClip EngineStarterClip => _engineStarterClip ??= CreateEngineStarterClip();
+        public static AudioClip EngineIdleLoopClip => _engineIdleLoopClip ??= CreateEngineIdleLoopClip();
+        public static AudioClip RadioStation1ChillClip => _radioStation1ChillClip ??= CreateRadioChillClip();
+        public static AudioClip RadioStation2RockClip => _radioStation2RockClip ??= CreateRadioRockClip();
+        public static AudioClip RadioStation3SynthClip => _radioStation3SynthClip ??= CreateRadioSynthClip();
 
         private static AudioClip CreateSawLoopClip()
         {
@@ -246,6 +260,189 @@ namespace MenuiserieFPS
             }
 
             AudioClip clip = AudioClip.Create("SFX_BookPageFlip", length, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateCarDoorLatchClip()
+        {
+            const int sr = 22050;
+            const float dur = 0.28f;
+            int len = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[len];
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / sr;
+                float latchClick = Mathf.Sin(2f * Mathf.PI * 980f * t) * Mathf.Exp(-t * 65f) * 0.35f;
+                float heavyThud = t > 0.045f
+                    ? Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(115f, 48f, (t - 0.045f) / 0.22f) * (t - 0.045f)) * Mathf.Exp(-(t - 0.045f) * 18f) * 0.70f
+                    : 0f;
+                data[i] = Mathf.Clamp(latchClick + heavyThud, -0.95f, 0.95f);
+            }
+            AudioClip clip = AudioClip.Create("SFX_CarDoorLatch", len, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateCardInsertClip()
+        {
+            const int sr = 22050;
+            const float dur = 0.42f;
+            int len = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[len];
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / sr;
+                float lockClick = Mathf.Sin(2f * Mathf.PI * 1250f * t) * Mathf.Exp(-t * 70f) * 0.40f;
+                float beep1 = t > 0.09f ? Mathf.Sin(2f * Mathf.PI * 660f * (t - 0.09f)) * Mathf.Exp(-(t - 0.09f) * 18f) * 0.25f : 0f;
+                float beep2 = t > 0.19f ? Mathf.Sin(2f * Mathf.PI * 880f * (t - 0.19f)) * Mathf.Exp(-(t - 0.19f) * 14f) * 0.28f : 0f;
+                data[i] = Mathf.Clamp(lockClick + beep1 + beep2, -0.95f, 0.95f);
+            }
+            AudioClip clip = AudioClip.Create("SFX_CardInsert", len, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateEngineStarterClip()
+        {
+            const int sr = 22050;
+            const float dur = 0.90f;
+            int len = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[len];
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / sr;
+                if (t < 0.52f)
+                {
+                    // Demarreur electrique cadence
+                    float pulse = 0.55f + 0.45f * Mathf.Sin(2f * Mathf.PI * 6.5f * t);
+                    float crank = (Mathf.Sin(2f * Mathf.PI * 165f * t) * 0.35f + Mathf.Sin(2f * Mathf.PI * 330f * t) * 0.18f) * pulse;
+                    data[i] = Mathf.Clamp(crank * 0.75f, -0.95f, 0.95f);
+                }
+                else
+                {
+                    // Prise moteur douce vers ralenti
+                    float kt = (t - 0.52f) / 0.38f;
+                    float f = Mathf.Lerp(115f, 64f, kt);
+                    float env = Mathf.Sin(Mathf.PI * Mathf.Clamp01(kt * 0.85f + 0.15f));
+                    float rumble = Mathf.Sin(2f * Mathf.PI * f * t) * 0.45f + Mathf.Sin(2f * Mathf.PI * f * 2f * t) * 0.22f;
+                    data[i] = Mathf.Clamp(rumble * env * 0.75f, -0.95f, 0.95f);
+                }
+            }
+            AudioClip clip = AudioClip.Create("SFX_EngineStarter", len, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateEngineIdleLoopClip()
+        {
+            const int sr = 22050;
+            const float dur = 1.0f;
+            int len = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[len];
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / sr;
+                float f0 = 58f;
+                float s = Mathf.Sin(2f * Mathf.PI * f0 * t) * 0.32f
+                        + Mathf.Sin(2f * Mathf.PI * (f0 * 2f) * t) * 0.18f
+                        + Mathf.Sin(2f * Mathf.PI * (f0 * 3f) * t) * 0.08f
+                        + Mathf.Sin(2f * Mathf.PI * 14f * t) * 0.06f;
+                data[i] = Mathf.Clamp(s * 0.55f, -0.95f, 0.95f);
+            }
+            AudioClip clip = AudioClip.Create("SFX_EngineIdle", len, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        // Station 1 : "Village FM 98.4 - Chill/Cosy" (accords doux piano electrique + basse chaude)
+        private static AudioClip CreateRadioChillClip()
+        {
+            const int sr = 22050;
+            const float dur = 4.0f;
+            int len = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[len];
+            float[][] chords = {
+                new[] { 261.63f, 329.63f, 392.00f, 493.88f }, // Cmaj7
+                new[] { 220.00f, 261.63f, 329.63f, 392.00f }, // Am7
+                new[] { 174.61f, 220.00f, 261.63f, 329.63f }, // Fmaj7
+                new[] { 196.00f, 246.94f, 293.66f, 392.00f }  // G6
+            };
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / sr;
+                int bar = Mathf.Clamp(Mathf.FloorToInt(t), 0, 3);
+                float bt = t - bar;
+                float env = Mathf.Clamp01(bt * 16f) * Mathf.Exp(-bt * 1.45f);
+                float s = 0f;
+                float[] ch = chords[bar];
+                for (int n = 0; n < ch.Length; n++)
+                    s += Mathf.Sin(2f * Mathf.PI * ch[n] * t) * 0.12f;
+                // Basse douce + petite melodie cosy
+                s += Mathf.Sin(2f * Mathf.PI * (ch[0] * 0.5f) * t) * 0.18f * Mathf.Exp(-bt * 1.2f);
+                float melNote = ch[(Mathf.FloorToInt(t * 2f) + bar) % ch.Length] * 2f;
+                float mt = (t * 2f) % 1f;
+                s += Mathf.Sin(2f * Mathf.PI * melNote * t) * 0.08f * Mathf.Exp(-mt * 4.5f);
+                data[i] = Mathf.Clamp(s * (0.65f + 0.35f * env), -0.9f, 0.9f);
+            }
+            AudioClip clip = AudioClip.Create("Radio_VillageFM_Chill", len, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        // Station 2 : "Atelier Rock 102.8" (riff guitare power-chords + rythme rock entrainant)
+        private static AudioClip CreateRadioRockClip()
+        {
+            const int sr = 22050;
+            const float dur = 4.0f;
+            int len = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[len];
+            float[] riff = { 110f, 110f, 130.81f, 146.83f, 110f, 110f, 164.81f, 146.83f };
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / sr;
+                int step = Mathf.FloorToInt(t * 2f) % riff.Length;
+                float st = (t * 2f) % 1f;
+                float f = riff[step];
+                // Power chord sature legerement (soft clip tanh)
+                float raw = Mathf.Sin(2f * Mathf.PI * f * t) + 0.7f * Mathf.Sin(2f * Mathf.PI * f * 1.5f * t) + 0.45f * Mathf.Sin(2f * Mathf.PI * f * 2f * t);
+                float guitar = (float)System.Math.Tanh(raw * 1.6) * 0.24f * Mathf.Exp(-st * 2.2f);
+                // Kick sur les temps pairs, snare sec sur les impairs
+                float beat = (t * 2f) % 1f;
+                float kick = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(110f, 45f, beat * 4f) * beat) * Mathf.Exp(-beat * 18f) * 0.30f;
+                data[i] = Mathf.Clamp(guitar + kick, -0.9f, 0.9f);
+            }
+            AudioClip clip = AudioClip.Create("Radio_AtelierRock", len, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        // Station 3 : "Nuit Synth 106.5" (synthwave 80s : basse pulsee + arpege retro)
+        private static AudioClip CreateRadioSynthClip()
+        {
+            const int sr = 22050;
+            const float dur = 4.0f;
+            int len = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[len];
+            float[] arp = { 220f, 261.63f, 329.63f, 440f, 329.63f, 261.63f, 293.66f, 349.23f };
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / sr;
+                int bar = Mathf.FloorToInt(t) % 4;
+                float bassF = bar < 2 ? 55f : (bar == 2 ? 65.41f : 73.42f);
+                float pulseT = (t * 4f) % 1f;
+                // Basse dent-de-scie douce
+                float saw = ((t * bassF) % 1f) * 2f - 1f;
+                float bass = saw * 0.16f * Mathf.Exp(-pulseT * 3.8f);
+                // Arpege synthwave cristallin
+                int aIdx = Mathf.FloorToInt(t * 4f) % arp.Length;
+                float aF = arp[aIdx] * (bar >= 2 ? 1.122f : 1f);
+                float lead = (Mathf.Sin(2f * Mathf.PI * aF * t) + 0.35f * Mathf.Sin(4f * Mathf.PI * aF * t)) * 0.14f * Mathf.Exp(-pulseT * 5.0f);
+                // Nappe analogique
+                float pad = Mathf.Sin(2f * Mathf.PI * (bassF * 4f) * t) * 0.08f;
+                data[i] = Mathf.Clamp(bass + lead + pad, -0.9f, 0.9f);
+            }
+            AudioClip clip = AudioClip.Create("Radio_NuitSynth", len, 1, sr, false);
             clip.SetData(data, 0);
             return clip;
         }

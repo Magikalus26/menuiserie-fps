@@ -45,6 +45,13 @@ namespace MenuiserieFPS
         public int fabricCount;
         public int hingesCount;
 
+        // Personnalisation OS Renault Trafic 2026 (8 couleurs x 8 themes + 3 stations radio)
+        public int traficAccentColorIndex = 0;
+        public int traficThemeIndex = 0;
+        public int traficRadioStationIndex = 0;
+        public bool traficRadioOn = false;
+        public float traficRadioVolume = 0.55f;
+
         public List<int> unlockedTools = new List<int>();
         public List<SavedMachineEntry> unlockedMachines = new List<SavedMachineEntry>();
         public List<SavedFurnitureEntry> activeFurniture = new List<SavedFurnitureEntry>();
@@ -132,11 +139,28 @@ namespace MenuiserieFPS
                 wallPanelCount = FindObjectsByType<ShadowBoardSlot>(FindObjectsInactive.Include).Length
             };
 
-            VanController van = FindAnyObjectByType<VanController>();
-            if (van != null)
+            TraficVehicleController trafic = FindAnyObjectByType<TraficVehicleController>();
+            if (trafic != null)
             {
-                data.vanPosition = van.transform.position;
-                data.vanEuler = van.transform.eulerAngles;
+                data.vanPosition = trafic.transform.position;
+                data.vanEuler = trafic.transform.eulerAngles;
+                if (trafic.infotainmentOS != null)
+                {
+                    data.traficAccentColorIndex = trafic.infotainmentOS.AccentColorIndex;
+                    data.traficThemeIndex = trafic.infotainmentOS.VisualThemeIndex;
+                    data.traficRadioStationIndex = trafic.infotainmentOS.SelectedStationIndex;
+                    data.traficRadioOn = trafic.infotainmentOS.IsRadioPlaying;
+                    data.traficRadioVolume = trafic.infotainmentOS.RadioVolume;
+                }
+            }
+            else
+            {
+                VanController van = FindAnyObjectByType<VanController>();
+                if (van != null)
+                {
+                    data.vanPosition = van.transform.position;
+                    data.vanEuler = van.transform.eulerAngles;
+                }
             }
 
             foreach (WorkshopToolType t in Enum.GetValues(typeof(WorkshopToolType)))
@@ -195,12 +219,31 @@ namespace MenuiserieFPS
 
             career.ApplyLoadedSaveData(data);
 
-            VanController van = FindAnyObjectByType<VanController>();
-            if (van != null && data.vanPosition.sqrMagnitude > 0.01f)
+            TraficVehicleController trafic = FindAnyObjectByType<TraficVehicleController>();
+            if (trafic != null)
             {
-                van.transform.position = data.vanPosition;
-                van.transform.eulerAngles = data.vanEuler;
-                van.RefreshVanLabel();
+                if (data.vanPosition.sqrMagnitude > 0.01f)
+                {
+                    trafic.transform.position = data.vanPosition;
+                    trafic.transform.eulerAngles = data.vanEuler;
+                }
+                trafic.infotainmentOS?.ApplySavedCustomization(
+                    data.traficAccentColorIndex,
+                    data.traficThemeIndex,
+                    data.traficRadioStationIndex,
+                    data.traficRadioOn,
+                    data.traficRadioVolume);
+                trafic.RefreshVanLabel();
+            }
+            else
+            {
+                VanController van = FindAnyObjectByType<VanController>();
+                if (van != null && data.vanPosition.sqrMagnitude > 0.01f)
+                {
+                    van.transform.position = data.vanPosition;
+                    van.transform.eulerAngles = data.vanEuler;
+                    van.RefreshVanLabel();
+                }
             }
 
             return true;

@@ -193,6 +193,7 @@ namespace MenuiserieFPS
             FPSInteractionController fps = UnityEngine.Object.FindAnyObjectByType<FPSInteractionController>();
             PlayerFurnitureShop shop = UnityEngine.Object.FindAnyObjectByType<PlayerFurnitureShop>();
             VillageOrderBoard board = VillageOrderBoard.Instance;
+            TraficVehicleController trafic = UnityEngine.Object.FindAnyObjectByType<TraficVehicleController>();
             VanController van = UnityEngine.Object.FindAnyObjectByType<VanController>();
             DustExtractorMachine asp = DustExtractorMachine.Instance;
             SaveGameManager save = SaveGameManager.Instance;
@@ -240,7 +241,7 @@ namespace MenuiserieFPS
                 case "advmat_owned": return c != null ? (c.plywoodCount + c.glassCount + c.fabricCount + c.hingesCount) : 0;
                 case "bank_used": return (c != null && (c.bankBalance > 0 || c.loanDebt > 0)) ? 1 : 0;
                 case "owns_van": return (c != null && c.ownsVan) ? 1 : 0;
-                case "van_cargo": return (van != null && van.SecuredCargoCount > 0) ? 1 : 0;
+                case "van_cargo": return ((trafic != null && trafic.SecuredCargoCount > 0) || (van != null && van.SecuredCargoCount > 0)) ? 1 : 0;
                 case "house_level": return c != null ? c.ownedHouseIndex : 0;
                 case "save_done": return (save != null && save.SaveCount > 0) ? 1 : 0;
                 default: return 0;

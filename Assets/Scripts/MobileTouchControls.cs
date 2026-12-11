@@ -127,8 +127,9 @@ namespace MenuiserieFPS
 
             fpsController.TouchModeActive = _touchDetected;
 
+            TraficVehicleController activeTrafic = TraficVehicleController.ActiveVehicle;
             VanController activeVan = VanController.ActiveDrivingVan;
-            bool isDriving = activeVan != null && activeVan.IsDriving;
+            bool isDriving = (activeTrafic != null && activeTrafic.IsPlayerSeated) || (activeVan != null && activeVan.IsDriving);
             bool questBookOpen = DiegeticQuestBook.Instance != null && DiegeticQuestBook.Instance.IsOpen;
             bool gameplayActive = (fpsController.GameplayEnabled || isDriving) && !questBookOpen;
 
@@ -146,10 +147,16 @@ namespace MenuiserieFPS
             {
                 SetOnFootControlsActive(false);
                 SetDrivingControlsActive(_touchDetected);
-                if (_touchDetected)
-                    ProcessDrivingMultiTouch(activeVan);
+                if (activeTrafic != null && activeTrafic.IsPlayerSeated)
+                {
+                    if (_touchDetected) ProcessTraficMultiTouch(activeTrafic);
+                    else ProcessDesktopTraficReset(activeTrafic);
+                }
                 else
-                    ProcessDesktopDrivingClicks(activeVan);
+                {
+                    if (_touchDetected) ProcessDrivingMultiTouch(activeVan);
+                    else ProcessDesktopDrivingClicks(activeVan);
+                }
                 return;
             }
 
@@ -173,9 +180,17 @@ namespace MenuiserieFPS
         private void UpdateCareerPill()
         {
             if (_careerPillText == null) return;
-            CareerProgressionManager c = CareerProgressionManager.Instance;
-            if (c != null)
-                _careerPillText.text = c.GetCompactHudSummary();
+            TraficVehicleController trafic = TraficVehicleController.ActiveVehicle;
+            if (trafic != null && trafic.IsPlayerSeated && !string.IsNullOrEmpty(trafic.CockpitStatusHint))
+            {
+                _careerPillText.text = trafic.CockpitStatusHint;
+            }
+            else
+            {
+                CareerProgressionManager c = CareerProgressionManager.Instance;
+                if (c != null)
+                    _careerPillText.text = c.GetCompactHudSummary();
+            }
 
             if (_btnQuestBookImage != null && DiegeticQuestBook.Instance != null)
             {
@@ -218,6 +233,71 @@ namespace MenuiserieFPS
                 else if (HitTestRect(_btnQuestBookRect, pos))
                     DiegeticQuestBook.Instance?.ToggleOpen();
             }
+        }
+
+        private void ProcessDesktopTraficReset(TraficVehicleController trafic)
+        {
+            if (trafic == null) return;
+            trafic.TouchThrottle = 0f;
+            trafic.TouchSteer = 0f;
+        }
+
+        private void ProcessTraficMultiTouch(TraficVehicleController trafic)
+        {
+            if (trafic == null) return;
+            Touchscreen ts = Touchscreen.current;
+            if (ts == null)
+            {
+                trafic.TouchThrottle = 0f;
+                trafic.TouchSteer = 0f;
+                return;
+            }
+
+            float throttle = 0f;
+            float steer = 0f;
+
+            var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+            {
+                TouchControl touch = touches[i];
+                if (!touch.press.isPressed && !touch.press.wasPressedThisFrame) continue;
+
+                Vector2 pos = touch.position.ReadValue();
+                bool began = touch.press.wasPressedThisFrame;
+
+                if (began)
+                {
+                    if (HitTestRect(_btnVanExitRect, pos)) { trafic.ExitVehicle(); return; }
+                    if (HitTestRect(_btnVanCamRect, pos)) { trafic.ToggleCameraView(); continue; }
+                    if (HitTestRect(_btnOptionsRect, pos)) { mainMenu?.OpenOptionsFromGameplay(); continue; }
+
+                    bool onDriveUi = HitTestRect(_btnSteerLeftRect, pos) || HitTestRect(_btnSteerRightRect, pos)
+                                  || HitTestRect(_btnGasRect, pos) || HitTestRect(_btnBrakeRect, pos);
+                    if (!onDriveUi)
+                    {
+                        // Tap direct sur l'ecran OS OpenR Link ou sur un bouton du tableau de bord (Lecteur carte / Start-Stop)
+                        if (trafic.TriggerCockpitScreenTap(pos))
+                            continue;
+                        _lookTouchId = touch.touchId.ReadValue();
+                        _lastLookPos = pos;
+                    }
+                }
+
+                if (touch.touchId.ReadValue() == _lookTouchId && !began)
+                {
+                    Vector2 delta = pos - _lastLookPos;
+                    _lastLookPos = pos;
+                    trafic.AddTouchCockpitLookDelta(delta);
+                }
+
+                if (HitTestRect(_btnSteerLeftRect, pos)) steer -= 1f;
+                if (HitTestRect(_btnSteerRightRect, pos)) steer += 1f;
+                if (HitTestRect(_btnGasRect, pos)) throttle += 1f;
+                if (HitTestRect(_btnBrakeRect, pos)) throttle -= 1f;
+            }
+
+            trafic.TouchThrottle = Mathf.Clamp(throttle, -1f, 1f);
+            trafic.TouchSteer = Mathf.Clamp(steer, -1f, 1f);
         }
 
         private void ProcessDesktopDrivingClicks(VanController van)

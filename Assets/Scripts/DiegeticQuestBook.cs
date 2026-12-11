@@ -164,6 +164,7 @@ namespace MenuiserieFPS
             if (IsOpen) return;
             if (DiegeticMainMenuExistsAndActive()) return;
             if (VanController.ActiveDrivingVan != null && VanController.ActiveDrivingVan.IsDriving) return;
+            if (TraficVehicleController.ActiveVehicle != null && TraficVehicleController.ActiveVehicle.IsPlayerSeated) return;
 
             // Regle Single-Hand : range temporairement l'outil tenu (ou pose le bois) avant d'ouvrir le livre
             if (fpsController != null)
