@@ -1,0 +1,149 @@
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.WebGL;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace MenuiserieFPS.Editor
+{
+    /// <summary>
+    /// Outil d'optimisation mobile iPhone 16e / WebGL Safari iOS + GitHub Pages.
+    /// Applique les reglages URP, materiaux (GPU Instancing), meshes (Read/Write & Medium compression)
+    /// et PlayerSettings WebGL en un clic, puis sauvegarde sur disque.
+    /// </summary>
+    public static class WebOptimizer
+    {
+        // Seules ces 3 petites pieces sont fusionnees a l'execution via Mesh.CombineMeshes
+        private static readonly HashSet<string> RuntimeCombinableModels = new HashSet<string>
+        {
+            "Demi_Planche",
+            "Demi_Poutre",
+            "Vis_Bois"
+        };
+
+        [MenuItem("Tools/Apply Web & iPhone 16e Release Settings")]
+        public static void ApplyAllSettings()
+        {
+            OptimizeImportedMeshes();
+            OptimizeMaterialsForInstancing();
+            OptimizeUrpForMobile();
+            ApplyWebGLPlayerSettings();
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log("[WebOptimizer] Optimisations iPhone 16e / WebGL Safari iOS appliquees et sauvegardees.");
+        }
+
+        public static void OptimizeImportedMeshes()
+        {
+            string[] guids = AssetDatabase.FindAssets("t:Model", new[] { "Assets/Models" });
+            foreach (string guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                ModelImporter importer = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (importer == null) continue;
+
+                string modelName = System.IO.Path.GetFileNameWithoutExtension(path);
+                bool needsReadWrite = RuntimeCombinableModels.Contains(modelName);
+
+                importer.isReadable = needsReadWrite;
+                importer.meshCompression = ModelImporterMeshCompression.Medium;
+                importer.optimizeMeshPolygons = true;
+                importer.optimizeMeshVertices = true;
+                importer.importCameras = false;
+                importer.importLights = false;
+                importer.importAnimation = false;
+                importer.SaveAndReimport();
+            }
+        }
+
+        public static void OptimizeMaterialsForInstancing()
+        {
+            string[] guids = AssetDatabase.FindAssets("t:Material", new[] { "Assets/Materials" });
+            foreach (string guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (mat == null) continue;
+                mat.enableInstancing = true;
+                EditorUtility.SetDirty(mat);
+            }
+        }
+
+        public static void OptimizeUrpForMobile()
+        {
+            GraphicsSettings.useScriptableRenderPipelineBatching = true;
+
+            string[] urpGuids = AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset");
+            foreach (string guid in urpGuids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                UniversalRenderPipelineAsset urp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
+                if (urp == null) continue;
+
+                urp.useSRPBatcher = true;
+                urp.supportsHDR = false;
+                urp.msaaSampleCount = 2;
+                urp.supportsCameraDepthTexture = false;
+                urp.supportsCameraOpaqueTexture = false;
+                urp.shadowDistance = 12f;
+                urp.shadowCascadeCount = 1;
+
+                // Regle la resolution d'ombre principale a 512 et desactive les lumieres additionnelles
+                SerializedObject so = new SerializedObject(urp);
+                SetIntProp(so, "m_MainLightShadowmapResolution", 512);
+                SetIntProp(so, "m_AdditionalLightsRenderingMode", 0); // Disabled (1 seule lumiere directionnelle)
+                SetBoolProp(so, "m_SupportsSoftShadows", false);      // Hard Shadows legeres
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                EditorUtility.SetDirty(urp);
+            }
+
+            // Desactive VSync cote QualitySettings pour laisser 60 FPS piloter proprement
+            QualitySettings.vSyncCount = 0;
+        }
+
+        public static void ApplyWebGLPlayerSettings()
+        {
+            NamedBuildTarget webTarget = NamedBuildTarget.WebGL;
+
+            PlayerSettings.productName = "Atelier Menuiserie FPS";
+            PlayerSettings.companyName = "Magikalus26";
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+
+            // Compression Gzip + Decompression Fallback (indispensable pour GitHub Pages & Safari iOS)
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+            PlayerSettings.WebGL.decompressionFallback = true;
+            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.WebGL.initialMemorySize = 256; // 256 Mo
+            PlayerSettings.WebGL.maximumMemorySize = 1024;
+            PlayerSettings.WebGL.memoryGrowthMode = WebGLMemoryGrowthMode.Geometric;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+            PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
+            PlayerSettings.WebGL.template = "PROJECT:iPhoneLandscape";
+
+            PlayerSettings.stripEngineCode = true;
+            PlayerSettings.SetManagedStrippingLevel(webTarget, ManagedStrippingLevel.Medium);
+            PlayerSettings.SetIl2CppCodeGeneration(webTarget, Il2CppCodeGeneration.OptimizeSize);
+            UserBuildSettings.codeOptimization = WasmCodeOptimization.DiskSize;
+        }
+
+        private static void SetIntProp(SerializedObject so, string propName, int value)
+        {
+            SerializedProperty p = so.FindProperty(propName);
+            if (p != null) p.intValue = value;
+        }
+
+        private static void SetBoolProp(SerializedObject so, string propName, bool value)
+        {
+            SerializedProperty p = so.FindProperty(propName);
+            if (p != null) p.boolValue = value;
+        }
+    }
+}
