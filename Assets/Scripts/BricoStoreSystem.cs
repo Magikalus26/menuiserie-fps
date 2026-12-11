@@ -107,6 +107,11 @@ namespace MenuiserieFPS
 
                 case BricoProductCategory.ToolPack:
                 {
+                    // Debloque cet outil physique directement (utilisable sans aucune conversion dans l'atelier!)
+                    PowerDrillTool localTool = GetComponent<PowerDrillTool>();
+                    if (localTool != null)
+                        localTool.isUnlocked = true;
+
                     if (career != null)
                     {
                         WorkshopToolType toolType = (WorkshopToolType)subIndex;

@@ -184,6 +184,13 @@ namespace MenuiserieFPS
 
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
         {
+            FPSInteractionController player = Object.FindAnyObjectByType<FPSInteractionController>();
+            if (actionTag == "tray" && player != null && player.HeldRigidbody != null
+                && player.HeldRigidbody.GetComponent<BricoMerchandiseItem>() != null)
+            {
+                return $"POSER ARTICLE SUR PLATEAU SCAN #{checkoutNumber} [E]";
+            }
+
             RefreshScannedItems();
             if (_scannedItems.Count == 0)
                 return $"CAISSE AUTO #{checkoutNumber} (LIBRE)";
@@ -194,6 +201,26 @@ namespace MenuiserieFPS
 
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
         {
+            // Poser proprement l'article tenu en main sur le plateau de scan de la caisse avec E (ou A)
+            if (actionTag == "tray" && player != null && player.HeldRigidbody != null)
+            {
+                BricoMerchandiseItem heldMerch = player.HeldRigidbody.GetComponent<BricoMerchandiseItem>();
+                if (heldMerch != null)
+                {
+                    player.ReleaseHeldObject();
+                    Vector3 dropPos = (scanTrayPoint != null ? scanTrayPoint.position : transform.position)
+                        + new Vector3(Random.Range(-0.12f, 0.12f), 0.14f, Random.Range(-0.12f, 0.12f));
+                    heldMerch.transform.position = dropPos;
+                    if (heldMerch.Rb != null)
+                    {
+                        heldMerch.Rb.linearVelocity = Vector3.zero;
+                        heldMerch.Rb.angularVelocity = Vector3.zero;
+                    }
+                    RefreshScannedItems();
+                    return true;
+                }
+            }
+
             bool useCard = actionTag == "tpe" || actionTag == "card" || actionTag == "default";
             return TryPay(useCard);
         }
