@@ -121,7 +121,7 @@
       }
     })();
   </script>
-  <script src="Build/Build_Web.loader.js?v=0.2.7"></script>
+  <script src="Build/Build_Web.loader.js?v=0.2.8"></script>
   <script>
     (function () {
       var canvas = document.getElementById("unity-canvas");
@@ -179,7 +179,7 @@
       // Plafonne devicePixelRatio a 2.0 pour maintenir 60 FPS sans chauffer sur iPhone 16e Safari iOS
       var cappedDpr = Math.min(window.devicePixelRatio || 1, 2);
 
-      var buildVer = encodeURIComponent("0.2.7");
+      var buildVer = encodeURIComponent("0.2.8");
       var config = {
         dataUrl: "Build/Build_Web.data.unityweb?v=" + buildVer,
         frameworkUrl: "Build/Build_Web.framework.js.unityweb?v=" + buildVer,
@@ -187,7 +187,7 @@
         streamingAssetsUrl: "StreamingAssets",
         companyName: "Magikalus26",
         productName: "Atelier Menuiserie FPS",
-        productVersion: "0.2.7",
+        productVersion: "0.2.8",
         devicePixelRatio: cappedDpr,
         cacheControl: function () { return "no-store"; }
       };
