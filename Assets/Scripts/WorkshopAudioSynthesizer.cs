@@ -27,6 +27,8 @@ namespace MenuiserieFPS
         private static AudioClip _radioStation1ChillClip;
         private static AudioClip _radioStation2RockClip;
         private static AudioClip _radioStation3SynthClip;
+        private static AudioClip _scannerBeepClip;
+        private static AudioClip _antiTheftAlarmClip;
 
         public static AudioClip SawLoopClip => _sawLoopClip ??= CreateSawLoopClip();
         public static AudioClip WoodCutClip => _woodCutClip ??= CreateWoodCutClip();
@@ -46,6 +48,8 @@ namespace MenuiserieFPS
         public static AudioClip RadioStation1ChillClip => _radioStation1ChillClip ??= CreateRadioChillClip();
         public static AudioClip RadioStation2RockClip => _radioStation2RockClip ??= CreateRadioRockClip();
         public static AudioClip RadioStation3SynthClip => _radioStation3SynthClip ??= CreateRadioSynthClip();
+        public static AudioClip ScannerBeepClip => _scannerBeepClip ??= CreateScannerBeepClip();
+        public static AudioClip AntiTheftAlarmClip => _antiTheftAlarmClip ??= CreateAntiTheftAlarmClip();
 
         private static AudioClip CreateSawLoopClip()
         {
@@ -443,6 +447,42 @@ namespace MenuiserieFPS
                 data[i] = Mathf.Clamp(bass + lead + pad, -0.9f, 0.9f);
             }
             AudioClip clip = AudioClip.Create("Radio_NuitSynth", len, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+        private static AudioClip CreateScannerBeepClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.11f;
+            int length = Mathf.RoundToInt(sampleRate * duration);
+            float[] data = new float[length];
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / sampleRate;
+                float env = Mathf.Min(1f, t * 80f) * Mathf.Clamp01((duration - t) * 45f);
+                data[i] = Mathf.Sin(2f * Mathf.PI * 2450f * t) * env * 0.45f;
+            }
+            AudioClip clip = AudioClip.Create("SFX_ScannerBeep", length, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateAntiTheftAlarmClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.60f;
+            int length = Mathf.RoundToInt(sampleRate * duration);
+            float[] data = new float[length];
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / sampleRate;
+                // Double bip strident de portique antivol (2800 Hz -> 3400 Hz)
+                bool pulse = (t < 0.24f) || (t > 0.30f && t < 0.54f);
+                float freq = ((int)(t * 16f) % 2 == 0) ? 2850f : 3450f;
+                float sig = pulse ? (Mathf.Sin(2f * Mathf.PI * freq * t) * 0.55f + Mathf.Sin(2f * Mathf.PI * freq * 2f * t) * 0.15f) : 0f;
+                data[i] = Mathf.Clamp(sig, -1f, 1f);
+            }
+            AudioClip clip = AudioClip.Create("SFX_AntiTheftAlarm", length, 1, sampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }

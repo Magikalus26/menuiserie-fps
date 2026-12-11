@@ -203,6 +203,32 @@ namespace MenuiserieFPS
             return true;
         }
 
+        public bool TrySpendCardOrCash(int amount)
+        {
+            if (amount <= 0) return true;
+            if (bankBalance >= amount)
+            {
+                bankBalance -= amount;
+                NotifyChanged();
+                return true;
+            }
+            if (cash >= amount)
+            {
+                cash -= amount;
+                NotifyChanged();
+                return true;
+            }
+            if (bankBalance + cash >= amount)
+            {
+                int rem = amount - bankBalance;
+                bankBalance = 0;
+                cash -= rem;
+                NotifyChanged();
+                return true;
+            }
+            return false;
+        }
+
         public void AddCash(int amount, bool countAsFurnitureSale = false)
         {
             cash += Mathf.Max(0, amount);

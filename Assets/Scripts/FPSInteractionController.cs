@@ -58,7 +58,9 @@ namespace MenuiserieFPS
         public TraficKeyCardItem HeldKeyCard { get; private set; }
         public GameObject HeldObject => _heldRb != null ? _heldRb.gameObject : null;
         public bool IsHoldingObject => _heldRb != null;
-        public bool HasAnythingInHand => _heldRb != null || EquippedTool != null || HeldKeyCard != null;
+        public Rigidbody HeldRigidbody => _heldRb;
+        public BricoShoppingCart PushedCart { get; set; }
+        public bool HasAnythingInHand => _heldRb != null || EquippedTool != null || HeldKeyCard != null || PushedCart != null;
         public Collider CurrentHitCollider => _lastHasHit ? _lastHit.collider : null;
         public InteractionContextInfo CurrentContext { get; private set; }
 
@@ -572,6 +574,11 @@ namespace MenuiserieFPS
 
             if (dropOrReleasePressed && HasAnythingInHand)
             {
+                if (PushedCart != null)
+                {
+                    PushedCart.SetPushed(this, false);
+                    return;
+                }
                 DropOrStowCurrentHandItem();
                 return;
             }
@@ -730,6 +737,13 @@ namespace MenuiserieFPS
                     if (furniture != null && !furniture.isDelivered)
                     {
                         GrabRigidbody(furniture.GetComponent<Rigidbody>(), null);
+                        return true;
+                    }
+
+                    BricoMerchandiseItem merch = hit.collider.GetComponentInParent<BricoMerchandiseItem>();
+                    if (merch != null && merch.Rb != null && !merch.IsInCart)
+                    {
+                        GrabRigidbody(merch.Rb, merch.GetComponent<WoodCraftPiece>());
                         return true;
                     }
                 }
@@ -911,7 +925,8 @@ namespace MenuiserieFPS
                     }
                     else if ((col.GetComponentInParent<WoodCraftPiece>() is WoodCraftPiece w && !w.IsSnapped)
                           || col.GetComponentInParent<ScrewBoxInteractable>() != null
-                          || (col.GetComponentInParent<FinishedFurniture>() is FinishedFurniture f && !f.isDelivered))
+                          || (col.GetComponentInParent<FinishedFurniture>() is FinishedFurniture f && !f.isDelivered)
+                          || (col.GetComponentInParent<BricoMerchandiseItem>() is BricoMerchandiseItem m && !m.IsInCart))
                     {
                         info.CanGrabOrInteract = true;
                         info.PrimaryActionLabel = HasAnythingInHand ? "MAINS PLEINES (A POSER)" : "ATTRAPER (E)";
@@ -942,6 +957,11 @@ namespace MenuiserieFPS
                 if (gp.rightShoulder.wasPressedThisFrame) TriggerRotateHeldPiece(1f);
                 else if (gp.leftShoulder.wasPressedThisFrame) TriggerRotateHeldPiece(-1f);
             }
+        }
+
+        public void PublicGrabRigidbody(Rigidbody rb, WoodCraftPiece wood = null)
+        {
+            GrabRigidbody(rb, wood);
         }
 
         private void GrabRigidbody(Rigidbody rb, WoodCraftPiece wood)

@@ -100,7 +100,7 @@ namespace MenuiserieFPS
         private static readonly GpsLandmark[] Landmarks =
         {
             new GpsLandmark { ShortName = "ATELIER", FullName = "Atelier Principal", WorldXZ = new Vector2(0f, 0.5f) },
-            new GpsLandmark { ShortName = "BRICO",   FullName = "Brico Materiaux",   WorldXZ = new Vector2(-26f, -6f) },
+            new GpsLandmark { ShortName = "BRICO",   FullName = "Grand Brico & Drive", WorldXZ = new Vector2(-36f, -6f) },
             new GpsLandmark { ShortName = "MAIRIE",  FullName = "Mairie du Village", WorldXZ = new Vector2(0f, -32f) },
             new GpsLandmark { ShortName = "BANQUE",  FullName = "Poste & Banque",    WorldXZ = new Vector2(-14f, -31f) },
             new GpsLandmark { ShortName = "SUPER",   FullName = "Supermarche",       WorldXZ = new Vector2(15f, -31f) },
