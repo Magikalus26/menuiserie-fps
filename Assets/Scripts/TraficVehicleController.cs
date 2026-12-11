@@ -37,6 +37,7 @@ namespace MenuiserieFPS
         public Transform cardReader;     // Trafic_Lecteur_Carte
         public Renderer cardReaderLed;   // Trafic_Lecteur_LED
         public Transform startStopBtn;   // Trafic_Bouton_StartStop
+        public Renderer startStopLed;    // Trafic_StartStop_LED
         public Transform gearLever;      // Trafic_Levier_Vitesse
         public Transform handbrakeLever; // Trafic_Frein_Main
         public Transform clusterPanel;   // Trafic_Compteur_Cluster
@@ -47,6 +48,7 @@ namespace MenuiserieFPS
         public Transform wheelRR;        // Roue_ARD
 
         [Header("Ancrages & OS Embarque")]
+        public Transform driverEyePoint;
         public Transform cockpitCameraAnchor;
         public Transform thirdPersonCameraAnchor;
         public Transform exitPoint;
@@ -139,6 +141,13 @@ namespace MenuiserieFPS
                 if (ledT != null) cardReaderLed = ledT.GetComponent<Renderer>();
             }
             if (startStopBtn == null) startStopBtn = FindDeepChild(transform, "Trafic_Bouton_StartStop");
+            if (startStopLed == null)
+            {
+                Transform ssT = FindDeepChild(transform, "Trafic_StartStop_LED");
+                if (ssT != null) startStopLed = ssT.GetComponent<Renderer>();
+            }
+            if (driverEyePoint == null) driverEyePoint = FindDeepChild(transform, "DriverEyePoint");
+            if (driverEyePoint == null) driverEyePoint = cockpitCameraAnchor;
             if (gearLever == null) gearLever = FindDeepChild(transform, "Trafic_Levier_Vitesse");
             if (handbrakeLever == null) handbrakeLever = FindDeepChild(transform, "Trafic_Frein_Main");
             if (clusterPanel == null) clusterPanel = FindDeepChild(transform, "Trafic_Compteur_Cluster");
@@ -177,7 +186,7 @@ namespace MenuiserieFPS
             _engineAudio.playOnAwake = false;
 
             BuildDigitalClusterCanvas();
-            UpdateCardReaderLed(false);
+            UpdateDiegeticIgnitionLeds();
         }
 
         private void Start()
@@ -203,17 +212,19 @@ namespace MenuiserieFPS
         {
             switch (partId)
             {
-                case "door_driver": return IsDriverDoorOpen ? "FERMER PORTE CONDUCTEUR (E)" : "OUVRIR PORTE CONDUCTEUR (E)";
+                case "door_driver":
+                    if (IsPlayerSeated) return "DESCENDRE DU VEHICULE (E / A)";
+                    return IsDriverDoorOpen ? "FERMER PORTE CONDUCTEUR (E)" : "OUVRIR PORTE CONDUCTEUR (E)";
                 case "door_passenger": return IsPassengerDoorOpen ? "FERMER PORTE PASSAGER (E)" : "OUVRIR PORTE PASSAGER (E)";
                 case "door_sliding": return IsSlidingDoorOpen ? "FERMER PORTE LATERALE (E)" : "OUVRIR PORTE LATERALE (E)";
                 case "door_rear_left":
                     return RearLeftDoorStage == 0 ? "OUVRIR PORTE AR. GAUCHE 90° (E)"
-                         : (RearLeftDoorStage == 1 ? "OUVRIR PORTE AR. GAUCHE 165° (E)" : "FERMER PORTE AR. GAUCHE (E)");
+                         : (RearLeftDoorStage == 1 ? "OUVRIR PORTE AR. GAUCHE 155° (E)" : "FERMER PORTE AR. GAUCHE (E)");
                 case "door_rear_right":
                     return RearRightDoorStage == 0 ? "OUVRIR PORTE AR. DROITE 90° (E)"
-                         : (RearRightDoorStage == 1 ? "OUVRIR PORTE AR. DROITE 165° (E)" : "FERMER PORTE AR. DROITE (E)");
+                         : (RearRightDoorStage == 1 ? "OUVRIR PORTE AR. DROITE 155° (E)" : "FERMER PORTE AR. DROITE (E)");
                 case "hood": return IsHoodOpen ? "FERMER CAPOT MOTEUR (E)" : "OUVRIR CAPOT MOTEUR (E)";
-                case "seat_driver": return IsPlayerSeated ? "DESCENDRE (A)" : "MONTER AU VOLANT (E)";
+                case "seat_driver": return IsPlayerSeated ? "DESCENDRE (A)" : "S'ASSEOIR AU VOLANT (E)";
                 case "card_reader":
                     if (IsCardInserted) return "EJECTER CARTE TRAFIC (E)";
                     FPSInteractionController fps = _driver != null ? _driver : FindAnyObjectByType<FPSInteractionController>();
@@ -236,6 +247,12 @@ namespace MenuiserieFPS
             switch (partId)
             {
                 case "door_driver":
+                    if (IsPlayerSeated)
+                    {
+                        IsDriverDoorOpen = true;
+                        ExitVehicle();
+                        return true;
+                    }
                     IsDriverDoorOpen = !IsDriverDoorOpen;
                     PlayDoorSound(doorDriver != null ? doorDriver.position : transform.position);
                     return true;
@@ -308,7 +325,7 @@ namespace MenuiserieFPS
                 _insertedKeyCard = null;
                 StopEngineImmediate();
                 IgnitionState = TraficIgnitionState.Off;
-                UpdateCardReaderLed(false);
+                UpdateDiegeticIgnitionLeds();
                 infotainmentOS?.SetAccPower(false);
                 player.TakeKeyCardDirectly(card);
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, cardReader != null ? cardReader.position : transform.position, 0.7f);
@@ -325,7 +342,7 @@ namespace MenuiserieFPS
                 card.InsertIntoSlot(cardReader != null ? cardReader : transform);
 
                 IgnitionState = TraficIgnitionState.Acc;
-                UpdateCardReaderLed(true);
+                UpdateDiegeticIgnitionLeds();
                 infotainmentOS?.SetAccPower(true);
 
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.CardInsertClip, cardReader != null ? cardReader.position : transform.position, 0.85f);
@@ -469,9 +486,10 @@ namespace MenuiserieFPS
         private void ApplyCameraView()
         {
             if (_mainCamera == null) return;
+            Transform eye = driverEyePoint != null ? driverEyePoint : cockpitCameraAnchor;
             Transform anchor = IsThirdPersonView && thirdPersonCameraAnchor != null
                 ? thirdPersonCameraAnchor
-                : cockpitCameraAnchor;
+                : eye;
             if (anchor == null) return;
 
             _mainCamera.transform.SetParent(anchor, false);
@@ -537,20 +555,68 @@ namespace MenuiserieFPS
             ambientLedStrip.SetPropertyBlock(mpb);
         }
 
-        private void UpdateCardReaderLed(bool greenReady)
+        /// <summary>
+        /// Voyants LED diegetiques ultra clairs (zero HUD flottant) :
+        /// - Sans carte : Trafic_Lecteur_Carte clignote doucement en ORANGE, Start/Stop eteint.
+        /// - Carte inseree (ACC) : Lecteur VERT FIXE, bouton Start/Stop clignote en VERT VIF.
+        /// - Moteur demarre : Lecteur & Start/Stop VERT FIXE.
+        /// </summary>
+        private void UpdateDiegeticIgnitionLeds()
         {
-            if (cardReaderLed == null) return;
-            Color c = greenReady ? new Color(0.12f, 0.95f, 0.36f) : new Color(0.85f, 0.14f, 0.12f);
-            MaterialPropertyBlock mpb = new MaterialPropertyBlock();
-            cardReaderLed.GetPropertyBlock(mpb);
-            mpb.SetColor(BaseColorId, c);
-            mpb.SetColor(EmissionColorId, c * (greenReady ? 1.8f : 0.7f));
-            cardReaderLed.SetPropertyBlock(mpb);
+            float pulse = 0.35f + 0.65f * (0.5f + 0.5f * Mathf.Sin(Time.time * 5.5f));
+
+            if (cardReaderLed != null)
+            {
+                Color c;
+                float em;
+                if (IgnitionState == TraficIgnitionState.Off)
+                {
+                    c = new Color(1.0f, 0.46f, 0.04f); // Orange clignotant doux
+                    em = 1.6f * pulse;
+                }
+                else
+                {
+                    c = new Color(0.10f, 0.96f, 0.34f); // Vert fixe
+                    em = 1.9f;
+                }
+                MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+                cardReaderLed.GetPropertyBlock(mpb);
+                mpb.SetColor(BaseColorId, c);
+                mpb.SetColor(EmissionColorId, c * em);
+                cardReaderLed.SetPropertyBlock(mpb);
+            }
+
+            if (startStopLed != null)
+            {
+                Color c;
+                float em;
+                if (IgnitionState == TraficIgnitionState.Off)
+                {
+                    c = new Color(0.22f, 0.24f, 0.26f);
+                    em = 0.05f;
+                }
+                else if (IgnitionState == TraficIgnitionState.Acc)
+                {
+                    c = new Color(0.12f, 0.98f, 0.36f); // Vert clignotant vif pret a demarrer !
+                    em = 2.2f * pulse;
+                }
+                else
+                {
+                    c = new Color(0.10f, 0.92f, 0.34f); // Vert fixe moteur en marche
+                    em = 1.6f;
+                }
+                MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+                startStopLed.GetPropertyBlock(mpb);
+                mpb.SetColor(BaseColorId, c);
+                mpb.SetColor(EmissionColorId, c * em);
+                startStopLed.SetPropertyBlock(mpb);
+            }
         }
 
         private void Update()
         {
             AnimateAllDoorsAndControls(Time.deltaTime);
+            UpdateDiegeticIgnitionLeds();
             UpdateDigitalClusterThrottled(Time.deltaTime);
 
             if (!IsPlayerSeated) return;
@@ -641,9 +707,11 @@ namespace MenuiserieFPS
             Ray centerRay = new Ray(_mainCamera.transform.position, _mainCamera.transform.forward);
             CockpitStatusHint = "";
 
-            if (Physics.Raycast(centerRay, out RaycastHit hit, 2.2f, ~0, QueryTriggerInteraction.Collide))
+            if (Physics.Raycast(centerRay, out RaycastHit hit, 2.3f, ~0, QueryTriggerInteraction.Collide))
             {
-                if (infotainmentOS != null && infotainmentOS.IsScreenCollider(hit.collider))
+                if (hit.collider.GetComponentInParent<TraficKeyCardItem>() is TraficKeyCardItem kc && !kc.IsHeldInHand && !kc.IsInsertedInVehicle)
+                    CockpitStatusHint = "PRENDRE CARTE DEMARRAGE (E)";
+                else if (infotainmentOS != null && infotainmentOS.IsScreenCollider(hit.collider))
                     CockpitStatusHint = infotainmentOS.IsPoweredOn ? "ECRAN OS (E / CLIC)" : "ECRAN ETEINT (INSERER CARTE)";
                 else if (hit.collider.GetComponentInParent<TraficPartInteractable>() is TraficPartInteractable part)
                     CockpitStatusHint = GetPartActionLabel(part.partId);
@@ -671,8 +739,13 @@ namespace MenuiserieFPS
             if (infotainmentOS != null && infotainmentOS.TryClickScreenRay(ray))
                 return true;
 
-            if (Physics.Raycast(ray, out RaycastHit hit, 2.3f, ~0, QueryTriggerInteraction.Collide))
+            if (Physics.Raycast(ray, out RaycastHit hit, 2.4f, ~0, QueryTriggerInteraction.Collide))
             {
+                // Permet de prendre la Carte_Demarrage_Trafic posee sur la console / siege passager directement depuis le siege conducteur !
+                TraficKeyCardItem keyCard = hit.collider.GetComponentInParent<TraficKeyCardItem>();
+                if (keyCard != null && !keyCard.IsHeldInHand && !keyCard.IsInsertedInVehicle && _driver != null)
+                    return _driver.TryPickUpKeyCard(keyCard);
+
                 TraficPartInteractable part = hit.collider.GetComponentInParent<TraficPartInteractable>();
                 if (part != null && part.partId != "seat_driver")
                     return InteractWithPart(_driver, part.partId);
@@ -747,17 +820,17 @@ namespace MenuiserieFPS
         {
             float spd = dt * 6.5f;
 
-            // 1. Porte Conducteur (charniere avant gauche)
+            // 1. Porte Conducteur (gauche x=-0.95, charniere avant z=+1.35) -> +70 deg = EXTERIEUR GAUCHE (-X) !
             _driverDoorLerp = Mathf.MoveTowards(_driverDoorLerp, IsDriverDoorOpen ? 1f : 0f, spd * 0.55f);
             if (doorDriver != null)
-                doorDriver.localRotation = _driverDoorClosedRot * Quaternion.Euler(0f, SmoothStep(_driverDoorLerp) * 68f, 0f);
+                doorDriver.localRotation = _driverDoorClosedRot * Quaternion.Euler(0f, SmoothStep(_driverDoorLerp) * 70f, 0f);
 
-            // 2. Porte Passager (charniere avant droite)
+            // 2. Porte Passager (droite x=+0.95, charniere avant z=+1.35) -> -70 deg = EXTERIEUR DROITE (+X) !
             _passDoorLerp = Mathf.MoveTowards(_passDoorLerp, IsPassengerDoorOpen ? 1f : 0f, spd * 0.55f);
             if (doorPassenger != null)
-                doorPassenger.localRotation = _passDoorClosedRot * Quaternion.Euler(0f, -SmoothStep(_passDoorLerp) * 68f, 0f);
+                doorPassenger.localRotation = _passDoorClosedRot * Quaternion.Euler(0f, -SmoothStep(_passDoorLerp) * 70f, 0f);
 
-            // 3. Porte Laterale Coulissante (glissement exterieur +X puis translation arriere -Z)
+            // 3. Porte Laterale Coulissante (droite x=+0.95) -> glisse vers l'exterieur (+X) puis vers l'arriere (-Z) !
             _slidingDoorLerp = Mathf.MoveTowards(_slidingDoorLerp, IsSlidingDoorOpen ? 1f : 0f, spd * 0.45f);
             if (doorSliding != null)
             {
@@ -766,9 +839,9 @@ namespace MenuiserieFPS
                 doorSliding.localPosition = _slidingDoorClosedPos + new Vector3(popOut, 0f, slideBack);
             }
 
-            // 4 & 5. Portes Arriere Battantes G & D (0 / 90 / 165 degres)
-            float targetL = RearLeftDoorStage == 0 ? 0f : (RearLeftDoorStage == 1 ? -90f : -165f);
-            float targetR = RearRightDoorStage == 0 ? 0f : (RearRightDoorStage == 1 ? 90f : 165f);
+            // 4 & 5. Portes Arriere Battantes G & D -> +90/+155 deg (G) et -90/-155 deg (D) = EXTERIEUR ARRIERE (-Z) !
+            float targetL = RearLeftDoorStage == 0 ? 0f : (RearLeftDoorStage == 1 ? 90f : 155f);
+            float targetR = RearRightDoorStage == 0 ? 0f : (RearRightDoorStage == 1 ? -90f : -155f);
             _rearLAngle = Mathf.Lerp(_rearLAngle, targetL, dt * 6.5f);
             _rearRAngle = Mathf.Lerp(_rearRAngle, targetR, dt * 6.5f);
             if (doorRearLeft != null) doorRearLeft.localRotation = _rearLClosedRot * Quaternion.Euler(0f, _rearLAngle, 0f);
