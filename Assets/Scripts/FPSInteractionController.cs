@@ -38,7 +38,7 @@ namespace MenuiserieFPS
         [SerializeField] private float gamepadLookSpeed = 145f;
 
         [Header("Manipulation Physique")]
-        [SerializeField] private float interactDistance = 3.6f;
+        [SerializeField] private float interactDistance = 4.2f;
         [SerializeField] private float holdFollowStrength = 18f;
         [SerializeField] private float maxHoldVelocity = 9f;
         [SerializeField] private float holdDistanceMin = 0.65f;

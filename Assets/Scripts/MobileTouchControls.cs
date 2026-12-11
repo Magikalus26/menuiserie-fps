@@ -31,11 +31,13 @@ namespace MenuiserieFPS
 
         // Boutons contextuels a pied
         private RectTransform _btnPrimaryRect;
+        private Image _btnPrimaryBg;
         private Text _btnPrimaryLabel;
         private RectTransform _btnUseToolRect;
         private Text _btnUseToolLabel;
         private RectTransform _btnRotateRect;
         private RectTransform _btnCycleToolRect;
+        private Text _btnCycleToolLabel;
         private RectTransform _btnPriceUpRect;
         private RectTransform _btnPriceDownRect;
         private RectTransform _btnOptionsRect;
@@ -53,6 +55,7 @@ namespace MenuiserieFPS
         private RectTransform _btnVanExitRect;
 
         private bool _touchDetected;
+        private bool _isTouchHardware;
         private Rect _lastSafeArea;
         private int _lastScreenWidth;
         private int _lastScreenHeight;
@@ -81,7 +84,8 @@ namespace MenuiserieFPS
             if (orientationManager == null)
                 orientationManager = FindAnyObjectByType<OrientationManager>();
 
-            _touchDetected = DetectInitialTouchSupport();
+            _isTouchHardware = DetectInitialTouchSupport();
+            _touchDetected = _isTouchHardware;
             BuildTouchCanvas();
             SetCanvasVisible(false);
         }
@@ -122,7 +126,7 @@ namespace MenuiserieFPS
 
             if (!_touchDetected && Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
                 _touchDetected = true;
-            else if (_touchDetected && !Application.isMobilePlatform && Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame)
+            else if (_touchDetected && !_isTouchHardware && !Application.isMobilePlatform && Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame)
                 _touchDetected = false;
 
             fpsController.TouchModeActive = _touchDetected;
@@ -373,12 +377,23 @@ namespace MenuiserieFPS
         {
             InteractionContextInfo ctx = fpsController.CurrentContext;
             ShopPodiumSlot targetPodium = GetTargetedOccupiedPodium();
+            bool hasTarget = fpsController.CurrentHitCollider != null && ctx.CanGrabOrInteract;
 
             if (_btnPrimaryRect != null)
             {
-                _btnPrimaryRect.gameObject.SetActive(ctx.CanGrabOrInteract);
-                if (ctx.CanGrabOrInteract && _btnPrimaryLabel != null)
-                    _btnPrimaryLabel.text = ctx.PrimaryActionLabel;
+                bool showPrimary = ctx.CanGrabOrInteract;
+                _btnPrimaryRect.gameObject.SetActive(showPrimary);
+                if (showPrimary && _btnPrimaryLabel != null)
+                {
+                    _btnPrimaryLabel.text = FormatMobilePrimaryLabel(ctx, hasTarget);
+                    if (_btnPrimaryBg != null)
+                    {
+                        bool isDropOnly = ctx.IsHoldingObject && ctx.PrimaryActionLabel == "POSER";
+                        _btnPrimaryBg.color = isDropOnly
+                            ? new Color(0.82f, 0.42f, 0.14f, 0.90f)
+                            : new Color(0.95f, 0.68f, 0.08f, 0.92f);
+                    }
+                }
             }
 
             if (_btnUseToolRect != null)
@@ -386,18 +401,60 @@ namespace MenuiserieFPS
                 bool showUse = ctx.HasEquippedTool && !ctx.IsHoldingObject;
                 _btnUseToolRect.gameObject.SetActive(showUse);
                 if (showUse && _btnUseToolLabel != null)
-                    _btnUseToolLabel.text = ctx.PrimaryActionLabel == "VERNIR" ? "VERNIR" : "UTILISER";
+                    _btnUseToolLabel.text = ctx.PrimaryActionLabel == "VERNIR" ? "VERNIR" : "UTILISER OUTIL";
             }
 
             if (_btnRotateRect != null)
                 _btnRotateRect.gameObject.SetActive(ctx.IsHoldingWood);
 
             if (_btnCycleToolRect != null)
-                _btnCycleToolRect.gameObject.SetActive(ctx.HasEquippedTool && !ctx.IsHoldingObject);
+            {
+                bool canDropOrPark = (ctx.HasEquippedTool && !ctx.IsHoldingObject)
+                    || fpsController.HeldKeyCard != null
+                    || fpsController.PushedCart != null
+                    || (ctx.IsHoldingObject && ctx.PrimaryActionLabel != "POSER");
+                _btnCycleToolRect.gameObject.SetActive(canDropOrPark);
+                if (canDropOrPark && _btnCycleToolLabel != null)
+                {
+                    if (fpsController.PushedCart != null) _btnCycleToolLabel.text = "GARER CHARIOT";
+                    else if (ctx.IsHoldingObject) _btnCycleToolLabel.text = "POSER OBJET";
+                    else if (fpsController.HeldKeyCard != null) _btnCycleToolLabel.text = "POSER CARTE";
+                    else _btnCycleToolLabel.text = "POSER OUTIL";
+                }
+            }
 
             bool showPriceControls = targetPodium != null && !ctx.IsHoldingObject;
             if (_btnPriceUpRect != null) _btnPriceUpRect.gameObject.SetActive(showPriceControls);
             if (_btnPriceDownRect != null) _btnPriceDownRect.gameObject.SetActive(showPriceControls);
+        }
+
+        private static string FormatMobilePrimaryLabel(InteractionContextInfo ctx, bool hasTarget)
+        {
+            string raw = string.IsNullOrEmpty(ctx.PrimaryActionLabel) ? "" : ctx.PrimaryActionLabel.Trim();
+            raw = raw.Replace(" [E]", "").Replace("[E]", "").Replace(" (E)", "").Replace("(E)", "").Replace(" [A / E]", "").Trim();
+
+            if (string.IsNullOrEmpty(raw))
+                return "PRENDRE / UTILISER";
+
+            if (ctx.IsHoldingObject && raw == "POSER")
+                return "POSER";
+
+            if (raw.StartsWith("MAINS PLEINES"))
+                return "MAINS PLEINES";
+
+            // Garde un libelle tactile court, tres lisible et clairement identifie "PRENDRE / UTILISER"
+            string detail = raw;
+            if (detail.StartsWith("ACHETER / PRENDRE ")) detail = detail.Substring("ACHETER / PRENDRE ".Length);
+            else if (detail.StartsWith("PRENDRE ")) detail = detail.Substring("PRENDRE ".Length);
+            else if (detail.StartsWith("ATTRAPER ")) detail = detail.Substring("ATTRAPER ".Length);
+
+            if (detail.Length > 26)
+                detail = detail.Substring(0, 25) + ".";
+
+            if (!hasTarget || detail == "ATTRAPER" || detail == "PRENDRE")
+                return "PRENDRE / UTILISER";
+
+            return $"PRENDRE / UTILISER\n{detail}";
         }
 
         private void ProcessMultiTouch()
@@ -444,7 +501,10 @@ namespace MenuiserieFPS
                     }
                     if (HitTestRect(_btnCycleToolRect, pos))
                     {
-                        fpsController.DropOrStowCurrentHandItem();
+                        if (fpsController.PushedCart != null)
+                            fpsController.PushedCart.SetPushed(fpsController, false);
+                        else
+                            fpsController.DropOrStowCurrentHandItem();
                         continue;
                     }
                     if (HitTestRect(_btnOptionsRect, pos))
@@ -577,12 +637,12 @@ namespace MenuiserieFPS
             if (isPortrait)
             {
                 if (_stickBaseRect != null) { _stickBaseRect.anchoredPosition = new Vector2(96f, 128f); _stickBaseRect.sizeDelta = new Vector2(146f, 146f); }
-                if (_btnPrimaryRect != null) { _btnPrimaryRect.anchoredPosition = new Vector2(-92f, 118f); _btnPrimaryRect.sizeDelta = new Vector2(146f, 66f); }
-                if (_btnUseToolRect != null) { _btnUseToolRect.anchoredPosition = new Vector2(-92f, 198f); _btnUseToolRect.sizeDelta = new Vector2(146f, 64f); }
-                if (_btnRotateRect != null) { _btnRotateRect.anchoredPosition = new Vector2(-92f, 274f); _btnRotateRect.sizeDelta = new Vector2(142f, 56f); }
-                if (_btnCycleToolRect != null) { _btnCycleToolRect.anchoredPosition = new Vector2(-92f, 274f); _btnCycleToolRect.sizeDelta = new Vector2(134f, 52f); }
-                if (_btnPriceUpRect != null) { _btnPriceUpRect.anchoredPosition = new Vector2(-92f, 344f); }
-                if (_btnPriceDownRect != null) { _btnPriceDownRect.anchoredPosition = new Vector2(-216f, 344f); }
+                if (_btnPrimaryRect != null) { _btnPrimaryRect.anchoredPosition = new Vector2(-108f, 126f); _btnPrimaryRect.sizeDelta = new Vector2(188f, 76f); }
+                if (_btnUseToolRect != null) { _btnUseToolRect.anchoredPosition = new Vector2(-108f, 214f); _btnUseToolRect.sizeDelta = new Vector2(168f, 64f); }
+                if (_btnRotateRect != null) { _btnRotateRect.anchoredPosition = new Vector2(-282f, 126f); _btnRotateRect.sizeDelta = new Vector2(142f, 56f); }
+                if (_btnCycleToolRect != null) { _btnCycleToolRect.anchoredPosition = new Vector2(-108f, 290f); _btnCycleToolRect.sizeDelta = new Vector2(154f, 54f); }
+                if (_btnPriceUpRect != null) { _btnPriceUpRect.anchoredPosition = new Vector2(-92f, 360f); }
+                if (_btnPriceDownRect != null) { _btnPriceDownRect.anchoredPosition = new Vector2(-216f, 360f); }
                 if (_btnOptionsRect != null) { _btnOptionsRect.anchoredPosition = new Vector2(-68f, -44f); }
                 if (_btnQuestBookRect != null) { _btnQuestBookRect.anchoredPosition = new Vector2(-68f, -92f); }
                 if (_careerPillRect != null) { _careerPillRect.anchoredPosition = new Vector2(158f, -44f); _careerPillRect.sizeDelta = new Vector2(284f, 36f); }
@@ -597,12 +657,12 @@ namespace MenuiserieFPS
             else
             {
                 if (_stickBaseRect != null) { _stickBaseRect.anchoredPosition = new Vector2(108f, 102f); _stickBaseRect.sizeDelta = new Vector2(156f, 156f); }
-                if (_btnPrimaryRect != null) { _btnPrimaryRect.anchoredPosition = new Vector2(-95f, 92f); _btnPrimaryRect.sizeDelta = new Vector2(142f, 64f); }
-                if (_btnUseToolRect != null) { _btnUseToolRect.anchoredPosition = new Vector2(-95f, 170f); _btnUseToolRect.sizeDelta = new Vector2(142f, 64f); }
-                if (_btnRotateRect != null) { _btnRotateRect.anchoredPosition = new Vector2(-248f, 92f); _btnRotateRect.sizeDelta = new Vector2(134f, 58f); }
-                if (_btnCycleToolRect != null) { _btnCycleToolRect.anchoredPosition = new Vector2(-248f, 92f); _btnCycleToolRect.sizeDelta = new Vector2(118f, 52f); }
-                if (_btnPriceUpRect != null) { _btnPriceUpRect.anchoredPosition = new Vector2(-248f, 170f); }
-                if (_btnPriceDownRect != null) { _btnPriceDownRect.anchoredPosition = new Vector2(-372f, 170f); }
+                if (_btnPrimaryRect != null) { _btnPrimaryRect.anchoredPosition = new Vector2(-114f, 96f); _btnPrimaryRect.sizeDelta = new Vector2(198f, 76f); }
+                if (_btnUseToolRect != null) { _btnUseToolRect.anchoredPosition = new Vector2(-114f, 184f); _btnUseToolRect.sizeDelta = new Vector2(172f, 64f); }
+                if (_btnRotateRect != null) { _btnRotateRect.anchoredPosition = new Vector2(-298f, 166f); _btnRotateRect.sizeDelta = new Vector2(142f, 56f); }
+                if (_btnCycleToolRect != null) { _btnCycleToolRect.anchoredPosition = new Vector2(-298f, 96f); _btnCycleToolRect.sizeDelta = new Vector2(142f, 54f); }
+                if (_btnPriceUpRect != null) { _btnPriceUpRect.anchoredPosition = new Vector2(-298f, 178f); }
+                if (_btnPriceDownRect != null) { _btnPriceDownRect.anchoredPosition = new Vector2(-422f, 178f); }
                 if (_btnOptionsRect != null) { _btnOptionsRect.anchoredPosition = new Vector2(-68f, -38f); }
                 if (_btnQuestBookRect != null) { _btnQuestBookRect.anchoredPosition = new Vector2(-176f, -38f); }
                 if (_careerPillRect != null) { _careerPillRect.anchoredPosition = new Vector2(196f, -38f); _careerPillRect.sizeDelta = new Vector2(360f, 36f); }
@@ -669,20 +729,27 @@ namespace MenuiserieFPS
 
             // Boutons contextuels a pied
             (_btnPrimaryRect, _btnPrimaryLabel) = CreateAnchoredButton(
-                "Btn_ContextPrimary", "ATTRAPER", new Vector2(1f, 0f), new Vector2(-95f, 92f), new Vector2(142f, 64f),
-                new Color(0.94f, 0.66f, 0.08f, 0.86f), new Color(0.12f, 0.08f, 0.04f, 1f), 17);
+                "Btn_ContextPrimary", "PRENDRE / UTILISER", new Vector2(1f, 0f), new Vector2(-114f, 96f), new Vector2(198f, 76f),
+                new Color(0.95f, 0.68f, 0.08f, 0.92f), new Color(0.10f, 0.07f, 0.03f, 1f), 16);
+            _btnPrimaryBg = _btnPrimaryRect.GetComponent<Image>();
+            _btnPrimaryLabel.resizeTextForBestFit = true;
+            _btnPrimaryLabel.resizeTextMinSize = 11;
+            _btnPrimaryLabel.resizeTextMaxSize = 17;
+            Outline primaryOutline = _btnPrimaryRect.gameObject.AddComponent<Outline>();
+            primaryOutline.effectColor = new Color(1f, 0.96f, 0.80f, 0.90f);
+            primaryOutline.effectDistance = new Vector2(2f, -2f);
 
             (_btnUseToolRect, _btnUseToolLabel) = CreateAnchoredButton(
-                "Btn_ContextUseTool", "UTILISER", new Vector2(1f, 0f), new Vector2(-95f, 170f), new Vector2(142f, 64f),
-                new Color(0.22f, 0.68f, 0.36f, 0.86f), Color.white, 17);
+                "Btn_ContextUseTool", "UTILISER OUTIL", new Vector2(1f, 0f), new Vector2(-114f, 184f), new Vector2(172f, 64f),
+                new Color(0.22f, 0.68f, 0.36f, 0.88f), Color.white, 16);
 
             (_btnRotateRect, _) = CreateAnchoredButton(
-                "Btn_ContextRotate45", "PIVOTER 45°", new Vector2(1f, 0f), new Vector2(-248f, 92f), new Vector2(134f, 58f),
-                new Color(0.22f, 0.25f, 0.30f, 0.82f), Color.white, 16);
+                "Btn_ContextRotate45", "PIVOTER 45°", new Vector2(1f, 0f), new Vector2(-298f, 96f), new Vector2(142f, 58f),
+                new Color(0.22f, 0.25f, 0.30f, 0.84f), Color.white, 16);
 
-            (_btnCycleToolRect, _) = CreateAnchoredButton(
-                "Btn_DropTool", "POSER OUTIL", new Vector2(1f, 0f), new Vector2(-248f, 92f), new Vector2(128f, 54f),
-                new Color(0.20f, 0.15f, 0.11f, 0.80f), new Color(0.97f, 0.90f, 0.75f, 1f), 15);
+            (_btnCycleToolRect, _btnCycleToolLabel) = CreateAnchoredButton(
+                "Btn_DropTool", "POSER OUTIL", new Vector2(1f, 0f), new Vector2(-298f, 96f), new Vector2(142f, 54f),
+                new Color(0.20f, 0.15f, 0.11f, 0.84f), new Color(0.97f, 0.90f, 0.75f, 1f), 15);
 
             // Boutons etiquetage prix en boutique
             (_btnPriceUpRect, _) = CreateAnchoredButton(

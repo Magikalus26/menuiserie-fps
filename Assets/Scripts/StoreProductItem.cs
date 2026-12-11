@@ -89,6 +89,14 @@ namespace MenuiserieFPS
 
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
         {
+            CareerProgressionManager career = CareerProgressionManager.Instance;
+            if (isOnShelf && category == BricoProductCategory.MachineVoucher && career != null
+                && subIndex >= 0 && subIndex < CareerProgressionManager.MachineNames.Length
+                && career.IsMachineUnlocked((WorkshopMachineId)subIndex))
+            {
+                return $"{displayName} (DEJA INSTALLEE)";
+            }
+
             if (!isOnShelf)
             {
                 return isPaid
@@ -108,12 +116,24 @@ namespace MenuiserieFPS
             if (player != null && player.HasAnythingInHand)
                 return "MAINS PLEINES (A POUR POSER)";
 
+            if (category == BricoProductCategory.MachineVoucher || category == BricoProductCategory.WorkshopStorage)
+                return $"ACHETER / PRENDRE {displayName} ({price} EUR) [E]";
+
             return $"PRENDRE {displayName}{stackSuffix} ({price} EUR) [E]";
         }
 
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
         {
             if (player == null || IsInCart) return false;
+
+            CareerProgressionManager career = CareerProgressionManager.Instance;
+            if (isOnShelf && category == BricoProductCategory.MachineVoucher && career != null
+                && subIndex >= 0 && subIndex < CareerProgressionManager.MachineNames.Length
+                && career.IsMachineUnlocked((WorkshopMachineId)subIndex))
+            {
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.5f);
+                return true;
+            }
 
             // Si ce produit fait partie d'une pile de bois/panneaux en rayon, on donne TOUJOURS celui du dessus!
             if (isOnShelf && parentStack != null)
