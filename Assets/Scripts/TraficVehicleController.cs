@@ -818,10 +818,39 @@ namespace MenuiserieFPS
                 transform.Rotate(Vector3.up, steer * steerSpeed * turnFactor * dirSign * dt, Space.World);
             }
 
-            Vector3 nextPos = transform.position + transform.forward * (_currentSpeed * dt);
-            nextPos.x = Mathf.Clamp(nextPos.x, -68f, 68f);
-            nextPos.z = Mathf.Clamp(nextPos.z, -68f, 68f);
-            nextPos.y = 0f;
+            Vector3 flatForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            if (flatForward.sqrMagnitude < 0.001f) flatForward = Vector3.forward;
+            flatForward.Normalize();
+
+            Vector3 nextPos = transform.position + flatForward * (_currentSpeed * dt);
+            nextPos.x = Mathf.Clamp(nextPos.x, -166f, 166f);
+            nextPos.z = Mathf.Clamp(nextPos.z, -166f, 166f);
+
+            // Suivi fluide du relief sculpte, routes en pente (Maisons 4 & 5) et Pont_Village_Riviere
+            if (TrySampleGround(nextPos, transform.position.y, out float groundY, out Vector3 groundNormal))
+            {
+                // Evite de grimper un mur vertical (> 0.65m d'un coup)
+                if (groundY - transform.position.y > 0.65f)
+                {
+                    nextPos.x = transform.position.x;
+                    nextPos.z = transform.position.z;
+                    _currentSpeed *= -0.15f;
+                }
+                else
+                {
+                    nextPos.y = Mathf.Lerp(transform.position.y, groundY, Mathf.Clamp01(dt * 18f));
+                }
+
+                // Inclinaison douce pitch/roll du fourgon sur les routes en pente
+                Vector3 targetUp = Vector3.Slerp(transform.up, groundNormal, Mathf.Clamp01(dt * 7.5f));
+                Vector3 fwdOnSlope = Vector3.ProjectOnPlane(flatForward, targetUp);
+                if (fwdOnSlope.sqrMagnitude > 0.001f)
+                    transform.rotation = Quaternion.LookRotation(fwdOnSlope.normalized, targetUp);
+            }
+            else
+            {
+                nextPos.y = Mathf.Max(0f, transform.position.y);
+            }
             transform.position = nextPos;
 
             _currentSteerAngle = Mathf.Lerp(_currentSteerAngle, steer * 30f, dt * 10f);
@@ -836,6 +865,48 @@ namespace MenuiserieFPS
 
             if (_engineAudio != null && _engineAudio.isPlaying)
                 _engineAudio.pitch = Mathf.Lerp(0.88f, 1.55f, Mathf.Abs(_currentSpeed) / maxForwardSpeed);
+        }
+
+        private readonly RaycastHit[] _groundHits = new RaycastHit[16];
+
+        /// <summary>
+        /// Echantillonne la hauteur et la normale du terrain/route/pont sous le Renault Trafic (zero allocation GC).
+        /// </summary>
+        public bool TrySampleGround(Vector3 worldPos, float refY, out float groundY, out Vector3 groundNormal)
+        {
+            groundY = refY;
+            groundNormal = Vector3.up;
+
+            // 1 point central + 2 points avant/arriere pour lisser le pitch sur les pentes
+            Vector3 origin = new Vector3(worldPos.x, refY + 2.4f, worldPos.z);
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, _groundHits, 6.0f, ~0, QueryTriggerInteraction.Ignore);
+            float bestY = float.NegativeInfinity;
+            Vector3 bestN = Vector3.up;
+            bool found = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = _groundHits[i].collider;
+                if (col == null) continue;
+                // Ignore les propres colliders du fourgon et du joueur/cargaison
+                if (col.transform.IsChildOf(transform) || col.transform == transform) continue;
+                if (col.GetComponentInParent<CharacterController>() != null) continue;
+
+                float hy = _groundHits[i].point.y;
+                if (hy > refY + 1.15f) continue; // Ignore plafonds / toits de garage au-dessus du fourgon !
+                if (hy > bestY)
+                {
+                    bestY = hy;
+                    bestN = _groundHits[i].normal;
+                    found = true;
+                }
+            }
+
+            if (!found) return false;
+            groundY = bestY;
+            // Limite l'inclinaison visuelle a 18 deg pour une conduite confortable en cockpit
+            groundNormal = Vector3.RotateTowards(Vector3.up, bestN.normalized, 18f * Mathf.Deg2Rad, 0f);
+            return true;
         }
 
         private void AnimateAllDoorsAndControls(float dt)

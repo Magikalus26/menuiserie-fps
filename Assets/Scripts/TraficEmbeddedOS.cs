@@ -247,16 +247,16 @@ namespace MenuiserieFPS
             _mapRenderTexture.Create();
 
             GameObject camGo = new GameObject("Trafic_Map_OrthoCam");
-            // Monde fixe au-dessus du centre du village (ne pivote pas avec le camion, vue nord en haut!)
-            camGo.transform.position = new Vector3(-12f, 110f, -20f);
+            // Monde fixe au-dessus du grand terrain sculpte 360m x 360m (vue nord en haut!)
+            camGo.transform.position = new Vector3(6f, 185f, -4f);
             camGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
 
             _mapCamera = camGo.AddComponent<Camera>();
             _mapCamera.orthographic = true;
-            _mapCamera.orthographicSize = 62f;
+            _mapCamera.orthographicSize = 112f;
             _mapCamera.aspect = MapViewportW / MapViewportH;
             _mapCamera.nearClipPlane = 5f;
-            _mapCamera.farClipPlane = 140f;
+            _mapCamera.farClipPlane = 260f;
             _mapCamera.clearFlags = CameraClearFlags.SolidColor;
             _mapCamera.backgroundColor = new Color(0.24f, 0.36f, 0.22f, 1f);
             _mapCamera.targetTexture = _mapRenderTexture;
@@ -516,11 +516,11 @@ namespace MenuiserieFPS
             if (_mapCamera == null || _mapRenderTexture == null) return;
             if (vehicle != null)
             {
-                // Centre doucement autour du village tout en suivant le fourgon s'il va aux extremites
+                // Couvre le grand terrain sculpte 360m x 360m (routes en pente, riviere, pont, Maisons 4 & 5)
                 Vector3 vp = vehicle.transform.position;
-                float cx = Mathf.Clamp(vp.x * 0.35f - 10f, -30f, 12f);
-                float cz = Mathf.Clamp(vp.z * 0.35f - 16f, -34f, 6f);
-                _mapCamera.transform.position = new Vector3(cx, 110f, cz);
+                float cx = Mathf.Clamp(vp.x * 0.45f + 6f, -72f, 76f);
+                float cz = Mathf.Clamp(vp.z * 0.45f - 4f, -72f, 76f);
+                _mapCamera.transform.position = new Vector3(cx, 185f, cz);
             }
             _mapCamera.Render();
         }
