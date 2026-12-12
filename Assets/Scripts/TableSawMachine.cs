@@ -280,6 +280,7 @@ namespace MenuiserieFPS
             }
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCutClip, cutCenter, 0.9f);
+            QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
             if (_sawdustVfx != null)
             {
                 _sawdustVfx.transform.position = cutCenter;

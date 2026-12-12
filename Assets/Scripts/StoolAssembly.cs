@@ -382,6 +382,7 @@ namespace MenuiserieFPS
                 gameObject.AddComponent<DiegeticHighlight>();
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.85f);
+            QuestProgressTracker.Instance?.NotifyStoolAssembled();
         }
 
         private void CombineWoodMeshesIntoRoot()

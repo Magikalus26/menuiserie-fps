@@ -392,6 +392,7 @@ namespace MenuiserieFPS
             TodaySalesCount++;
             TodayRevenueEur += soldPrice;
             PendingDrawerCash += soldPrice;
+            QuestProgressTracker.Instance?.NotifyBoutiqueSaleCompleted();
             if (CareerProgressionManager.Instance != null)
                 CareerProgressionManager.Instance.totalFurnitureSold++;
 

@@ -52,7 +52,12 @@ namespace MenuiserieFPS
         private readonly List<Image> _nodeImages = new List<Image>();
         private readonly List<Text> _nodeLabels = new List<Text>();
         private readonly List<QuestDefinition> _nodeQuests = new List<QuestDefinition>();
+        private readonly List<QuestNodeState> _cachedNodeStates = new List<QuestNodeState>();
         private readonly List<GameObject> _arrowObjects = new List<GameObject>();
+        private RectTransform _leftPageRootRect;
+        private RectTransform _rightPageRootRect;
+        private bool _hasAnyReadyCached;
+        private float _lastToggleUnscaledTime = -10f;
 
         // World Space Canvas Page Droite (Detail + Recompenses + Tirage + Validation)
         private Canvas _rightCanvas;
@@ -103,8 +108,75 @@ namespace MenuiserieFPS
             }
 
             SetupBookHierarchyAndPages();
+            EnsureTrackerAndOverlay();
             SelectChapter(0);
             SetBookClosedImmediate();
+        }
+
+        private void EnsureTrackerAndOverlay()
+        {
+            if (QuestProgressTracker.Instance == null)
+                gameObject.AddComponent<QuestProgressTracker>();
+            if (QuestBookSystem.Instance == null)
+            {
+                QuestBookSystem sys = gameObject.AddComponent<QuestBookSystem>();
+                sys.questBook = this;
+                sys.orientationManager = orientationManager;
+            }
+        }
+
+        private void OnEnable()
+        {
+            if (QuestProgressTracker.Instance != null)
+                QuestProgressTracker.Instance.OnProgressChanged += HandleProgressChanged;
+        }
+
+        private void Start()
+        {
+            EnsureTrackerAndOverlay();
+            if (QuestProgressTracker.Instance != null)
+            {
+                QuestProgressTracker.Instance.OnProgressChanged -= HandleProgressChanged;
+                QuestProgressTracker.Instance.OnProgressChanged += HandleProgressChanged;
+            }
+            RecomputeHasAnyReadyCache();
+        }
+
+        private void OnDisable()
+        {
+            if (QuestProgressTracker.Instance != null)
+                QuestProgressTracker.Instance.OnProgressChanged -= HandleProgressChanged;
+        }
+
+        private void HandleProgressChanged()
+        {
+            RecomputeHasAnyReadyCache();
+            if (IsOpen)
+            {
+                RefreshChapterPage();
+                RefreshDetailPage();
+            }
+        }
+
+        public List<string> ExportCompletedQuestIds() => new List<string>(_completedIds);
+
+        public void ImportCompletedQuestIds(List<string> ids)
+        {
+            _completedIds.Clear();
+            if (ids != null)
+            {
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (!string.IsNullOrEmpty(ids[i]))
+                        _completedIds.Add(ids[i]);
+                }
+            }
+            RecomputeHasAnyReadyCache();
+            if (IsOpen)
+            {
+                RefreshChapterPage();
+                RefreshDetailPage();
+            }
         }
 
         private void SetupBookHierarchyAndPages()
@@ -162,6 +234,7 @@ namespace MenuiserieFPS
         public void OpenBook()
         {
             if (IsOpen) return;
+            if (Time.unscaledTime - _lastToggleUnscaledTime < 0.16f) return;
             if (DiegeticMainMenuExistsAndActive()) return;
             if (VanController.ActiveDrivingVan != null && VanController.ActiveDrivingVan.IsDriving) return;
             if (TraficVehicleController.ActiveVehicle != null && TraficVehicleController.ActiveVehicle.IsPlayerSeated) return;
@@ -170,8 +243,10 @@ namespace MenuiserieFPS
             if (fpsController != null)
                 fpsController.TemporarilyStowHandForQuestBook();
 
+            _lastToggleUnscaledTime = Time.unscaledTime;
             IsOpen = true;
             if (bookModelInstance != null) bookModelInstance.SetActive(true);
+            QuestBookSystem.Instance?.SetOverlayVisible(true);
 
             if (fpsController != null)
             {
@@ -181,6 +256,7 @@ namespace MenuiserieFPS
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
+            RecomputeHasAnyReadyCache();
             RefreshChapterPage();
             RefreshDetailPage();
 
@@ -191,8 +267,11 @@ namespace MenuiserieFPS
         public void CloseBook()
         {
             if (!IsOpen) return;
+            if (Time.unscaledTime - _lastToggleUnscaledTime < 0.16f) return;
+            _lastToggleUnscaledTime = Time.unscaledTime;
             IsOpen = false;
             _isRollingMystery = false;
+            QuestBookSystem.Instance?.SetOverlayVisible(false);
 
             if (_activeWorldBookVisual != null)
             {
@@ -224,18 +303,24 @@ namespace MenuiserieFPS
             return mm != null && mm.IsMenuActive;
         }
 
-        public bool HasAnyReadyQuest()
+        public bool HasAnyReadyQuest() => _hasAnyReadyCached;
+
+        public void RecomputeHasAnyReadyCache()
         {
+            _hasAnyReadyCached = false;
+            if (_chapters == null) return;
             for (int c = 0; c < _chapters.Count; c++)
             {
                 var list = _chapters[c].quests;
                 for (int i = 0; i < list.Count; i++)
                 {
                     if (GetQuestState(list[i]) == QuestNodeState.ReadyToClaim)
-                        return true;
+                    {
+                        _hasAnyReadyCached = true;
+                        return;
+                    }
                 }
             }
-            return false;
         }
 
         public QuestNodeState GetQuestState(QuestDefinition q)
@@ -276,7 +361,15 @@ namespace MenuiserieFPS
         public bool TryClaimSelectedQuest()
         {
             if (SelectedQuest == null) return false;
-            if (GetQuestState(SelectedQuest) != QuestNodeState.ReadyToClaim) return false;
+            QuestNodeState st = GetQuestState(SelectedQuest);
+            int realProg = QuestBookData.EvaluateProgress(SelectedQuest);
+            // Interdiction stricte de toute validation manuelle sans accomplissement reel !
+            if (st != QuestNodeState.ReadyToClaim || realProg < SelectedQuest.targetCount)
+            {
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip,
+                    Camera.main != null ? Camera.main.transform.position : transform.position, 0.40f);
+                return false;
+            }
 
             _completedIds.Add(SelectedQuest.id);
 
@@ -304,6 +397,7 @@ namespace MenuiserieFPS
             _isRollingMystery = true;
             _mysteryRollTimer = 0.85f;
 
+            RecomputeHasAnyReadyCache();
             SaveGameManager.Instance?.SaveGame();
             RefreshChapterPage();
             RefreshDetailPage();
@@ -396,12 +490,11 @@ namespace MenuiserieFPS
 
         private void UpdateReadyNodePulseAndEffects()
         {
-            // Clignotement vert doux sur les icones de quetes "Pretes a valider"
+            // Clignotement vert doux uniquement sur les etats mis en cache (ZERO evaluation/Find par frame !)
             float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 6.5f);
-            for (int i = 0; i < _nodeQuests.Count && i < _nodeImages.Count; i++)
+            for (int i = 0; i < _cachedNodeStates.Count && i < _nodeImages.Count; i++)
             {
-                QuestNodeState st = GetQuestState(_nodeQuests[i]);
-                if (st == QuestNodeState.ReadyToClaim)
+                if (_cachedNodeStates[i] == QuestNodeState.ReadyToClaim)
                     _nodeImages[i].color = Color.Lerp(new Color(0.16f, 0.66f, 0.28f), new Color(0.32f, 0.96f, 0.44f), pulse);
             }
 
@@ -440,18 +533,33 @@ namespace MenuiserieFPS
             bool clicked = false;
             Vector2 screenPos = Vector2.zero;
 
-            if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
+            if (Touchscreen.current != null)
             {
-                clicked = true;
-                screenPos = Touchscreen.current.primaryTouch.position.ReadValue();
+                var touches = Touchscreen.current.touches;
+                for (int t = 0; t < touches.Count; t++)
+                {
+                    if (touches[t].press.wasPressedThisFrame)
+                    {
+                        clicked = true;
+                        screenPos = touches[t].position.ReadValue();
+                        break;
+                    }
+                }
             }
-            else if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            if (!clicked && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
             {
                 clicked = true;
                 screenPos = Mouse.current.position.ReadValue();
             }
 
             if (!clicked) return;
+
+            // 1. Priorite absolue au gros bouton Safe Area "FERMER LE LIVRE [X]" (iPhone 16e & PC)
+            if (QuestBookSystem.Instance != null && QuestBookSystem.Instance.IsPointOnCloseButton(screenPos))
+            {
+                CloseBook();
+                return;
+            }
 
             if (HitWorldRect(_btnPrevChap, screenPos, cam)) { SelectChapter(CurrentChapterIndex - 1); return; }
             if (HitWorldRect(_btnNextChap, screenPos, cam)) { SelectChapter(CurrentChapterIndex + 1); return; }
@@ -465,6 +573,14 @@ namespace MenuiserieFPS
                     SelectQuest(_nodeQuests[i]);
                     return;
                 }
+            }
+
+            // 2. Tap/clic sur les bords exterieurs en dehors des deux pages du livre -> ferme immediatement !
+            bool insideBook = HitWorldRect(_leftPageRootRect, screenPos, cam)
+                           || HitWorldRect(_rightPageRootRect, screenPos, cam);
+            if (!insideBook)
+            {
+                CloseBook();
             }
         }
 
@@ -494,6 +610,7 @@ namespace MenuiserieFPS
             _nodeImages.Clear();
             _nodeLabels.Clear();
             _nodeQuests.Clear();
+            _cachedNodeStates.Clear();
             _arrowObjects.Clear();
 
             float areaW = _graphArea.rect.width > 10f ? _graphArea.rect.width : 360f;
@@ -548,6 +665,7 @@ namespace MenuiserieFPS
                 _nodeImages.Add(img);
                 _nodeLabels.Add(lbl);
                 _nodeQuests.Add(q);
+                _cachedNodeStates.Add(st);
             }
         }
 
@@ -556,6 +674,7 @@ namespace MenuiserieFPS
             if (SelectedQuest == null) return;
             QuestNodeState st = GetQuestState(SelectedQuest);
             int prog = QuestBookData.EvaluateProgress(SelectedQuest);
+            int clampedProg = Mathf.Min(prog, SelectedQuest.targetCount);
 
             if (_detailTitleText != null)
                 _detailTitleText.text = $"[{SelectedQuest.shortCode}] {SelectedQuest.title}";
@@ -564,9 +683,9 @@ namespace MenuiserieFPS
             if (_detailProgressText != null)
             {
                 string stLabel = st == QuestNodeState.Completed ? "TERMINEE ✓"
-                               : (st == QuestNodeState.ReadyToClaim ? "PRETE A VALIDER !"
-                               : (st == QuestNodeState.Available ? "DISPONIBLE" : "VERROUILLEE"));
-                _detailProgressText.text = $"Etat : {stLabel}   ({Mathf.Min(prog, SelectedQuest.targetCount)} / {SelectedQuest.targetCount})";
+                               : (st == QuestNodeState.ReadyToClaim ? "OBJECTIF ACCOMPLI !"
+                               : (st == QuestNodeState.Available ? "EN COURS" : "VERROUILLEE"));
+                _detailProgressText.text = $"Etat : {stLabel}   ({clampedProg} / {SelectedQuest.targetCount})";
             }
             if (_fixedRewardText != null)
             {
@@ -580,22 +699,40 @@ namespace MenuiserieFPS
                     : "TIRAGE ALEATOIRE :\nCaisse Surprise (Bois noble, EUR, NRJ)";
             }
 
+            // 3 etats stricts du bouton (aucune validation manuelle autorisee tant que non accompli)
             if (_btnClaimImage != null && _btnClaimText != null)
             {
                 if (st == QuestNodeState.ReadyToClaim)
                 {
-                    _btnClaimImage.color = new Color(0.18f, 0.68f, 0.30f, 1f);
-                    _btnClaimText.text = "VALIDER / RECLAMER";
+                    // Etat 2 : Vert lumineux cliquable
+                    _btnClaimImage.color = new Color(0.14f, 0.72f, 0.28f, 1f);
+                    _btnClaimText.color = Color.white;
+                    _btnClaimText.fontSize = 16;
+                    _btnClaimText.text = "OBJECTIF ACCOMPLI\nRECLAMER LA RECOMPENSE";
                 }
                 else if (st == QuestNodeState.Completed)
                 {
-                    _btnClaimImage.color = new Color(0.32f, 0.44f, 0.34f, 0.85f);
-                    _btnClaimText.text = "QUETE VALIDEE ✓";
+                    // Etat 3 : Tampon dore sur la page
+                    _btnClaimImage.color = new Color(0.76f, 0.56f, 0.10f, 0.96f);
+                    _btnClaimText.color = new Color(1f, 0.97f, 0.84f, 1f);
+                    _btnClaimText.fontSize = 21;
+                    _btnClaimText.text = "TERMINEE ✓";
+                }
+                else if (st == QuestNodeState.Locked)
+                {
+                    // Prerequis non accompli : Gris verrouille non cliquable
+                    _btnClaimImage.color = new Color(0.42f, 0.40f, 0.38f, 0.85f);
+                    _btnClaimText.color = new Color(0.82f, 0.80f, 0.78f, 1f);
+                    _btnClaimText.fontSize = 18;
+                    _btnClaimText.text = "VERROUILLEE (PREREQUIS)";
                 }
                 else
                 {
-                    _btnClaimImage.color = new Color(0.48f, 0.44f, 0.38f, 0.80f);
-                    _btnClaimText.text = st == QuestNodeState.Locked ? "VERROUILLEE" : "EN COURS...";
+                    // Etat 1 : Gris verrouille non cliquable affichant la progression reelle (0/X)
+                    _btnClaimImage.color = new Color(0.46f, 0.44f, 0.42f, 0.88f);
+                    _btnClaimText.color = new Color(0.90f, 0.88f, 0.84f, 1f);
+                    _btnClaimText.fontSize = 19;
+                    _btnClaimText.text = $"EN COURS ({clampedProg}/{SelectedQuest.targetCount})";
                 }
             }
         }
@@ -641,6 +778,7 @@ namespace MenuiserieFPS
             _leftCanvas.renderMode = RenderMode.WorldSpace;
             RectTransform root = go.GetComponent<RectTransform>();
             root.sizeDelta = new Vector2(400f, 540f);
+            _leftPageRootRect = root;
 
             // En-tete chapitre + fleches ◀ / ▶
             _chapterTitleText = CreatePageText(root, "ChapterTitle", "Ch.1", new Vector2(0f, 232f), new Vector2(280f, 36f), 20, FontStyle.Bold, new Color(0.18f, 0.10f, 0.04f), TextAnchor.MiddleCenter);
@@ -671,6 +809,7 @@ namespace MenuiserieFPS
             _rightCanvas.renderMode = RenderMode.WorldSpace;
             RectTransform root = go.GetComponent<RectTransform>();
             root.sizeDelta = new Vector2(400f, 540f);
+            _rightPageRootRect = root;
 
             // Bouton Fermer discret en haut a droite de la page
             _btnCloseRect = CreatePageButton(root, "Btn_CloseBook", "✕", new Vector2(168f, 238f), new Vector2(44f, 38f), new Color(0.55f, 0.16f, 0.12f, 0.92f), Color.white, 20);

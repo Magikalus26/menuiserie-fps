@@ -817,6 +817,7 @@ namespace MenuiserieFPS
                     case "G3":
                         AtmState = AtmOSState.BALANCE_HISTORY;
                         _atmFeedback = "Consultation du solde — D4 pour retour menu";
+                        QuestProgressTracker.Instance?.NotifyBankAtmBalanceChecked();
                         break;
                     case "D3":
                         AtmState = AtmOSState.DEPOSIT_CASH;

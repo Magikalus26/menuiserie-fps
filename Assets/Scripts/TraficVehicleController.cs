@@ -382,6 +382,7 @@ namespace MenuiserieFPS
             if (IgnitionState == TraficIgnitionState.Acc)
             {
                 IgnitionState = TraficIgnitionState.EngineRunning;
+                QuestProgressTracker.Instance?.NotifyTraficEngineStarted();
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.EngineStarterClip, btnPos, 0.85f);
                 if (_engineAudio != null)
                 {

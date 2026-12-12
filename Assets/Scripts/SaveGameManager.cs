@@ -56,6 +56,20 @@ namespace MenuiserieFPS
         public List<int> unlockedTools = new List<int>();
         public List<SavedMachineEntry> unlockedMachines = new List<SavedMachineEntry>();
         public List<SavedFurnitureEntry> activeFurniture = new List<SavedFurnitureEntry>();
+
+        // Progression reelle du Quest Book & Eau Caravane
+        public List<string> completedQuestIds = new List<string>();
+        public float caravanWaterPercent = 0f;
+        public bool traficEngineStarted = false;
+        public int bricoPinePlanksPicked = 0;
+        public int bricoCheckoutsPaid = 0;
+        public bool paidMaterialsBroughtToWorkshop = false;
+        public int planksCutOnSaw = 0;
+        public int stoolsAssembled = 0;
+        public int boutiqueSalesCompleted = 0;
+        public bool bankAtmBalanceChecked = false;
+        public bool advancedMachinePurchased = false;
+        public bool firstHousePurchased = false;
     }
 
     /// <summary>
@@ -209,6 +223,27 @@ namespace MenuiserieFPS
                 });
             }
 
+            if (DiegeticQuestBook.Instance != null)
+                data.completedQuestIds = DiegeticQuestBook.Instance.ExportCompletedQuestIds();
+
+            if (QuestProgressTracker.Instance != null)
+            {
+                QuestProgressTracker qt = QuestProgressTracker.Instance;
+                data.caravanWaterPercent = CaravaneWaterSystem.Instance != null
+                    ? Mathf.Max(qt.caravanWaterPercent, CaravaneWaterSystem.Instance.WaterLevelPercent)
+                    : qt.caravanWaterPercent;
+                data.traficEngineStarted = qt.traficEngineStarted;
+                data.bricoPinePlanksPicked = qt.bricoPinePlanksPicked;
+                data.bricoCheckoutsPaid = qt.bricoCheckoutsPaid;
+                data.paidMaterialsBroughtToWorkshop = qt.paidMaterialsBroughtToWorkshop;
+                data.planksCutOnSaw = qt.planksCutOnSaw;
+                data.stoolsAssembled = qt.stoolsAssembled;
+                data.boutiqueSalesCompleted = qt.boutiqueSalesCompleted;
+                data.bankAtmBalanceChecked = qt.bankAtmBalanceChecked;
+                data.advancedMachinePurchased = qt.advancedMachinePurchased;
+                data.firstHousePurchased = qt.firstHousePurchased;
+            }
+
             string json = JsonUtility.ToJson(data);
             WriteRawStorage(json);
             LastSavedJson = json;
@@ -261,6 +296,26 @@ namespace MenuiserieFPS
                     van.RefreshVanLabel();
                 }
             }
+
+            if (QuestProgressTracker.Instance != null)
+            {
+                QuestProgressTracker qt = QuestProgressTracker.Instance;
+                qt.caravanWaterPercent = data.caravanWaterPercent;
+                qt.traficEngineStarted = data.traficEngineStarted;
+                qt.bricoPinePlanksPicked = data.bricoPinePlanksPicked;
+                qt.bricoCheckoutsPaid = data.bricoCheckoutsPaid;
+                qt.paidMaterialsBroughtToWorkshop = data.paidMaterialsBroughtToWorkshop;
+                qt.planksCutOnSaw = data.planksCutOnSaw;
+                qt.stoolsAssembled = data.stoolsAssembled;
+                qt.boutiqueSalesCompleted = data.boutiqueSalesCompleted;
+                qt.bankAtmBalanceChecked = data.bankAtmBalanceChecked;
+                qt.advancedMachinePurchased = data.advancedMachinePurchased;
+                qt.firstHousePurchased = data.firstHousePurchased;
+            }
+            if (CaravaneWaterSystem.Instance != null)
+                CaravaneWaterSystem.Instance.SetWaterLevelFromSave(data.caravanWaterPercent);
+            if (DiegeticQuestBook.Instance != null)
+                DiegeticQuestBook.Instance.ImportCompletedQuestIds(data.completedQuestIds);
 
             return true;
         }

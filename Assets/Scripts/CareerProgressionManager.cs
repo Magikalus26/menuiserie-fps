@@ -162,6 +162,7 @@ namespace MenuiserieFPS
             if (_unlockedMachines.Add(machine))
             {
                 ApplyUnlockStatesToScene();
+                QuestProgressTracker.Instance?.NotifyMachinePurchased(machine);
                 NotifyChanged();
             }
         }
@@ -378,6 +379,7 @@ namespace MenuiserieFPS
             if (!TrySpendCash(price)) return false;
 
             ownedHouseIndex = houseIndex;
+            QuestProgressTracker.Instance?.NotifyHousePurchased(houseIndex);
             SaveCareerToPrefs();
             NotifyChanged();
             return true;

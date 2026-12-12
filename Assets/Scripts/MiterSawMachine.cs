@@ -88,6 +88,7 @@ namespace MenuiserieFPS
 
                 if (_activePiece.Rb != null) _activePiece.Rb.isKinematic = false;
                 _activePiece = null;
+                QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.7f);
             }
         }

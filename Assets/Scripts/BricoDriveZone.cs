@@ -174,6 +174,7 @@ namespace MenuiserieFPS
             }
 
             SpawnDriveBundleOnDock(b.Kind);
+            QuestProgressTracker.Instance?.NotifyBricoPurchasePaid(1);
             if (IsTraficInDriveZone())
             {
                 SetFeedback("LOT LIVRE SUR QUAI DRIVE (PRET POUR TRAFIC) !");
@@ -228,6 +229,9 @@ namespace MenuiserieFPS
                 wc.Data.species = essence;
                 wc.Data.ApplySpeciesMaterial();
             }
+            BricoMerchandiseItem bm = go.GetComponent<BricoMerchandiseItem>() ?? go.AddComponent<BricoMerchandiseItem>();
+            bm.isPaid = true;
+            bm.category = BricoProductCategory.WoodPlank;
             _dockedSpawnedItems.Add(go);
         }
 

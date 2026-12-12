@@ -1067,6 +1067,8 @@ namespace MenuiserieFPS
 
             if (wood != null)
                 wood.HideSnapPreview();
+
+            QuestProgressTracker.Instance?.CheckPaidPlanksInWorkshopZone();
         }
 
         public void ReleaseIfHolding(GameObject target)

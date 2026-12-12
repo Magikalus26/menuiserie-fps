@@ -30,26 +30,26 @@ namespace MenuiserieFPS
         private static AudioClip _scannerBeepClip;
         private static AudioClip _antiTheftAlarmClip;
 
-        public static AudioClip SawLoopClip => _sawLoopClip ??= CreateSawLoopClip();
-        public static AudioClip WoodCutClip => _woodCutClip ??= CreateWoodCutClip();
-        public static AudioClip DrillLoopClip => _drillLoopClip ??= CreateDrillLoopClip();
-        public static AudioClip ScrewClickClip => _screwClickClip ??= CreateClickClip("SFX_ScrewClick", 1400f, 0.06f);
-        public static AudioClip WoodSnapClip => _woodSnapClip ??= CreateWoodThudClip("SFX_WoodSnap", 220f, 0.11f);
-        public static AudioClip SwitchClickClip => _switchClickClip ??= CreateClickClip("SFX_SwitchClick", 750f, 0.05f);
-        public static AudioClip DeliveryChimeClip => _deliveryChimeClip ??= CreateChimeClip();
-        public static AudioClip HammerHitClip => _hammerHitClip ??= CreateWoodThudClip("SFX_HammerHit", 160f, 0.14f);
-        public static AudioClip WoodCrackWarningClip => _woodCrackWarningClip ??= CreateCrackWarningClip();
-        public static AudioClip QuestCelebrationMelodyClip => _questCelebrationMelodyClip ??= CreateQuestCelebrationMelodyClip();
-        public static AudioClip BookPageFlipClip => _bookPageFlipClip ??= CreateBookPageFlipClip();
-        public static AudioClip CarDoorLatchClip => _carDoorLatchClip ??= CreateCarDoorLatchClip();
-        public static AudioClip CardInsertClip => _cardInsertClip ??= CreateCardInsertClip();
-        public static AudioClip EngineStarterClip => _engineStarterClip ??= CreateEngineStarterClip();
-        public static AudioClip EngineIdleLoopClip => _engineIdleLoopClip ??= CreateEngineIdleLoopClip();
-        public static AudioClip RadioStation1ChillClip => _radioStation1ChillClip ??= CreateRadioChillClip();
-        public static AudioClip RadioStation2RockClip => _radioStation2RockClip ??= CreateRadioRockClip();
-        public static AudioClip RadioStation3SynthClip => _radioStation3SynthClip ??= CreateRadioSynthClip();
-        public static AudioClip ScannerBeepClip => _scannerBeepClip ??= CreateScannerBeepClip();
-        public static AudioClip AntiTheftAlarmClip => _antiTheftAlarmClip ??= CreateAntiTheftAlarmClip();
+        public static AudioClip SawLoopClip => _sawLoopClip != null ? _sawLoopClip : (_sawLoopClip = CreateSawLoopClip());
+        public static AudioClip WoodCutClip => _woodCutClip != null ? _woodCutClip : (_woodCutClip = CreateWoodCutClip());
+        public static AudioClip DrillLoopClip => _drillLoopClip != null ? _drillLoopClip : (_drillLoopClip = CreateDrillLoopClip());
+        public static AudioClip ScrewClickClip => _screwClickClip != null ? _screwClickClip : (_screwClickClip = CreateClickClip("SFX_ScrewClick", 1400f, 0.06f));
+        public static AudioClip WoodSnapClip => _woodSnapClip != null ? _woodSnapClip : (_woodSnapClip = CreateWoodThudClip("SFX_WoodSnap", 220f, 0.11f));
+        public static AudioClip SwitchClickClip => _switchClickClip != null ? _switchClickClip : (_switchClickClip = CreateClickClip("SFX_SwitchClick", 750f, 0.05f));
+        public static AudioClip DeliveryChimeClip => _deliveryChimeClip != null ? _deliveryChimeClip : (_deliveryChimeClip = CreateChimeClip());
+        public static AudioClip HammerHitClip => _hammerHitClip != null ? _hammerHitClip : (_hammerHitClip = CreateWoodThudClip("SFX_HammerHit", 160f, 0.14f));
+        public static AudioClip WoodCrackWarningClip => _woodCrackWarningClip != null ? _woodCrackWarningClip : (_woodCrackWarningClip = CreateCrackWarningClip());
+        public static AudioClip QuestCelebrationMelodyClip => _questCelebrationMelodyClip != null ? _questCelebrationMelodyClip : (_questCelebrationMelodyClip = CreateQuestCelebrationMelodyClip());
+        public static AudioClip BookPageFlipClip => _bookPageFlipClip != null ? _bookPageFlipClip : (_bookPageFlipClip = CreateBookPageFlipClip());
+        public static AudioClip CarDoorLatchClip => _carDoorLatchClip != null ? _carDoorLatchClip : (_carDoorLatchClip = CreateCarDoorLatchClip());
+        public static AudioClip CardInsertClip => _cardInsertClip != null ? _cardInsertClip : (_cardInsertClip = CreateCardInsertClip());
+        public static AudioClip EngineStarterClip => _engineStarterClip != null ? _engineStarterClip : (_engineStarterClip = CreateEngineStarterClip());
+        public static AudioClip EngineIdleLoopClip => _engineIdleLoopClip != null ? _engineIdleLoopClip : (_engineIdleLoopClip = CreateEngineIdleLoopClip());
+        public static AudioClip RadioStation1ChillClip => _radioStation1ChillClip != null ? _radioStation1ChillClip : (_radioStation1ChillClip = CreateRadioChillClip());
+        public static AudioClip RadioStation2RockClip => _radioStation2RockClip != null ? _radioStation2RockClip : (_radioStation2RockClip = CreateRadioRockClip());
+        public static AudioClip RadioStation3SynthClip => _radioStation3SynthClip != null ? _radioStation3SynthClip : (_radioStation3SynthClip = CreateRadioSynthClip());
+        public static AudioClip ScannerBeepClip => _scannerBeepClip != null ? _scannerBeepClip : (_scannerBeepClip = CreateScannerBeepClip());
+        public static AudioClip AntiTheftAlarmClip => _antiTheftAlarmClip != null ? _antiTheftAlarmClip : (_antiTheftAlarmClip = CreateAntiTheftAlarmClip());
 
         private static AudioClip CreateSawLoopClip()
         {

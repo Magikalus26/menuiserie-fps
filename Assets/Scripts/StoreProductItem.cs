@@ -85,6 +85,7 @@ namespace MenuiserieFPS
                 slot.NotifyProductTaken(this);
             }
             parentStack = null;
+            QuestProgressTracker.Instance?.NotifyBricoProductPicked(this);
         }
 
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)

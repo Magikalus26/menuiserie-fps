@@ -478,7 +478,8 @@ namespace MenuiserieFPS
                 item.ScannedByCheckout = null;
             }
 
-            // Sauvegarde immediate du nouveau solde & des deblocages
+            // Sauvegarde immediate du nouveau solde & des deblocages + notification Quest Book
+            QuestProgressTracker.Instance?.NotifyBricoPurchasePaid(_scannedItems.Count);
             CareerProgressionManager.Instance?.SaveCareerToPrefs();
             SaveGameManager.Instance?.SaveGame();
 

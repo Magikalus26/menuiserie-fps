@@ -43,6 +43,7 @@ namespace MenuiserieFPS
         private RectTransform _btnOptionsRect;
         private RectTransform _btnQuestBookRect;
         private Image _btnQuestBookImage;
+        private Text _btnQuestBookLabel;
         private RectTransform _careerPillRect;
         private Text _careerPillText;
 
@@ -135,7 +136,21 @@ namespace MenuiserieFPS
             VanController activeVan = VanController.ActiveDrivingVan;
             bool isDriving = (activeTrafic != null && activeTrafic.IsPlayerSeated) || (activeVan != null && activeVan.IsDriving);
             bool questBookOpen = DiegeticQuestBook.Instance != null && DiegeticQuestBook.Instance.IsOpen;
-            bool gameplayActive = (fpsController.GameplayEnabled || isDriving) && !questBookOpen;
+            bool gameplayActive = fpsController.GameplayEnabled || isDriving;
+
+            // Bascule proprement le bouton "LIVRE" entre "LIVRE" (ouvrir) et "FERMER LIVRE" (fermer)
+            // sans jamais figer la camera ni masquer la fermeture tactile !
+            if (_btnQuestBookLabel != null)
+                _btnQuestBookLabel.text = questBookOpen ? "FERMER" : "LIVRE";
+
+            if (questBookOpen)
+            {
+                // Garde le HUD tactile hors-jeu desactive (la couche QuestBookSystem affiche "FERMER LE LIVRE [X]" au premier plan)
+                // tout en permettant un toggle propre sans blocage de camera !
+                SetCanvasVisible(false);
+                ResetTouchState();
+                return;
+            }
 
             SetCanvasVisible(gameplayActive);
             if (!gameplayActive)
@@ -514,8 +529,9 @@ namespace MenuiserieFPS
                     }
                     if (HitTestRect(_btnQuestBookRect, pos))
                     {
+                        ResetTouchState();
                         DiegeticQuestBook.Instance?.ToggleOpen();
-                        continue;
+                        return;
                     }
                     if (HitTestRect(_btnUseToolRect, pos))
                     {
@@ -791,7 +807,7 @@ namespace MenuiserieFPS
             (_btnOptionsRect, _) = CreateAnchoredButton(
                 "Btn_InGameOptions", "OPTIONS", new Vector2(1f, 1f), new Vector2(-68f, -38f), new Vector2(100f, 38f),
                 new Color(0.16f, 0.11f, 0.08f, 0.58f), new Color(0.97f, 0.90f, 0.75f, 0.92f), 17);
-            (_btnQuestBookRect, _) = CreateAnchoredButton(
+            (_btnQuestBookRect, _btnQuestBookLabel) = CreateAnchoredButton(
                 "Btn_QuestBook", "LIVRE", new Vector2(1f, 1f), new Vector2(-176f, -38f), new Vector2(96f, 38f),
                 new Color(0.28f, 0.16f, 0.09f, 0.72f), new Color(0.99f, 0.94f, 0.78f, 0.98f), 17);
             _btnQuestBookImage = _btnQuestBookRect.GetComponent<Image>();
