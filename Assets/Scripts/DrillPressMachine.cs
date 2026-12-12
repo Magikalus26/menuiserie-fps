@@ -140,9 +140,15 @@ namespace MenuiserieFPS
                 if (MountedPiece.Rb != null)
                     MountedPiece.Rb.isKinematic = false;
 
+                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("PerceuseColonne", MountedPiece.pieceType);
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.ScrewClickClip, MountedPiece.transform.position, 0.85f);
                 MountedPiece = null;
             }
+        }
+
+        public void CompleteImmediateForTest()
+        {
+            if (IsDrilling) FinishDrilling();
         }
 
         private void SetupChipsParticles()

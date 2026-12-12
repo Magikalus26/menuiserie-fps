@@ -48,6 +48,8 @@ namespace MenuiserieFPS
                     GameObject[] prefabs = { contreplaquePrefab, verrePrefab, coussinPrefab, boiteCharnieresPrefab };
                     GameObject p = prefabs[Mathf.Clamp(shelf.subIndex, 0, prefabs.Length - 1)];
                     go = InstantiatePrefabOrBox(p, worldPos, new Vector3(0.45f, 0.12f, 0.35f), shelf.previewMaterial);
+                    if (shelf.subIndex == 0 || shelf.subIndex == 1)
+                        addWoodComponent = true;
                     break;
                 }
                 default:
@@ -69,12 +71,23 @@ namespace MenuiserieFPS
 
             if (addWoodComponent)
             {
-                WoodCraftPiece wc = go.GetComponent<WoodCraftPiece>();
-                if (wc != null && wc.Data != null)
+                WoodCraftPiece wc = go.GetComponent<WoodCraftPiece>() ?? go.AddComponent<WoodCraftPiece>();
+                WoodData wd = go.GetComponent<WoodData>() ?? go.AddComponent<WoodData>();
+                if (shelf.category == BricoProductCategory.AdvancedMaterial && shelf.subIndex == 0)
                 {
-                    wc.Data.species = shelf.woodSpecies;
-                    wc.Data.ApplySpeciesMaterial();
+                    wc.pieceType = WoodPieceType.PlaqueContreplaque;
+                    wd.species = WoodSpecies.Contreplaque;
                 }
+                else if (shelf.category == BricoProductCategory.AdvancedMaterial && shelf.subIndex == 1)
+                {
+                    wc.pieceType = WoodPieceType.PlaqueVerre;
+                    wd.species = WoodSpecies.Verre;
+                }
+                else
+                {
+                    wd.species = shelf.woodSpecies;
+                }
+                wd.ApplySpeciesMaterial();
             }
 
             BricoMerchandiseItem merch = go.AddComponent<BricoMerchandiseItem>();

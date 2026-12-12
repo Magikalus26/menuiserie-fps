@@ -3,13 +3,15 @@ using UnityEngine;
 namespace MenuiserieFPS
 {
     /// <summary>
-    /// Degauchisseuse-Raboteuse :
-    /// - En mode Preset Guide : transforme un Bois_Massif_Brut en Planche_Longue (3 cm) ou Poutre_Carree (10 cm).
-    /// - En mode Taille Libre Sur-Mesure : le volant physique (thicknessWheelVisual) permet de regler
-    ///   l'epaisseur de rabotage de 1 cm a 10 cm pour produire des pieces sur-mesure.
+    /// Degauchisseuse-Raboteuse universelle :
+    /// - Transforme un Bois_Massif_Brut en 2 Planche_Longue calibrees ou 1 Poutre_Carree lisse.
+    /// - Rabote et calibre aussi TOUTE piece de bois (PlancheBrute, PoutreBrute, PanneauLarge, etc.)
+    ///   de n'importe quelle essence en ameliorant l'aspect lisse et la valeur marchande.
     /// </summary>
     public class PlanerMachine : MonoBehaviour, IWorkshopMachineInteractable
     {
+        public static PlanerMachine Instance { get; private set; }
+
         [Header("Pieces mobiles & Prefabs de sortie")]
         public Transform cutterShaft; // Raboteuse_Arbre
         public Transform thicknessWheelVisual;
@@ -19,20 +21,23 @@ namespace MenuiserieFPS
 
         [Header("Parametres")]
         [SerializeField] private float shaftSpinSpeed = 2200f;
-        [SerializeField] private float feedDuration = 1.6f;
+        [SerializeField] private float feedDuration = 1.4f;
 
-        public bool OutputAsBeam { get; private set; } // false = Planche_Longue, true = Poutre_Carree
+        public bool OutputAsBeam { get; private set; }
         public bool IsRunning { get; private set; }
         public bool IsPlaning { get; private set; }
+        public bool IsBlueprintGuided { get; private set; }
 
         private WoodCraftPiece _activeRawPiece;
         private float _feedTimer;
         private Quaternion _wheelBaseRot;
         private AudioSource _audioSource;
         private ParticleSystem _shavingsVfx;
+        private GameObject _guideBar;
 
         private void Awake()
         {
+            Instance = this;
             if (cutterShaft == null) cutterShaft = FindDeepChild(transform, "Raboteuse_Arbre");
             if (thicknessWheelVisual != null)
                 _wheelBaseRot = thicknessWheelVisual.localRotation;
@@ -44,6 +49,7 @@ namespace MenuiserieFPS
             _audioSource.playOnAwake = false;
 
             SetupShavingsParticles();
+            BuildGuideBar();
         }
 
         private void Start()
@@ -55,8 +61,24 @@ namespace MenuiserieFPS
 
         private void OnDestroy()
         {
+            if (Instance == this) Instance = null;
             if (WoodCuttingSettings.Instance != null)
                 WoodCuttingSettings.Instance.OnSettingsChanged -= UpdateModeLabel;
+        }
+
+        public void SetBlueprintGuidance(bool active, bool asBeam = false)
+        {
+            IsBlueprintGuided = active;
+            if (active) OutputAsBeam = asBeam;
+            if (_guideBar != null) _guideBar.SetActive(active);
+            UpdateModeLabel();
+        }
+
+        private static bool IsPlaneable(WoodCraftPiece piece)
+        {
+            if (piece == null || piece.IsSnapped) return false;
+            if (piece.Data != null && piece.Data.species == WoodSpecies.Verre) return false;
+            return true;
         }
 
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
@@ -67,16 +89,16 @@ namespace MenuiserieFPS
             if (actionTag == "thickness")
             {
                 if (!freeMode) return "MODE PRESET (OPTIONS)";
-                return $"EPAISSEUR : {Mathf.RoundToInt(settings.freePlanerThicknessCm)} cm";
+                return $"EPAISSEUR : {Mathf.RoundToInt(settings.freePlanerThicknessCm)} cm [E]";
             }
-            if (actionTag == "mode") return OutputAsBeam ? "SORTIE : POUTRE" : "SORTIE : PLANCHE";
-            if (heldWood != null && heldWood.pieceType == WoodPieceType.BoisMassifBrut)
+            if (actionTag == "mode") return OutputAsBeam ? "SORTIE : POUTRE [E]" : "SORTIE : 2x PLANCHES [E]";
+            if (heldWood != null && IsPlaneable(heldWood))
             {
-                if (freeMode)
-                    return $"RABOTER ({Mathf.RoundToInt(settings.freePlanerThicknessCm)} cm)";
-                return OutputAsBeam ? "RABOTER -> POUTRE" : "RABOTER -> PLANCHE";
+                if (heldWood.pieceType == WoodPieceType.BoisMassifBrut)
+                    return OutputAsBeam ? "RABOTER MASSIF -> POUTRE [E]" : "RABOTER MASSIF -> 2x PLANCHES [E]";
+                return $"RABOTER & CALIBRER {heldWood.GetDisplayLabel().ToUpperInvariant()} [E]";
             }
-            return IsRunning ? "ARRETER RABOT" : "ALLUMER RABOT";
+            return IsRunning ? "ARRETER RABOTEUSE [E]" : "ALLUMER RABOTEUSE [E]";
         }
 
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
@@ -91,7 +113,7 @@ namespace MenuiserieFPS
                 }
                 else
                 {
-                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.5f);
+                    ToggleOutputMode();
                 }
                 return true;
             }
@@ -102,7 +124,7 @@ namespace MenuiserieFPS
                 return true;
             }
 
-            if (heldWood != null && heldWood.pieceType == WoodPieceType.BoisMassifBrut && !IsPlaning)
+            if (heldWood != null && IsPlaneable(heldWood) && !IsPlaning)
             {
                 StartPlaning(player, heldWood);
                 return true;
@@ -137,8 +159,7 @@ namespace MenuiserieFPS
 
         public void StartPlaning(FPSInteractionController player, WoodCraftPiece rawPiece)
         {
-            if (rawPiece == null || IsPlaning) return;
-            if (rawPiece.pieceType != WoodPieceType.BoisMassifBrut) return;
+            if (rawPiece == null || IsPlaning || !IsPlaneable(rawPiece)) return;
 
             player?.ReleaseIfHolding(rawPiece.gameObject);
             if (!IsRunning) SetRunning(true);
@@ -188,37 +209,58 @@ namespace MenuiserieFPS
             IsPlaning = false;
             if (_shavingsVfx != null) _shavingsVfx.Stop(true, ParticleSystemStopBehavior.StopEmitting);
 
-            GameObject outPrefab = OutputAsBeam ? poutreCarreePrefab : plancheLonguePrefab;
-            if (_activeRawPiece != null && outPrefab != null)
+            if (_activeRawPiece == null) return;
+
+            WoodData srcData = _activeRawPiece.GetComponent<WoodData>();
+            WoodCuttingSettings settings = WoodCuttingSettings.Instance;
+            bool freeMode = settings != null && settings.currentMode == WoodCuttingMode.TailleLibre;
+
+            if (_activeRawPiece.pieceType == WoodPieceType.BoisMassifBrut)
             {
-                WoodData srcData = _activeRawPiece.GetComponent<WoodData>();
-                Vector3 outPos = transform.TransformPoint(new Vector3(0.45f, 0.94f, 0f));
-
-                GameObject result = Instantiate(outPrefab, outPos, transform.rotation);
-                result.name = outPrefab.name;
-
-                WoodData dstData = result.GetComponent<WoodData>() ?? result.AddComponent<WoodData>();
-                if (srcData != null) dstData.CopyMetadataFrom(srcData);
-                dstData.AdvanceState(WoodState.Rabote);
-
-                // En mode Taille Libre Sur-Mesure : applique l'epaisseur de rabotage (1 cm a 10 cm)
-                WoodCuttingSettings settings = WoodCuttingSettings.Instance;
-                if (settings != null && settings.currentMode == WoodCuttingMode.TailleLibre)
+                GameObject outPrefab = OutputAsBeam ? poutreCarreePrefab : plancheLonguePrefab;
+                int count = OutputAsBeam ? 1 : 2; // Un bois massif donne 2 planches calibrees ou 1 poutre!
+                if (outPrefab != null)
                 {
-                    float targetCm = Mathf.Clamp(settings.freePlanerThicknessCm, 1f, 10f);
-                    float baseCm = OutputAsBeam ? 10f : 3f;
-                    float scaleY = targetCm / baseCm;
-                    Vector3 ls = result.transform.localScale;
-                    result.transform.localScale = new Vector3(ls.x, ls.y * scaleY, ls.z);
-                    dstData.isCustomSized = true;
-                    dstData.customThicknessCm = targetCm;
-                    result.name = $"{outPrefab.name}_{Mathf.RoundToInt(targetCm)}cm";
-                }
+                    for (int i = 0; i < count; i++)
+                    {
+                        Vector3 outPos = transform.TransformPoint(new Vector3(0.45f, 0.94f + i * 0.045f, (i - (count - 1) * 0.5f) * 0.16f));
+                        GameObject result = Instantiate(outPrefab, outPos, transform.rotation);
+                        result.name = $"{outPrefab.name}_Rabote_{i + 1}";
 
-                Destroy(_activeRawPiece.gameObject);
-                _activeRawPiece = null;
-                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, outPos, 0.8f);
+                        WoodData dstData = result.GetComponent<WoodData>();
+                        if (dstData == null) dstData = result.AddComponent<WoodData>();
+                        if (srcData != null) dstData.CopyMetadataFrom(srcData);
+                        dstData.AdvanceState(WoodState.Rabote);
+
+                        if (freeMode)
+                        {
+                            float targetCm = Mathf.Clamp(settings.freePlanerThicknessCm, 1f, 10f);
+                            float baseCm = OutputAsBeam ? 10f : 3f;
+                            Vector3 ls = result.transform.localScale;
+                            result.transform.localScale = new Vector3(ls.x, ls.y * (targetCm / baseCm), ls.z);
+                            dstData.isCustomSized = true;
+                            dstData.customThicknessCm = targetCm;
+                        }
+                    }
+                    Destroy(_activeRawPiece.gameObject);
+                }
             }
+            else
+            {
+                // Toute autre planche/poutre/panneau est calibree & lissee sur place!
+                WoodData wd = srcData != null ? srcData : _activeRawPiece.gameObject.AddComponent<WoodData>();
+                wd.AdvanceState(WoodState.Rabote);
+                if (freeMode)
+                {
+                    wd.isCustomSized = true;
+                    wd.customThicknessCm = Mathf.Clamp(settings.freePlanerThicknessCm, 1f, 10f);
+                }
+                if (_activeRawPiece.Rb != null) _activeRawPiece.Rb.isKinematic = false;
+            }
+
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, transform.position, 0.8f);
+            BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("Raboteuse", OutputAsBeam ? WoodPieceType.PoutreCarree : WoodPieceType.PlancheLongue);
+            _activeRawPiece = null;
         }
 
         public void UpdateModeLabel()
@@ -228,17 +270,34 @@ namespace MenuiserieFPS
             float thicknessCm = settings != null ? settings.freePlanerThicknessCm : 3f;
 
             if (thicknessWheelVisual != null)
-            {
                 thicknessWheelVisual.localRotation = _wheelBaseRot * Quaternion.Euler(0f, 0f, -thicknessCm * 36f);
-            }
 
             if (modeLabelMesh != null)
             {
+                string tag = IsBlueprintGuided ? " [PLAN]" : "";
                 if (freeMode)
-                    modeLabelMesh.text = $"RABOTEUSE (LIBRE)\nEP : {Mathf.RoundToInt(thicknessCm)} cm";
+                    modeLabelMesh.text = $"RABOTEUSE{tag}\nEP : {Mathf.RoundToInt(thicknessCm)} cm";
                 else
-                    modeLabelMesh.text = OutputAsBeam ? "RABOTEUSE\n-> POUTRE" : "RABOTEUSE\n-> PLANCHE";
+                    modeLabelMesh.text = OutputAsBeam ? $"RABOTEUSE{tag}\n-> POUTRE" : $"RABOTEUSE{tag}\n-> 2x PLANCHES";
             }
+        }
+
+        private void BuildGuideBar()
+        {
+            _guideBar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _guideBar.name = "PlanerBlueprintGuide";
+            Destroy(_guideBar.GetComponent<Collider>());
+            _guideBar.transform.SetParent(transform, false);
+            _guideBar.transform.localPosition = new Vector3(0f, 0.92f, 0f);
+            _guideBar.transform.localScale = new Vector3(1.10f, 0.006f, 0.28f);
+            Shader s = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (s != null)
+            {
+                Material m = new Material(s) { enableInstancing = true };
+                m.SetColor("_BaseColor", new Color(0.20f, 0.95f, 0.55f, 0.55f));
+                _guideBar.GetComponent<Renderer>().sharedMaterial = m;
+            }
+            _guideBar.SetActive(false);
         }
 
         private void SetupShavingsParticles()
@@ -252,7 +311,7 @@ namespace MenuiserieFPS
             var main = _shavingsVfx.main;
             main.playOnAwake = false;
             main.loop = true;
-            main.maxParticles = 28; // <= 30 max iPhone 16e
+            main.maxParticles = 28;
             main.startLifetime = 0.45f;
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 1.8f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.024f);

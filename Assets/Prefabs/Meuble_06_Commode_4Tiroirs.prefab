@@ -1,0 +1,347 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &9033167196254477243
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      propertyPath: m_Name
+      value: Meuble_06_Commode_4Tiroirs
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 380406981232364654}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4174005476790756905}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8686602233933168054}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2004423846981799203}
+    - targetCorrespondingSourceObject: {fileID: -7944380114826823325, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7983256760002840749}
+    - targetCorrespondingSourceObject: {fileID: -7944380114826823325, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2987739038236894002}
+    - targetCorrespondingSourceObject: {fileID: 1391518956467455586, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1495599022265589080}
+    - targetCorrespondingSourceObject: {fileID: 1391518956467455586, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6653513399796599680}
+    - targetCorrespondingSourceObject: {fileID: -3751505864016573515, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1856535365674958383}
+    - targetCorrespondingSourceObject: {fileID: -3751505864016573515, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5568838495503202942}
+    - targetCorrespondingSourceObject: {fileID: -3481573523889716989, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1684039836093925534}
+    - targetCorrespondingSourceObject: {fileID: -3481573523889716989, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2379230473294016828}
+  m_SourcePrefab: {fileID: 100100000, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+--- !u!1 &3671197749653772984 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: -3481573523889716989, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+  m_PrefabInstance: {fileID: 9033167196254477243}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &1684039836093925534
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3671197749653772984}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.86, y: 0.17, z: 0.12}
+  m_Center: {x: 0, y: 0, z: -0.1845}
+--- !u!114 &2379230473294016828
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3671197749653772984}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fea9aaa36d3f8e141a89e5cb06cb15ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.ArticulatedFurnitureDrawer
+  openLocalOffset: {x: 0, y: 0, z: -0.26}
+  slideSpeed: 7.5
+  drawerLabel: TIROIR COMMODE 4
+--- !u!1 &3941697506568228878 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: -3751505864016573515, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+  m_PrefabInstance: {fileID: 9033167196254477243}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &1856535365674958383
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3941697506568228878}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.86, y: 0.17, z: 0.12}
+  m_Center: {x: 0, y: 0, z: -0.1845}
+--- !u!114 &5568838495503202942
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3941697506568228878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fea9aaa36d3f8e141a89e5cb06cb15ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.ArticulatedFurnitureDrawer
+  openLocalOffset: {x: 0, y: 0, z: -0.26}
+  slideSpeed: 7.5
+  drawerLabel: TIROIR COMMODE 3
+--- !u!1 &7846297309626524376 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: -7944380114826823325, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+  m_PrefabInstance: {fileID: 9033167196254477243}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &7983256760002840749
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7846297309626524376}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.86, y: 0.17, z: 0.12}
+  m_Center: {x: 0, y: 0, z: -0.1845}
+--- !u!114 &2987739038236894002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7846297309626524376}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fea9aaa36d3f8e141a89e5cb06cb15ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.ArticulatedFurnitureDrawer
+  openLocalOffset: {x: 0, y: 0, z: -0.26}
+  slideSpeed: 7.5
+  drawerLabel: TIROIR COMMODE 1
+--- !u!1 &7931941387866643929 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1391518956467455586, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+  m_PrefabInstance: {fileID: 9033167196254477243}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &1495599022265589080
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7931941387866643929}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.86, y: 0.17, z: 0.12}
+  m_Center: {x: 0, y: 0, z: -0.1845}
+--- !u!114 &6653513399796599680
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7931941387866643929}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fea9aaa36d3f8e141a89e5cb06cb15ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.ArticulatedFurnitureDrawer
+  openLocalOffset: {x: 0, y: 0, z: -0.26}
+  slideSpeed: 7.5
+  drawerLabel: TIROIR COMMODE 2
+--- !u!1 &8186744113722861290 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 08c8b5a4b61f0734ab7665db1f7d3d66, type: 3}
+  m_PrefabInstance: {fileID: 9033167196254477243}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &380406981232364654
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8186744113722861290}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 0.94, z: 0.52}
+  m_Center: {x: 0, y: 0.47, z: 0}
+--- !u!54 &4174005476790756905
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8186744113722861290}
+  serializedVersion: 5
+  m_Mass: 16
+  m_LinearDamping: 1.1
+  m_AngularDamping: 1.4
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
+--- !u!114 &8686602233933168054
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8186744113722861290}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf2c921c51cb8134888b361fd9f07e22, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.FinishedFurniture
+  furnitureName: 06. Commode 4 Tiroirs
+  furnitureCatalogId: Meuble_06_Commode_4Tiroirs
+  primarySpecies: 0
+  saleValue: 540
+  isDelivered: 0
+  finishState: 3
+  qualityMultiplier: 1
+  wasSandedBeforeVarnish: 1
+  varnishProgress: 0
+  isVarnished: 0
+--- !u!114 &2004423846981799203
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8186744113722861290}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f84ae0cdcea1494d928c19be5c4e74a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.DiegeticHighlight
+  highlightEmission: {r: 0.22, g: 0.18, b: 0.08, a: 1}

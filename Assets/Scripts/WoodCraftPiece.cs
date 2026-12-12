@@ -5,54 +5,71 @@ namespace MenuiserieFPS
 {
     public enum WoodPieceType
     {
-        PlancheBrute,
-        DemiPlanche,
-        PoutreBrute,
-        DemiPoutre,
-        BoisMassifBrut,
-        PoutreCarree,
-        PlancheLongue,
-        PanneauLarge,
-        PiedTourneRond
+        PlancheBrute = 0,
+        DemiPlanche = 1,
+        PoutreBrute = 2,
+        DemiPoutre = 3,
+        BoisMassifBrut = 4,
+        PoutreCarree = 5,
+        PlancheLongue = 6,
+        PanneauLarge = 7,
+        PiedTourneRond = 8,
+        Tasseau = 9,
+        Traverse = 10,
+        Tablette = 11,
+        BarreauTourne = 12,
+        PlaqueContreplaque = 13,
+        PlaqueVerre = 14,
+        PlateauMoule = 15
     }
 
     /// <summary>
-    /// Piece de bois manipulable dans l'atelier, compatible avec les 5 machines
-    /// et les 3 plans d'assemblage (Tabouret, Table Basse Sculptee, Commode/Etagere Massive).
+    /// Categorie fonctionnelle de piece pour le guidage par plan et l'assemblage des 10 meubles.
+    /// Permet une compatibilite fluide de toutes les essences et formats sans blocage inutile.
     /// </summary>
+    public enum CraftPartCategory
+    {
+        PlancheOuPanneau = 0, // PlancheBrute, PlancheLongue, DemiPlanche, PanneauLarge, PlaqueContreplaque, PlateauMoule, Tablette
+        PoutreOuPied = 1,     // PoutreBrute, PoutreCarree, DemiPoutre, Tasseau, PiedTourneRond, BarreauTourne
+        TraverseOuLatte = 2,  // Traverse, Tasseau, DemiPlanche, PlancheLongue, DemiPoutre
+        PieceTournee = 3,     // PiedTourneRond, BarreauTourne (ou Poutre/Tasseau accepte en mode libre)
+        PanneauLargeOuCP = 4, // PanneauLarge, PlaqueContreplaque, Tablette, PlancheLongue, PlateauMoule
+        PlaqueDeVerre = 5,    // PlaqueVerre (ou WoodSpecies.Verre)
+        BoisMassif = 6        // BoisMassifBrut
+    }
+
+    /// <summary>
+    /// Piece de bois ou panneau manipulable physiquement (saisie, coupe multi-etapes, rabotage,
+    /// tournage, CNC, percage, poncage, collage et assemblage sur etabli).
+    /// </summary>
+    [RequireComponent(typeof(Rigidbody))]
     public class WoodCraftPiece : MonoBehaviour
     {
-        [Header("Identite de la piece")]
-        public WoodPieceType pieceType = WoodPieceType.PlancheBrute;
+        public static readonly List<WoodCraftPiece> ActivePieces = new List<WoodCraftPiece>();
 
-        [Header("Parametres d'assemblage")]
-        [SerializeField] private float snapSearchRadius = 0.80f;
+        public WoodPieceType pieceType = WoodPieceType.PlancheBrute;
+        public string shapedProfileTag = "";
+        public bool isHeld;
+        public StoolAssembly CurrentAssembly { get; set; }
+        public WoodStorageRack CurrentRack { get; set; }
+        public int AssignedSlotIndex { get; set; } = -1;
+        public bool IsSnapped => CurrentAssembly != null;
 
         public Rigidbody Rb { get; private set; }
         public WoodData Data { get; private set; }
-        public bool IsSnapped => CurrentAssembly != null;
-        public StoolAssembly CurrentAssembly { get; internal set; }
-        public WoodStorageRack CurrentRack { get; internal set; }
-        public int AssignedSlotIndex { get; internal set; } = -1;
 
-        private GameObject _ghostPreview;
-        private StoolAssembly _candidateAssembly;
-        private WoodCraftPiece _candidateAnchorPiece;
-        private FurnitureRecipeType _candidateRecipe;
-        private int _candidateSlotIndex = -1;
-        private Vector3 _candidateWorldPos;
-        private Quaternion _candidateWorldRot;
+        [Header("Parametres d'aimantation")]
+        [SerializeField] private float snapSearchRadius = 0.55f;
 
-        private static Material _sharedGhostMaterial;
-        private static readonly List<WoodCraftPiece> ActivePieces = new List<WoodCraftPiece>();
+        private bool _blueprintHighlighted;
+        private MaterialPropertyBlock _haloMpb;
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         private void Awake()
         {
             Rb = GetComponent<Rigidbody>();
             Data = GetComponent<WoodData>();
-            if (Data == null)
-                Data = gameObject.AddComponent<WoodData>();
-
+            if (Data == null) Data = gameObject.AddComponent<WoodData>();
             if (GetComponent<DiegeticHighlight>() == null)
                 gameObject.AddComponent<DiegeticHighlight>();
         }
@@ -66,159 +83,262 @@ namespace MenuiserieFPS
         private void OnDisable()
         {
             ActivePieces.Remove(this);
-            HideSnapPreview();
         }
 
-        public bool IsAssemblable =>
-            pieceType == WoodPieceType.DemiPlanche
-            || pieceType == WoodPieceType.DemiPoutre
-            || pieceType == WoodPieceType.PanneauLarge
-            || pieceType == WoodPieceType.PiedTourneRond
-            || pieceType == WoodPieceType.PlancheLongue
-            || pieceType == WoodPieceType.PoutreCarree;
+        public bool MatchesCategory(CraftPartCategory cat)
+        {
+            if (Data != null && Data.species == WoodSpecies.Verre)
+                return cat == CraftPartCategory.PlaqueDeVerre;
+
+            switch (cat)
+            {
+                case CraftPartCategory.PlaqueDeVerre:
+                    return pieceType == WoodPieceType.PlaqueVerre
+                        || (Data != null && Data.species == WoodSpecies.Verre);
+
+                case CraftPartCategory.PieceTournee:
+                    return pieceType == WoodPieceType.PiedTourneRond
+                        || pieceType == WoodPieceType.BarreauTourne
+                        || (Data != null && Data.isTurned);
+
+                case CraftPartCategory.PanneauLargeOuCP:
+                    return pieceType == WoodPieceType.PanneauLarge
+                        || pieceType == WoodPieceType.PlaqueContreplaque
+                        || pieceType == WoodPieceType.PlateauMoule
+                        || pieceType == WoodPieceType.Tablette
+                        || pieceType == WoodPieceType.PlancheLongue
+                        || pieceType == WoodPieceType.PlancheBrute
+                        || pieceType == WoodPieceType.DemiPlanche;
+
+                case CraftPartCategory.PlancheOuPanneau:
+                    return pieceType == WoodPieceType.PlancheBrute
+                        || pieceType == WoodPieceType.PlancheLongue
+                        || pieceType == WoodPieceType.DemiPlanche
+                        || pieceType == WoodPieceType.PanneauLarge
+                        || pieceType == WoodPieceType.PlaqueContreplaque
+                        || pieceType == WoodPieceType.PlateauMoule
+                        || pieceType == WoodPieceType.Tablette
+                        || pieceType == WoodPieceType.BoisMassifBrut;
+
+                case CraftPartCategory.PoutreOuPied:
+                    return pieceType == WoodPieceType.PoutreBrute
+                        || pieceType == WoodPieceType.PoutreCarree
+                        || pieceType == WoodPieceType.DemiPoutre
+                        || pieceType == WoodPieceType.Tasseau
+                        || pieceType == WoodPieceType.PiedTourneRond
+                        || pieceType == WoodPieceType.BarreauTourne
+                        || pieceType == WoodPieceType.Traverse;
+
+                case CraftPartCategory.TraverseOuLatte:
+                    return pieceType == WoodPieceType.Traverse
+                        || pieceType == WoodPieceType.Tasseau
+                        || pieceType == WoodPieceType.DemiPlanche
+                        || pieceType == WoodPieceType.PlancheLongue
+                        || pieceType == WoodPieceType.DemiPoutre
+                        || pieceType == WoodPieceType.Tablette;
+
+                case CraftPartCategory.BoisMassif:
+                    return pieceType == WoodPieceType.BoisMassifBrut;
+
+                default:
+                    return true;
+            }
+        }
+
+        public string GetDisplayLabel()
+        {
+            string typeName;
+            switch (pieceType)
+            {
+                case WoodPieceType.PlancheBrute: typeName = "Planche"; break;
+                case WoodPieceType.DemiPlanche: typeName = "Demi-Planche"; break;
+                case WoodPieceType.PoutreBrute: typeName = "Poutre"; break;
+                case WoodPieceType.DemiPoutre: typeName = "Demi-Poutre"; break;
+                case WoodPieceType.BoisMassifBrut: typeName = "Bois Massif Brut"; break;
+                case WoodPieceType.PoutreCarree: typeName = "Poutre Carree"; break;
+                case WoodPieceType.PlancheLongue: typeName = "Planche Longue"; break;
+                case WoodPieceType.PanneauLarge: typeName = "Panneau Large"; break;
+                case WoodPieceType.PiedTourneRond: typeName = "Pied Tourne"; break;
+                case WoodPieceType.Tasseau: typeName = "Tasseau"; break;
+                case WoodPieceType.Traverse: typeName = string.IsNullOrEmpty(shapedProfileTag) ? "Traverse" : shapedProfileTag; break;
+                case WoodPieceType.Tablette: typeName = "Tablette"; break;
+                case WoodPieceType.BarreauTourne: typeName = "Barreau Tourne"; break;
+                case WoodPieceType.PlaqueContreplaque: typeName = "Contreplaque"; break;
+                case WoodPieceType.PlaqueVerre: typeName = "Plaque Verre"; break;
+                case WoodPieceType.PlateauMoule: typeName = "Plateau Moule"; break;
+                default: typeName = pieceType.ToString(); break;
+            }
+            string sp = Data != null ? WoodData.GetDisplayName(Data.species) : "Pin";
+            return $"{typeName} ({sp})";
+        }
+
+        /// <summary>
+        /// Applique ou retire une surbrillance douce GPU-instanced (zero surcout mobile iPhone 16e)
+        /// utilisee par BlueprintGuidanceSystem pour indiquer les materiaux requis du plan actif.
+        /// </summary>
+        public void SetBlueprintGlow(bool active, Color glowColor)
+        {
+            if (_blueprintHighlighted == active && !active) return;
+            _blueprintHighlighted = active;
+
+            if (_haloMpb == null) _haloMpb = new MaterialPropertyBlock();
+            MeshRenderer[] renderers = GetComponentsInChildren<MeshRenderer>(false);
+            Color em = active ? glowColor : Color.black;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                MeshRenderer mr = renderers[i];
+                if (mr == null) continue;
+                mr.GetPropertyBlock(_haloMpb);
+                _haloMpb.SetColor(EmissionColorId, em);
+                mr.SetPropertyBlock(_haloMpb);
+            }
+        }
+
+        public bool CanSnapAssemble()
+        {
+            return !IsSnapped && (
+                pieceType == WoodPieceType.DemiPlanche
+                || pieceType == WoodPieceType.DemiPoutre
+                || pieceType == WoodPieceType.PanneauLarge
+                || pieceType == WoodPieceType.PiedTourneRond
+                || pieceType == WoodPieceType.PlancheLongue
+                || pieceType == WoodPieceType.PoutreCarree);
+        }
+
+        public bool TryFindSnapTarget(
+            Vector3 probePos,
+            out Vector3 snapPos,
+            out Quaternion snapRot,
+            out StoolAssembly targetAssembly,
+            out WoodCraftPiece anchorPiece,
+            out FurnitureRecipeType resolvedRecipe,
+            out int targetSlot)
+        {
+            snapPos = probePos;
+            snapRot = transform.rotation;
+            targetAssembly = null;
+            anchorPiece = null;
+            resolvedRecipe = FurnitureRecipeType.Tabouret;
+            targetSlot = -1;
+
+            if (!CanSnapAssemble()) return false;
+
+            float bestDist = snapSearchRadius;
+
+            for (int i = 0; i < StoolAssembly.ActiveAssemblies.Count; i++)
+            {
+                StoolAssembly assembly = StoolAssembly.ActiveAssemblies[i];
+                if (assembly == null || assembly.IsCompleted) continue;
+
+                if (assembly.TryFindBestOpenSlot(this, probePos, bestDist, out int slotIdx, out Vector3 sPos, out Quaternion sRot, out float dist))
+                {
+                    bestDist = dist;
+                    targetAssembly = assembly;
+                    anchorPiece = null;
+                    resolvedRecipe = assembly.RecipeType;
+                    targetSlot = slotIdx;
+                    snapPos = sPos;
+                    snapRot = sRot;
+                }
+            }
+
+            if (targetAssembly != null) return true;
+
+            for (int i = 0; i < ActivePieces.Count; i++)
+            {
+                WoodCraftPiece other = ActivePieces[i];
+                if (other == null || other == this || other.isHeld || other.IsSnapped) continue;
+
+                if (!StoolAssembly.TryResolveRecipeFromPair(other, this, out FurnitureRecipeType recipe, out int candidateSlot))
+                    continue;
+
+                float d = Vector3.Distance(probePos, other.transform.position);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    anchorPiece = other;
+                    resolvedRecipe = recipe;
+                    targetSlot = candidateSlot;
+                    StoolAssembly.ComputeSlotTransformFromAnchor(
+                        recipe, other.transform.position, other.transform.rotation, targetSlot,
+                        out snapPos, out snapRot);
+                }
+            }
+
+            return anchorPiece != null;
+        }
+
+        private GameObject _snapPreviewGhost;
 
         public void UpdateSnapPreview()
         {
-            if (!IsAssemblable || IsSnapped)
+            if (!CanSnapAssemble())
             {
                 HideSnapPreview();
                 return;
             }
-
-            _candidateAssembly = null;
-            _candidateAnchorPiece = null;
-            _candidateSlotIndex = -1;
-
-            float bestDist = snapSearchRadius;
-
-            // 1. Chercher un assemblage existant compatible (Tabouret, Table Basse ou Commode Massive)
-            foreach (StoolAssembly assembly in StoolAssembly.ActiveAssemblies)
+            if (TryFindSnapTarget(transform.position, out Vector3 snapPos, out Quaternion snapRot, out _, out _, out _, out _))
             {
-                if (assembly == null || assembly.IsCompleted) continue;
-
-                if (assembly.TryFindBestOpenSlot(this, transform.position, bestDist,
-                    out int slotIdx, out Vector3 worldPos, out Quaternion worldRot, out float dist))
+                if (_snapPreviewGhost == null)
                 {
-                    bestDist = dist;
-                    _candidateAssembly = assembly;
-                    _candidateAnchorPiece = null;
-                    _candidateRecipe = assembly.RecipeType;
-                    _candidateSlotIndex = slotIdx;
-                    _candidateWorldPos = worldPos;
-                    _candidateWorldRot = worldRot;
+                    _snapPreviewGhost = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    _snapPreviewGhost.name = "WoodSnapPreviewGhost";
+                    Destroy(_snapPreviewGhost.GetComponent<Collider>());
+                    Shader s = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                    if (s != null)
+                    {
+                        Material m = new Material(s) { enableInstancing = true };
+                        m.SetColor("_BaseColor", new Color(0.22f, 0.96f, 0.50f, 0.45f));
+                        _snapPreviewGhost.GetComponent<Renderer>().sharedMaterial = m;
+                    }
+                    BoxCollider bc = GetComponent<BoxCollider>();
+                    _snapPreviewGhost.transform.localScale = bc != null ? bc.size : new Vector3(0.4f, 0.05f, 0.15f);
                 }
+                _snapPreviewGhost.SetActive(true);
+                _snapPreviewGhost.transform.SetPositionAndRotation(snapPos, snapRot);
             }
-
-            // 2. Sinon, chercher une piece ancre libre pour demarrer l'une des 3 recettes
-            if (_candidateAssembly == null)
-            {
-                foreach (WoodCraftPiece other in ActivePieces)
-                {
-                    if (other == null || other == this || other.IsSnapped) continue;
-
-                    if (!StoolAssembly.TryResolveRecipeFromPair(other, this, out FurnitureRecipeType recipe, out int targetSlot))
-                        continue;
-
-                    float dist = Vector3.Distance(transform.position, other.transform.position);
-                    if (dist > bestDist) continue;
-
-                    StoolAssembly.ComputeSlotTransformFromAnchor(
-                        recipe, other.transform.position, other.transform.rotation, targetSlot,
-                        out Vector3 slotPos, out Quaternion slotRot);
-
-                    bestDist = dist;
-                    _candidateAnchorPiece = other;
-                    _candidateRecipe = recipe;
-                    _candidateSlotIndex = targetSlot;
-                    _candidateWorldPos = slotPos;
-                    _candidateWorldRot = slotRot;
-                }
-            }
-
-            if (_candidateSlotIndex >= 0)
-                ShowSnapPreview(_candidateWorldPos, _candidateWorldRot);
             else
-                HideSnapPreview();
-        }
-
-        public bool TryCommitSnap(GameObject screwPrefab)
-        {
-            if (_candidateSlotIndex < 0)
             {
                 HideSnapPreview();
-                return false;
             }
-
-            StoolAssembly targetAssembly = _candidateAssembly;
-            if (targetAssembly == null && _candidateAnchorPiece != null)
-            {
-                targetAssembly = StoolAssembly.CreateFromAnchor(_candidateAnchorPiece, _candidateRecipe, screwPrefab);
-            }
-
-            bool snapped = false;
-            if (targetAssembly != null)
-                snapped = targetAssembly.AttachPiece(this, _candidateSlotIndex);
-
-            HideSnapPreview();
-            return snapped;
         }
 
         public void HideSnapPreview()
         {
-            if (_ghostPreview != null)
-                _ghostPreview.SetActive(false);
-
-            _candidateAssembly = null;
-            _candidateAnchorPiece = null;
-            _candidateSlotIndex = -1;
+            if (_snapPreviewGhost != null)
+                _snapPreviewGhost.SetActive(false);
         }
 
-        private void ShowSnapPreview(Vector3 worldPos, Quaternion worldRot)
+        public bool TryCommitSnap(GameObject screwPrefab)
         {
-            if (_ghostPreview == null)
-                _ghostPreview = CreateGhostVisual();
-
-            _ghostPreview.SetActive(true);
-            _ghostPreview.transform.SetPositionAndRotation(worldPos, worldRot);
+            HideSnapPreview();
+            return TryCommitSnap(transform.position, screwPrefab);
         }
 
-        private GameObject CreateGhostVisual()
+        public bool TryCommitSnap(Vector3 probePos, GameObject screwPrefab)
         {
-            GameObject ghost = new GameObject($"{name}_SnapPreview");
-            MeshFilter srcFilter = GetComponentInChildren<MeshFilter>();
-            if (srcFilter != null && srcFilter.sharedMesh != null)
+            if (!TryFindSnapTarget(
+                probePos, out _, out _,
+                out StoolAssembly existingAssembly,
+                out WoodCraftPiece anchorPiece,
+                out FurnitureRecipeType recipe,
+                out int slotIdx))
             {
-                MeshFilter mf = ghost.AddComponent<MeshFilter>();
-                mf.sharedMesh = srcFilter.sharedMesh;
-                MeshRenderer mr = ghost.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = GetGhostMaterial();
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                ghost.transform.localScale = srcFilter.transform.lossyScale;
+                return false;
             }
-            return ghost;
-        }
 
-        private static Material GetGhostMaterial()
-        {
-            if (_sharedGhostMaterial != null) return _sharedGhostMaterial;
+            if (existingAssembly != null)
+            {
+                return existingAssembly.AttachPiece(this, slotIdx);
+            }
 
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            _sharedGhostMaterial = new Material(shader) { name = "Mat_SnapPreview_Ghost" };
-            _sharedGhostMaterial.SetFloat("_Surface", 1f);
-            _sharedGhostMaterial.SetFloat("_Blend", 0f);
-            _sharedGhostMaterial.SetFloat("_ZWrite", 0f);
-            _sharedGhostMaterial.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            _sharedGhostMaterial.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            _sharedGhostMaterial.renderQueue = 3000;
-            _sharedGhostMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            _sharedGhostMaterial.EnableKeyword("_EMISSION");
+            if (anchorPiece != null)
+            {
+                StoolAssembly newAssembly = StoolAssembly.CreateFromAnchor(anchorPiece, recipe, screwPrefab);
+                return newAssembly.AttachPiece(this, slotIdx);
+            }
 
-            Color tint = new Color(0.20f, 0.90f, 0.55f, 0.42f);
-            _sharedGhostMaterial.SetColor("_BaseColor", tint);
-            _sharedGhostMaterial.SetColor("_Color", tint);
-            _sharedGhostMaterial.SetColor("_EmissionColor", new Color(0.10f, 0.45f, 0.25f, 1f));
-            return _sharedGhostMaterial;
+            return false;
         }
     }
 }

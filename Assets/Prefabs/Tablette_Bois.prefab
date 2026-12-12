@@ -1,0 +1,183 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &1282358015506824314
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4c185454cc708304eb054ed85a6c6d7d, type: 2}
+    - target: {fileID: 919132149155446097, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      propertyPath: m_Name
+      value: Tablette_Bois
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2598928848605698907}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 493264780345752922}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7099719931890415649}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4964884862855640913}
+  m_SourcePrefab: {fileID: 100100000, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+--- !u!1 &2092678507038867755 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: ac1f1ba944bf42943a38325c076dc74a, type: 3}
+  m_PrefabInstance: {fileID: 1282358015506824314}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &2598928848605698907
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2092678507038867755}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.88, y: 0.03, z: 0.32}
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!54 &493264780345752922
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2092678507038867755}
+  serializedVersion: 5
+  m_Mass: 2
+  m_LinearDamping: 0.5
+  m_AngularDamping: 0.8
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 1
+--- !u!114 &7099719931890415649
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2092678507038867755}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0e4c3f257279a743840a187e8ba2fe7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.WoodCraftPiece
+  pieceType: 11
+  shapedProfileTag: 
+  isHeld: 0
+  snapSearchRadius: 0.55
+--- !u!114 &4964884862855640913
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2092678507038867755}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 056cba653fb514345865c753ef6815da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.WoodData
+  species: 1
+  state: 0
+  isPlaned: 0
+  isCncMachined: 0
+  appliedMotif: 0
+  isTurned: 0
+  isSanded: 0
+  isDrilled: 0
+  isMarkedForCut: 0
+  hasPrecisionCut: 0
+  hasGlueApplied: 0
+  isGluedAndClamped: 0
+  isGroovedForGlass: 0
+  isMoldedEdge: 0
+  isCustomSized: 0
+  customThicknessCm: 3
+  customLengthM: 0.6
+  customCutAngleDeg: 0
+  matPin: {fileID: 2100000, guid: bf5369fd610721e4c9a548a6da95a6c0, type: 2}
+  matHetre: {fileID: 2100000, guid: 4c185454cc708304eb054ed85a6c6d7d, type: 2}
+  matChene: {fileID: 2100000, guid: dcf62f34a36e046409eeaba0f19f1088, type: 2}
+  matErable: {fileID: 2100000, guid: d93cf402c73f2484b8a7add711600c97, type: 2}
+  matNoyer: {fileID: 2100000, guid: 8065fdcd73d93224bacffa4261c22a2d, type: 2}
+  matBouleau: {fileID: 2100000, guid: 8716c0d5c51cd1647b881539cd9ed98d, type: 2}
+  matBoisExotique: {fileID: 2100000, guid: 2e9474b008315f1499ce0a6969ec53bc, type: 2}
+  matContreplaque: {fileID: 2100000, guid: 91e99864277a5ad448de9355bec2f434, type: 2}
+  matVerre: {fileID: 2100000, guid: 100b1f0327bf44540b3eb6282073aa1a, type: 2}

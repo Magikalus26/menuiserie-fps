@@ -284,9 +284,11 @@ namespace MenuiserieFPS
 
             if (toolType == WorkshopToolType.ScieAMain)
             {
-                if (wood.pieceType != WoodPieceType.PlancheBrute && wood.pieceType != WoodPieceType.PoutreBrute)
-                    return false;
-                GameObject halfPrefab = wood.pieceType == WoodPieceType.PlancheBrute ? demiPlanchePrefab : demiPoutrePrefab;
+                bool isBeam = wood.pieceType == WoodPieceType.PoutreBrute
+                           || wood.pieceType == WoodPieceType.PoutreCarree
+                           || wood.pieceType == WoodPieceType.DemiPoutre
+                           || wood.pieceType == WoodPieceType.Tasseau;
+                GameObject halfPrefab = isBeam ? demiPoutrePrefab : demiPlanchePrefab;
                 if (halfPrefab == null) return false;
 
                 Vector3 pos = wood.transform.position;
@@ -298,6 +300,8 @@ namespace MenuiserieFPS
                 {
                     GameObject half = Instantiate(halfPrefab, pos + right * (side * 0.22f) + Vector3.up * 0.03f, rot);
                     half.name = halfPrefab.name;
+                    WoodCraftPiece hw = half.GetComponent<WoodCraftPiece>() ?? half.AddComponent<WoodCraftPiece>();
+                    hw.pieceType = isBeam ? WoodPieceType.DemiPoutre : WoodPieceType.DemiPlanche;
                     if (src != null)
                     {
                         WoodData dst = half.GetComponent<WoodData>() ?? half.AddComponent<WoodData>();
@@ -305,6 +309,7 @@ namespace MenuiserieFPS
                     }
                 }
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCutClip, pos, 0.85f);
+                QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
                 Destroy(wood.gameObject);
                 return true;
             }

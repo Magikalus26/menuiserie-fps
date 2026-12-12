@@ -1,0 +1,249 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &6945743553117243612
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      propertyPath: m_Name
+      value: Meuble_09_Armoire_2Portes
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8158186857048536624}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 787040006853257666}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3234917249229016387}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2672382453932987575}
+    - targetCorrespondingSourceObject: {fileID: 2581761356094399092, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2745591833710504489}
+    - targetCorrespondingSourceObject: {fileID: 2581761356094399092, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7186637812024728507}
+    - targetCorrespondingSourceObject: {fileID: 1409354499997005158, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8941769591958804473}
+    - targetCorrespondingSourceObject: {fileID: 1409354499997005158, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1312976994053610489}
+  m_SourcePrefab: {fileID: 100100000, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+--- !u!1 &4877537692639111848 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2581761356094399092, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+  m_PrefabInstance: {fileID: 6945743553117243612}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &2745591833710504489
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4877537692639111848}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.51, y: 1.72, z: 0.06}
+  m_Center: {x: -0.255, y: 0, z: 0}
+--- !u!114 &7186637812024728507
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4877537692639111848}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40b34cb010d0d6e4590f181de8a8d189, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.ArticulatedFurnitureDoor
+  openAngleDegrees: -105
+--- !u!1 &7828757156543231373 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+  m_PrefabInstance: {fileID: 6945743553117243612}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &8158186857048536624
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7828757156543231373}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1.18, y: 1.94, z: 0.6}
+  m_Center: {x: 0, y: 0.97, z: 0}
+--- !u!54 &787040006853257666
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7828757156543231373}
+  serializedVersion: 5
+  m_Mass: 22
+  m_LinearDamping: 1.1
+  m_AngularDamping: 1.4
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
+--- !u!114 &3234917249229016387
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7828757156543231373}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf2c921c51cb8134888b361fd9f07e22, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.FinishedFurniture
+  furnitureName: 09. Armoire 2 Portes
+  furnitureCatalogId: Meuble_09_Armoire_2Portes
+  primarySpecies: 0
+  saleValue: 720
+  isDelivered: 0
+  finishState: 3
+  qualityMultiplier: 1
+  wasSandedBeforeVarnish: 1
+  varnishProgress: 0
+  isVarnished: 0
+--- !u!114 &2672382453932987575
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7828757156543231373}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f84ae0cdcea1494d928c19be5c4e74a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.DiegeticHighlight
+  highlightEmission: {r: 0.22, g: 0.18, b: 0.08, a: 1}
+--- !u!1 &8352827681844772282 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1409354499997005158, guid: 7d6c14784a999794bac0e28796329e43, type: 3}
+  m_PrefabInstance: {fileID: 6945743553117243612}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &8941769591958804473
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8352827681844772282}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.51, y: 1.72, z: 0.06}
+  m_Center: {x: 0.255, y: 0, z: 0}
+--- !u!114 &1312976994053610489
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8352827681844772282}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40b34cb010d0d6e4590f181de8a8d189, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.ArticulatedFurnitureDoor
+  openAngleDegrees: 105

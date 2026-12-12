@@ -25,6 +25,10 @@ namespace MenuiserieFPS.Editor
             "Planche_Longue",
             "Panneau_Large",
             "Pied_Tourne_Rond",
+            "Tasseau_Bois",
+            "Traverse_Bois",
+            "Tablette_Bois",
+            "Barreau_Tourne",
             "Terrain_Village_Grand"
         };
 
@@ -46,7 +50,7 @@ namespace MenuiserieFPS.Editor
         {
             if (!AssetDatabase.IsValidFolder("Assets/Textures/PBR")) return;
 
-            string[] small512Prefixes = { "Yellow_Tool", "Steel_Brushed", "Plaster_Wall", "Roof_Slate", "Asphalt_Road", "Grass_Meadow", "Fabric_Blue", "Leather_Book", "Parchment_Page", "Pegboard_Metal", "Red_ToolChest", "Wood_Bark", "Foliage_Leaves", "Bank_Plaster", "Bank_Steel", "Bank_Brass", "Mairie_Leather", "Mairie_Fabric", "Boutique_Awning", "Boutique_DisplayFabric", "Super_Siding", "Super_Belt", "Maison1_BathTile", "Maison2_WoodDeck", "Maison2_BathTile", "Maison3_BathTile", "Terrain_Water", "Terrain_Bark", "Terrain_Foliage", "Nature_Bark_Oak", "Nature_Bark_Birch", "Nature_Foliage_Rich", "Maison4_Marble", "Maison5_PoolTile" };
+            string[] small512Prefixes = { "Yellow_Tool", "Steel_Brushed", "Plaster_Wall", "Roof_Slate", "Asphalt_Road", "Grass_Meadow", "Fabric_Blue", "Leather_Book", "Parchment_Page", "Pegboard_Metal", "Red_ToolChest", "Wood_Bark", "Foliage_Leaves", "Bank_Plaster", "Bank_Steel", "Bank_Brass", "Mairie_Leather", "Mairie_Fabric", "Boutique_Awning", "Boutique_DisplayFabric", "Super_Siding", "Super_Belt", "Maison1_BathTile", "Maison2_WoodDeck", "Maison2_BathTile", "Maison3_BathTile", "Terrain_Water", "Terrain_Bark", "Terrain_Foliage", "Nature_Bark_Oak", "Nature_Bark_Birch", "Nature_Foliage_Rich", "Maison4_Marble", "Maison5_PoolTile", "Plotter_Metal", "Furniture_Fabric", "Furniture_Mattress", "Wood_Bouleau", "Wood_Exotique" };
             string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Textures/PBR" });
 
             foreach (string guid in guids)
@@ -172,7 +176,7 @@ namespace MenuiserieFPS.Editor
 
             PlayerSettings.productName = "Atelier Menuiserie FPS";
             PlayerSettings.companyName = "Magikalus26";
-            PlayerSettings.bundleVersion = "0.2.20";
+            PlayerSettings.bundleVersion = "0.2.21";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = true;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;

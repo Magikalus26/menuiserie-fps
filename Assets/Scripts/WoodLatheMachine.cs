@@ -2,23 +2,36 @@ using UnityEngine;
 
 namespace MenuiserieFPS
 {
+    public enum LatheTurnProfile
+    {
+        PiedTourne = 0,       // 1x Pied_Tourne_Rond (pied de table/chaise)
+        BarreauxChaiseX2 = 1, // 2x Barreau_Tourne (barreaux de dossier)
+        ColonneDeco = 2       // 1x Colonne tournee decorative (bonus qualite)
+    }
+
     /// <summary>
-    /// Tour a Bois horizontal :
-    /// Fixe une Poutre_Carree entre le mandrin (Tour_Mandrin) et la contre-pointe (Tour_ContrePointe),
-    /// fait tourner la piece a haute vitesse et la sculpte progressivement en Pied_Tourne_Rond.
+    /// Tour a Bois horizontal universel :
+    /// Façonne n'importe quelle poutre, tasseau, planche ou bois massif en Pied Tourne,
+    /// 2x Barreaux de chaise ou Colonne decorative avec gabarit visuel lumineux et copeaux VFX.
     /// </summary>
     public class WoodLatheMachine : MonoBehaviour, IWorkshopMachineInteractable
     {
-        [Header("Pieces mobiles & Prefab resultat")]
+        public static WoodLatheMachine Instance { get; private set; }
+
+        [Header("Pieces mobiles & Prefabs resultat")]
         public Transform latheChuck;       // Tour_Mandrin
         public Transform tailstock;        // Tour_ContrePointe
         public GameObject piedTournePrefab;
+        public GameObject barreauTournePrefab;
+        public TextMesh profileLabelMesh;
 
         [Header("Parametres de tournage")]
         [SerializeField] private float spinSpeed = 1900f;
-        [SerializeField] private float turnDuration = 2.4f;
+        [SerializeField] private float turnDuration = 2.0f;
 
         public bool IsTurning { get; private set; }
+        public LatheTurnProfile TurnProfile { get; private set; } = LatheTurnProfile.PiedTourne;
+        public bool IsBlueprintGuided { get; private set; }
         public WoodCraftPiece MountedBeam { get; private set; }
 
         private Vector3 _tailstockOpenPos;
@@ -26,11 +39,13 @@ namespace MenuiserieFPS
         private float _turnTimer;
         private AudioSource _audioSource;
         private ParticleSystem _shavingsVfx;
+        private GameObject _templateGuide;
 
         private void Awake()
         {
-            latheChuck = latheChuck ?? FindDeepChild(transform, "Tour_Mandrin");
-            tailstock = tailstock ?? FindDeepChild(transform, "Tour_ContrePointe");
+            Instance = this;
+            if (latheChuck == null) latheChuck = FindDeepChild(transform, "Tour_Mandrin");
+            if (tailstock == null) tailstock = FindDeepChild(transform, "Tour_ContrePointe");
             if (tailstock != null)
             {
                 _tailstockOpenPos = tailstock.localPosition;
@@ -44,20 +59,49 @@ namespace MenuiserieFPS
             _audioSource.playOnAwake = false;
 
             SetupShavingsParticles();
+            BuildTemplateGuide();
+            RefreshLabel();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        public void CycleProfile()
+        {
+            TurnProfile = (LatheTurnProfile)(((int)TurnProfile + 1) % 3);
+            RefreshLabel();
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.65f);
+        }
+
+        public void SetBlueprintGuidance(bool active, LatheTurnProfile profile = LatheTurnProfile.PiedTourne)
+        {
+            IsBlueprintGuided = active;
+            if (active) TurnProfile = profile;
+            if (_templateGuide != null) _templateGuide.SetActive(active);
+            RefreshLabel();
         }
 
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
         {
-            if (IsTurning) return "TOURNAGE...";
+            if (actionTag == "profile") return $"GABARIT TOUR : {GetProfileLabel()} [E]";
+            if (IsTurning) return "TOURNAGE EN COURS...";
             if (heldWood != null && IsTurnable(heldWood) && MountedBeam == null)
-                return "FIXER SUR TOUR";
-            if (MountedBeam != null) return "SCULPTER PIED";
-            return "TOUR A BOIS";
+                return $"TOURNER -> {GetProfileLabel()} [E]";
+            if (MountedBeam != null) return "LANCER TOURNAGE [E]";
+            return $"CHANGER GABARIT ({GetProfileLabel()}) [E]";
         }
 
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
         {
             if (IsTurning) return false;
+
+            if (actionTag == "profile")
+            {
+                CycleProfile();
+                return true;
+            }
 
             if (heldWood != null && IsTurnable(heldWood) && MountedBeam == null)
             {
@@ -71,19 +115,20 @@ namespace MenuiserieFPS
                 return true;
             }
 
-            return false;
+            CycleProfile();
+            return true;
         }
 
         private static bool IsTurnable(WoodCraftPiece piece)
         {
-            return piece.pieceType == WoodPieceType.PoutreCarree
-                || piece.pieceType == WoodPieceType.PoutreBrute
-                || piece.pieceType == WoodPieceType.DemiPoutre;
+            if (piece == null || piece.IsSnapped) return false;
+            if (piece.Data != null && piece.Data.species == WoodSpecies.Verre) return false;
+            return true;
         }
 
         public void MountAndStartTurning(FPSInteractionController player, WoodCraftPiece beam)
         {
-            if (beam == null || IsTurning) return;
+            if (beam == null || IsTurning || !IsTurnable(beam)) return;
             player?.ReleaseIfHolding(beam.gameObject);
 
             MountedBeam = beam;
@@ -116,6 +161,11 @@ namespace MenuiserieFPS
             if (_shavingsVfx != null) _shavingsVfx.Play();
         }
 
+        public void CompleteImmediateForTest()
+        {
+            if (IsTurning) FinishTurning();
+        }
+
         private void Update()
         {
             if (!IsTurning) return;
@@ -129,9 +179,8 @@ namespace MenuiserieFPS
             if (MountedBeam != null)
             {
                 MountedBeam.transform.Rotate(Vector3.right, spinSpeed * Time.deltaTime, Space.Self);
-                // Amincissement progressif pendant le tournage
                 float radial = Mathf.Lerp(1.0f, 0.70f, t);
-                MountedBeam.transform.localScale = new Vector3(Mathf.Lerp(1f, 0.65f, t), radial, radial);
+                MountedBeam.transform.localScale = new Vector3(Mathf.Lerp(1f, 0.72f, t), radial, radial);
             }
 
             if (t >= 1f)
@@ -145,22 +194,78 @@ namespace MenuiserieFPS
             if (_shavingsVfx != null) _shavingsVfx.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             if (tailstock != null) tailstock.localPosition = _tailstockOpenPos;
 
-            if (MountedBeam != null && piedTournePrefab != null)
-            {
-                WoodData srcData = MountedBeam.GetComponent<WoodData>();
-                Vector3 spawnPos = transform.TransformPoint(new Vector3(0f, 1.12f, -0.18f));
-                GameObject leg = Instantiate(piedTournePrefab, spawnPos, Quaternion.identity);
-                leg.name = piedTournePrefab.name;
+            if (MountedBeam == null) return;
 
-                WoodData dstData = leg.GetComponent<WoodData>() ?? leg.AddComponent<WoodData>();
-                if (srcData != null) dstData.CopyMetadataFrom(srcData);
-                dstData.isTurned = true;
-                dstData.AdvanceState(WoodState.Usine);
+            WoodData srcData = MountedBeam.GetComponent<WoodData>();
+            GameObject outPrefab = TurnProfile == LatheTurnProfile.BarreauxChaiseX2 && barreauTournePrefab != null
+                ? barreauTournePrefab
+                : piedTournePrefab;
+
+            int count = TurnProfile == LatheTurnProfile.BarreauxChaiseX2 ? 2 : 1;
+            WoodPieceType outType = TurnProfile == LatheTurnProfile.BarreauxChaiseX2
+                ? WoodPieceType.BarreauTourne
+                : WoodPieceType.PiedTourneRond;
+
+            if (outPrefab != null)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    Vector3 spawnPos = transform.TransformPoint(new Vector3((i - (count - 1) * 0.5f) * 0.16f, 1.12f, -0.18f));
+                    GameObject leg = Instantiate(outPrefab, spawnPos, Quaternion.identity);
+                    leg.name = TurnProfile == LatheTurnProfile.ColonneDeco ? "Colonne_Tournee" : outPrefab.name;
+
+                    WoodCraftPiece wcp = leg.GetComponent<WoodCraftPiece>();
+                    if (wcp == null) wcp = leg.AddComponent<WoodCraftPiece>();
+                    wcp.pieceType = outType;
+                    wcp.shapedProfileTag = TurnProfile == LatheTurnProfile.ColonneDeco ? "ColonneTournee" : outType.ToString();
+
+                    WoodData dstData = leg.GetComponent<WoodData>();
+                    if (dstData == null) dstData = leg.AddComponent<WoodData>();
+                    if (srcData != null) dstData.CopyMetadataFrom(srcData);
+                    dstData.isTurned = true;
+                    if (TurnProfile == LatheTurnProfile.ColonneDeco) dstData.isMoldedEdge = true;
+                    dstData.AdvanceState(WoodState.Usine);
+                }
 
                 Destroy(MountedBeam.gameObject);
                 MountedBeam = null;
-                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, spawnPos, 0.65f);
+                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("TourABois", outType);
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.65f);
             }
+        }
+
+        private void BuildTemplateGuide()
+        {
+            _templateGuide = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            _templateGuide.name = "LatheTemplateGuide";
+            Destroy(_templateGuide.GetComponent<Collider>());
+            _templateGuide.transform.SetParent(transform, false);
+            _templateGuide.transform.localPosition = new Vector3(0f, 1.03f, 0f);
+            _templateGuide.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            _templateGuide.transform.localScale = new Vector3(0.09f, 0.42f, 0.09f);
+            Shader s = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (s != null)
+            {
+                Material m = new Material(s) { enableInstancing = true };
+                m.SetColor("_BaseColor", new Color(0.20f, 0.92f, 1.0f, 0.48f));
+                _templateGuide.GetComponent<Renderer>().sharedMaterial = m;
+            }
+            _templateGuide.SetActive(false);
+        }
+
+        private void RefreshLabel()
+        {
+            if (profileLabelMesh != null)
+            {
+                string tag = IsBlueprintGuided ? " [PLAN]" : "";
+                profileLabelMesh.text = $"TOUR A BOIS{tag}\n{GetProfileLabel()}";
+            }
+        }
+
+        private string GetProfileLabel()
+        {
+            return TurnProfile == LatheTurnProfile.PiedTourne ? "PIED TOURNE"
+                 : (TurnProfile == LatheTurnProfile.BarreauxChaiseX2 ? "2x BARREAUX CHAISE" : "COLONNE DECO");
         }
 
         private void SetupShavingsParticles()
@@ -174,7 +279,7 @@ namespace MenuiserieFPS
             var main = _shavingsVfx.main;
             main.playOnAwake = false;
             main.loop = true;
-            main.maxParticles = 28; // <= 30 max iPhone 16e
+            main.maxParticles = 28;
             main.startLifetime = 0.45f;
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.7f, 1.6f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.010f, 0.022f);

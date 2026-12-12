@@ -5,11 +5,15 @@ namespace MenuiserieFPS
 {
     public enum WoodSpecies
     {
-        Pin = 0,     // x1.0
-        Hetre = 1,   // x1.3
-        Chene = 2,   // x1.6
-        Erable = 3,  // x2.0
-        Noyer = 4    // x2.5
+        Pin = 0,          // x1.0
+        Hetre = 1,        // x1.3
+        Chene = 2,        // x1.6
+        Erable = 3,       // x2.0
+        Noyer = 4,        // x2.5
+        Bouleau = 5,      // x1.45
+        BoisExotique = 6, // x2.8
+        Contreplaque = 7, // x1.15
+        Verre = 8         // x1.75
     }
 
     public enum WoodState
@@ -25,13 +29,14 @@ namespace MenuiserieFPS
     {
         Rainure = 0,
         Mortaise = 1,
-        DecoupeCourbe = 2
+        DecoupeCourbe = 2,
+        PlateauMoule = 3
     }
 
     /// <summary>
-    /// Porte l'essence (Pin, Hetre, Chene, Erable, Noyer) et l'etat progressif d'une piece de bois
-    /// (Brut -> Rabote -> Usine/Tourne -> Ponce -> Verni). Applique automatiquement le materiau GPU-instanced
-    /// correspondant et calcule les multiplicateurs de valeur marchande.
+    /// Porte l'essence / materiau universel (Pin, Hetre, Chene, Erable, Noyer, Bouleau, Bois exotique,
+    /// Contreplaque, Verre) et l'etat progressif (Brut -> Rabote -> Usine/Tourne -> Ponce -> Verni).
+    /// Applique automatiquement le materiau GPU-instanced correspondant et calcule les multiplicateurs de valeur.
     /// </summary>
     public class WoodData : MonoBehaviour
     {
@@ -50,38 +55,41 @@ namespace MenuiserieFPS
         public bool hasPrecisionCut;
         public bool hasGlueApplied;
         public bool isGluedAndClamped;
+        public bool isGroovedForGlass;
+        public bool isMoldedEdge;
 
-        [Header("Cotes personnalisees (Mode Taille Libre Sur-Mesure)")]
+        [Header("Cotes personnalisees (Mode Taille Libre / Multi-Debit)")]
         public bool isCustomSized;
         public float customThicknessCm = 3f;
         public float customLengthM = 0.60f;
         public float customCutAngleDeg = 0f;
 
-        [Header("Palette partagee des 5 essences (assignation automatique)")]
+        [Header("Palette partagee des essences & materiaux (assignation automatique)")]
         public Material matPin;
         public Material matHetre;
         public Material matChene;
         public Material matErable;
         public Material matNoyer;
+        public Material matBouleau;
+        public Material matBoisExotique;
+        public Material matContreplaque;
+        public Material matVerre;
 
         private static readonly Dictionary<WoodSpecies, Material> SharedSpeciesMaterials = new Dictionary<WoodSpecies, Material>();
         private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
-        /// <summary>
-        /// Bois durs (Chene, Hetre, Erable, Noyer) : necessitent un pre-percage (avant-trou)
-        /// a la Perceuse ou Perceuse_Colonne avant vissage pour eviter de fendre le bois.
-        /// Le Pin (bois tendre) peut etre visse directement.
-        /// </summary>
-        public static bool IsHardwood(WoodSpecies sp) => sp != WoodSpecies.Pin;
+        public static bool IsHardwood(WoodSpecies sp) =>
+            sp == WoodSpecies.Hetre || sp == WoodSpecies.Chene || sp == WoodSpecies.Erable
+            || sp == WoodSpecies.Noyer || sp == WoodSpecies.BoisExotique;
+
         public bool IsHardwoodPiece => IsHardwood(species);
 
-        /// <summary>
-        /// Les bois massifs durs (Chene, Erable, Noyer) requierent un percage a la perceuse a colonne
-        /// avant l'assemblage massif (Commode / Etagere Massive).
-        /// </summary>
         public bool RequiresDrillPress =>
-            species == WoodSpecies.Chene || species == WoodSpecies.Erable || species == WoodSpecies.Noyer;
+            species == WoodSpecies.Chene || species == WoodSpecies.Erable
+            || species == WoodSpecies.Noyer || species == WoodSpecies.BoisExotique;
+
+        public bool IsGlass => species == WoodSpecies.Verre;
 
         private void Awake()
         {
@@ -103,6 +111,10 @@ namespace MenuiserieFPS
             if (matChene != null) RegisterSpeciesMaterial(WoodSpecies.Chene, matChene);
             if (matErable != null) RegisterSpeciesMaterial(WoodSpecies.Erable, matErable);
             if (matNoyer != null) RegisterSpeciesMaterial(WoodSpecies.Noyer, matNoyer);
+            if (matBouleau != null) RegisterSpeciesMaterial(WoodSpecies.Bouleau, matBouleau);
+            if (matBoisExotique != null) RegisterSpeciesMaterial(WoodSpecies.BoisExotique, matBoisExotique);
+            if (matContreplaque != null) RegisterSpeciesMaterial(WoodSpecies.Contreplaque, matContreplaque);
+            if (matVerre != null) RegisterSpeciesMaterial(WoodSpecies.Verre, matVerre);
         }
 
         public static Material GetMaterialForSpecies(WoodSpecies sp)
@@ -110,7 +122,6 @@ namespace MenuiserieFPS
             if (SharedSpeciesMaterials.TryGetValue(sp, out Material mat) && mat != null)
                 return mat;
 
-            // Fallback procedural GPU-instanced si appele avant l'enregistrement
             Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             mat = new Material(lit)
             {
@@ -118,9 +129,26 @@ namespace MenuiserieFPS
                 enableInstancing = true
             };
             mat.SetColor(BaseColorId, GetDefaultSpeciesColor(sp));
-            mat.SetFloat(SmoothnessId, sp == WoodSpecies.Erable ? 0.56f : 0.42f);
+            mat.SetFloat(SmoothnessId, sp == WoodSpecies.Verre ? 0.92f : (sp == WoodSpecies.Erable ? 0.56f : 0.44f));
             SharedSpeciesMaterials[sp] = mat;
             return mat;
+        }
+
+        public static string GetDisplayName(WoodSpecies sp)
+        {
+            switch (sp)
+            {
+                case WoodSpecies.Pin: return "Pin";
+                case WoodSpecies.Hetre: return "Hetre";
+                case WoodSpecies.Chene: return "Chene";
+                case WoodSpecies.Erable: return "Erable";
+                case WoodSpecies.Noyer: return "Noyer";
+                case WoodSpecies.Bouleau: return "Bouleau";
+                case WoodSpecies.BoisExotique: return "Bois Exotique";
+                case WoodSpecies.Contreplaque: return "Contreplaque";
+                case WoodSpecies.Verre: return "Verre";
+                default: return sp.ToString();
+            }
         }
 
         public static float GetSpeciesPriceMultiplier(WoodSpecies sp)
@@ -128,10 +156,14 @@ namespace MenuiserieFPS
             switch (sp)
             {
                 case WoodSpecies.Pin: return 1.0f;
-                case WoodSpecies.Hetre: return 1.3f;
-                case WoodSpecies.Chene: return 1.6f;
-                case WoodSpecies.Erable: return 2.0f;
-                case WoodSpecies.Noyer: return 2.5f;
+                case WoodSpecies.Contreplaque: return 1.15f;
+                case WoodSpecies.Hetre: return 1.30f;
+                case WoodSpecies.Bouleau: return 1.45f;
+                case WoodSpecies.Chene: return 1.60f;
+                case WoodSpecies.Verre: return 1.75f;
+                case WoodSpecies.Erable: return 2.00f;
+                case WoodSpecies.Noyer: return 2.50f;
+                case WoodSpecies.BoisExotique: return 2.80f;
                 default: return 1.0f;
             }
         }
@@ -153,10 +185,12 @@ namespace MenuiserieFPS
         {
             float mult = GetSpeciesPriceMultiplier(species) * GetStatePriceMultiplier(state);
             if (isCncMachined) mult *= 1.15f;
+            if (isTurned) mult *= 1.12f;
             if (isDrilled) mult *= 1.08f;
             if (hasPrecisionCut) mult *= 1.10f;
             if (isGluedAndClamped) mult *= 1.12f;
             if (isCustomSized) mult *= 1.08f;
+            if (isMoldedEdge) mult *= 1.10f;
             return mult;
         }
 
@@ -181,6 +215,8 @@ namespace MenuiserieFPS
         {
             isCncMachined = true;
             appliedMotif = motif;
+            if (motif == CNCMotif.Rainure) isGroovedForGlass = true;
+            if (motif == CNCMotif.PlateauMoule) isMoldedEdge = true;
             AdvanceState(WoodState.Usine);
         }
 
@@ -205,6 +241,8 @@ namespace MenuiserieFPS
             hasPrecisionCut = source.hasPrecisionCut;
             hasGlueApplied = source.hasGlueApplied;
             isGluedAndClamped = source.isGluedAndClamped;
+            isGroovedForGlass = source.isGroovedForGlass;
+            isMoldedEdge = source.isMoldedEdge;
             isCustomSized = source.isCustomSized;
             customThicknessCm = source.customThicknessCm;
             customLengthM = source.customLengthM;
@@ -214,6 +252,10 @@ namespace MenuiserieFPS
             matChene = source.matChene;
             matErable = source.matErable;
             matNoyer = source.matNoyer;
+            matBouleau = source.matBouleau;
+            matBoisExotique = source.matBoisExotique;
+            matContreplaque = source.matContreplaque;
+            matVerre = source.matVerre;
             ApplySpeciesMaterial();
         }
 
@@ -230,7 +272,8 @@ namespace MenuiserieFPS
                 if (mr.gameObject.name.StartsWith("MachinedDetail")
                     || mr.gameObject.name.StartsWith("DrillHoleMarker")
                     || mr.gameObject.name.StartsWith("CutLine_")
-                    || mr.gameObject.name.StartsWith("GlueBead_"))
+                    || mr.gameObject.name.StartsWith("GlueBead_")
+                    || mr.gameObject.name.StartsWith("BlueprintHalo"))
                     continue;
 
                 Material[] mats = mr.sharedMaterials;
@@ -240,10 +283,12 @@ namespace MenuiserieFPS
                 mats[0] = woodMat;
                 mr.sharedMaterials = mats;
 
-                // Legere brillance supplementaire quand ponce ou verni (via MaterialPropertyBlock pour preserver GPU Instancing!)
+                // Legere brillance supplementaire quand ponce/rabote/verni (MaterialPropertyBlock -> GPU Instancing conserve!)
                 MaterialPropertyBlock mpb = new MaterialPropertyBlock();
                 mr.GetPropertyBlock(mpb);
-                float smooth = state == WoodState.Verni ? 0.78f : (state == WoodState.Ponce ? 0.62f : 0.40f);
+                float smooth = species == WoodSpecies.Verre
+                    ? 0.92f
+                    : (state == WoodState.Verni ? 0.78f : (state == WoodState.Ponce ? 0.64f : (state == WoodState.Rabote ? 0.52f : 0.38f)));
                 mpb.SetFloat(SmoothnessId, smooth);
                 mr.SetPropertyBlock(mpb);
             }
@@ -256,7 +301,7 @@ namespace MenuiserieFPS
             Material holeMat = new Material(lit) { name = "Mat_DrillHole", enableInstancing = true };
             holeMat.SetColor(BaseColorId, new Color(0.10f, 0.06f, 0.04f, 1f));
 
-            float[] xOffsets = { -0.45f, 0.45f };
+            float[] xOffsets = { -0.32f, 0.32f };
             for (int i = 0; i < xOffsets.Length; i++)
             {
                 GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -264,7 +309,7 @@ namespace MenuiserieFPS
                 Destroy(marker.GetComponent<Collider>());
                 marker.transform.SetParent(transform, false);
                 marker.transform.localPosition = new Vector3(xOffsets[i], 0.017f, 0f);
-                marker.transform.localScale = new Vector3(0.018f, 0.002f, 0.018f);
+                marker.transform.localScale = new Vector3(0.016f, 0.002f, 0.016f);
                 marker.GetComponent<Renderer>().sharedMaterial = holeMat;
             }
         }
@@ -278,6 +323,10 @@ namespace MenuiserieFPS
                 case WoodSpecies.Chene: return new Color(0.60f, 0.40f, 0.17f);
                 case WoodSpecies.Erable: return new Color(0.91f, 0.84f, 0.72f);
                 case WoodSpecies.Noyer: return new Color(0.24f, 0.14f, 0.08f);
+                case WoodSpecies.Bouleau: return new Color(0.90f, 0.83f, 0.69f);
+                case WoodSpecies.BoisExotique: return new Color(0.56f, 0.24f, 0.11f);
+                case WoodSpecies.Contreplaque: return new Color(0.88f, 0.79f, 0.64f);
+                case WoodSpecies.Verre: return new Color(0.62f, 0.84f, 0.92f, 0.42f);
                 default: return new Color(0.80f, 0.62f, 0.38f);
             }
         }

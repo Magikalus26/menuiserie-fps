@@ -135,7 +135,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuiserieFPS.WoodCraftPiece
   pieceType: 1
-  snapSearchRadius: 0.8
+  shapedProfileTag: 
+  isHeld: 0
+  snapSearchRadius: 0.55
 --- !u!114 &5394417099744832924
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -160,6 +162,8 @@ MonoBehaviour:
   hasPrecisionCut: 0
   hasGlueApplied: 0
   isGluedAndClamped: 0
+  isGroovedForGlass: 0
+  isMoldedEdge: 0
   isCustomSized: 0
   customThicknessCm: 3
   customLengthM: 0.6
@@ -169,3 +173,7 @@ MonoBehaviour:
   matChene: {fileID: 2100000, guid: dcf62f34a36e046409eeaba0f19f1088, type: 2}
   matErable: {fileID: 2100000, guid: d93cf402c73f2484b8a7add711600c97, type: 2}
   matNoyer: {fileID: 2100000, guid: 8065fdcd73d93224bacffa4261c22a2d, type: 2}
+  matBouleau: {fileID: 2100000, guid: 8716c0d5c51cd1647b881539cd9ed98d, type: 2}
+  matBoisExotique: {fileID: 2100000, guid: 2e9474b008315f1499ce0a6969ec53bc, type: 2}
+  matContreplaque: {fileID: 2100000, guid: 91e99864277a5ad448de9355bec2f434, type: 2}
+  matVerre: {fileID: 2100000, guid: 100b1f0327bf44540b3eb6282073aa1a, type: 2}

@@ -4,13 +4,14 @@ namespace MenuiserieFPS
 {
     /// <summary>
     /// Fraiseuse CNC Multi-Axes 3 axes :
-    /// - Pose une piece de bois sur le plateau martyr
-    /// - Selectionne un motif sur le selecteur physique (Rainure, Mortaise, Decoupe courbe)
-    /// - Appuie sur CNC_Bouton_Start : deplacement reel du portique X, chariot Y, broche Z + fraise rotative
-    ///   avec particules legeres (<= 30) et son d'usinage, transformant la piece en piece usinee.
+    /// Compatible toutes essences et panneaux (Pin, Chene, Hetre, Noyer, Erable, Bouleau,
+    /// Bois exotique, Contreplaque, Verre). Usine Rainure, Tenon-Mortaise, Motif Courbe ou Plateau Moule
+    /// avec gabarit lumineux sur le plateau.
     /// </summary>
     public class CNCMachine : MonoBehaviour, IWorkshopMachineInteractable
     {
+        public static CNCMachine Instance { get; private set; }
+
         [Header("Axes mobiles CNC")]
         public Transform portiqueX;       // CNC_Portique_X
         public Transform chariotY;        // CNC_Chariot_Y
@@ -24,11 +25,12 @@ namespace MenuiserieFPS
         public TextMesh motifLabelMesh;
 
         [Header("Parametres d'usinage")]
-        [SerializeField] private float cycleDuration = 3.2f;
+        [SerializeField] private float cycleDuration = 2.6f;
         [SerializeField] private float spindleSpinSpeed = 2800f;
 
         public CNCMotif SelectedMotif { get; private set; } = CNCMotif.Rainure;
         public bool IsMachining { get; private set; }
+        public bool IsBlueprintGuided { get; private set; }
         public WoodCraftPiece MountedPiece { get; private set; }
 
         private Vector3 _portiqueRestPos;
@@ -38,9 +40,11 @@ namespace MenuiserieFPS
         private float _cycleTimer;
         private AudioSource _audioSource;
         private ParticleSystem _chipVfx;
+        private GameObject _cncGuidePlate;
 
         private void Awake()
         {
+            Instance = this;
             if (portiqueX == null) portiqueX = FindDeepChild(transform, "CNC_Portique_X");
             if (chariotY == null) chariotY = FindDeepChild(transform, "CNC_Chariot_Y");
             if (brocheZ == null) brocheZ = FindDeepChild(transform, "CNC_Broche_Z");
@@ -60,6 +64,7 @@ namespace MenuiserieFPS
             _audioSource.playOnAwake = false;
 
             SetupLightParticles();
+            BuildGuidePlate();
         }
 
         private void Start()
@@ -71,22 +76,27 @@ namespace MenuiserieFPS
 
         private void OnDestroy()
         {
+            if (Instance == this) Instance = null;
             if (WoodCuttingSettings.Instance != null)
                 WoodCuttingSettings.Instance.OnSettingsChanged -= UpdateMotifLabel;
         }
 
+        public void SetBlueprintGuidance(bool active, CNCMotif motif = CNCMotif.Rainure)
+        {
+            IsBlueprintGuided = active;
+            if (active) SelectedMotif = motif;
+            if (_cncGuidePlate != null) _cncGuidePlate.SetActive(active);
+            UpdateMotifLabel();
+        }
+
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
         {
-            if (actionTag == "motif") return $"MOTIF : {GetMotifShortName(SelectedMotif)}";
-            if (actionTag == "start") return IsMachining ? "USINAGE..." : "LANCER CNC";
+            if (actionTag == "motif") return $"MOTIF CNC : {GetMotifShortName(SelectedMotif)} [E]";
+            if (actionTag == "start") return IsMachining ? "USINAGE CNC..." : $"LANCER CNC ({GetMotifShortName(SelectedMotif)}) [E]";
             if (heldWood != null && MountedPiece == null)
-            {
-                if (heldWood.pieceType == WoodPieceType.BoisMassifBrut)
-                    return "RABOTER D'ABORD";
-                return "POSER SUR CNC";
-            }
-            if (MountedPiece != null && !IsMachining) return "LANCER CNC";
-            return "CNC 3 AXES";
+                return $"POSER & USINER ({GetMotifShortName(SelectedMotif)}) [E]";
+            if (MountedPiece != null && !IsMachining) return "LANCER CNC [E]";
+            return $"CNC 3 AXES ({GetMotifShortName(SelectedMotif)}) [E]";
         }
 
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
@@ -99,8 +109,11 @@ namespace MenuiserieFPS
 
             if (heldWood != null && MountedPiece == null && !IsMachining)
             {
-                MountPiece(player, heldWood);
-                return true;
+                if (MountPiece(player, heldWood))
+                {
+                    StartMachining();
+                    return true;
+                }
             }
 
             if (actionTag == "start" || MountedPiece != null)
@@ -112,32 +125,25 @@ namespace MenuiserieFPS
                 }
             }
 
-            return false;
+            CycleMotif();
+            return true;
         }
 
         public void CycleMotif()
         {
             if (IsMachining) return;
-            SelectedMotif = (CNCMotif)(((int)SelectedMotif + 1) % 3);
+            SelectedMotif = (CNCMotif)(((int)SelectedMotif + 1) % 4);
             if (selecteurMotif != null)
-                selecteurMotif.localRotation = _selectorBaseRot * Quaternion.Euler(0f, 0f, -40f * (int)SelectedMotif);
+                selecteurMotif.localRotation = _selectorBaseRot * Quaternion.Euler(0f, 0f, -35f * (int)SelectedMotif);
             UpdateMotifLabel();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.7f);
         }
 
         public bool MountPiece(FPSInteractionController player, WoodCraftPiece piece)
         {
-            if (piece == null || MountedPiece != null) return false;
-
-            // Regle metier : un Bois_Massif_Brut doit passer par la Degauchisseuse-Raboteuse avant d'etre usine a la CNC
-            if (piece.pieceType == WoodPieceType.BoisMassifBrut)
-            {
-                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.85f);
-                return false;
-            }
+            if (piece == null || MountedPiece != null || piece.IsSnapped) return false;
 
             player?.ReleaseIfHolding(piece.gameObject);
-
             MountedPiece = piece;
             if (piece.Rb != null)
             {
@@ -169,6 +175,11 @@ namespace MenuiserieFPS
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.8f);
         }
 
+        public void CompleteImmediateForTest()
+        {
+            if (IsMachining) FinishMachining();
+        }
+
         private void Update()
         {
             if (!IsMachining) return;
@@ -178,10 +189,9 @@ namespace MenuiserieFPS
             _cycleTimer += Time.deltaTime * dustSpd;
             float t = Mathf.Clamp01(_cycleTimer / cycleDuration);
 
-            // Calcul de trajectoire 3 axes reelle selon le motif selectionne
             float targetX = 0f;
-            float targetZ = 0f; // Axe Y machine (profondeur plateau) -> axe Z local Unity
-            float plungeY = -0.10f; // Descente broche Z -> axe Y local Unity
+            float targetZ = 0f;
+            float plungeY = -0.10f;
 
             switch (SelectedMotif)
             {
@@ -190,11 +200,12 @@ namespace MenuiserieFPS
                     targetZ = 0f;
                     break;
                 case CNCMotif.Mortaise:
+                case CNCMotif.PlateauMoule:
                     float seg = t * 4f;
-                    if (seg < 1f) { targetX = Mathf.Lerp(-0.22f, 0.22f, seg); targetZ = -0.14f; }
-                    else if (seg < 2f) { targetX = 0.22f; targetZ = Mathf.Lerp(-0.14f, 0.14f, seg - 1f); }
-                    else if (seg < 3f) { targetX = Mathf.Lerp(0.22f, -0.22f, seg - 2f); targetZ = 0.14f; }
-                    else { targetX = -0.22f; targetZ = Mathf.Lerp(0.14f, -0.14f, seg - 3f); }
+                    if (seg < 1f) { targetX = Mathf.Lerp(-0.26f, 0.26f, seg); targetZ = -0.16f; }
+                    else if (seg < 2f) { targetX = 0.26f; targetZ = Mathf.Lerp(-0.16f, 0.16f, seg - 1f); }
+                    else if (seg < 3f) { targetX = Mathf.Lerp(0.26f, -0.26f, seg - 2f); targetZ = 0.16f; }
+                    else { targetX = -0.26f; targetZ = Mathf.Lerp(0.16f, -0.16f, seg - 3f); }
                     break;
                 case CNCMotif.DecoupeCourbe:
                     targetX = Mathf.Lerp(-0.32f, 0.32f, t);
@@ -227,7 +238,6 @@ namespace MenuiserieFPS
             if (_audioSource != null) _audioSource.Stop();
             if (_chipVfx != null) _chipVfx.Stop(true, ParticleSystemStopBehavior.StopEmitting);
 
-            // Retour des 3 axes en position de repos
             if (portiqueX != null) portiqueX.localPosition = _portiqueRestPos;
             if (chariotY != null) chariotY.localPosition = _chariotRestPos;
             if (brocheZ != null) brocheZ.localPosition = _brocheRestPos;
@@ -237,6 +247,11 @@ namespace MenuiserieFPS
                 WoodData data = MountedPiece.GetComponent<WoodData>();
                 if (data == null) data = MountedPiece.gameObject.AddComponent<WoodData>();
                 data.MarkCncMachined(SelectedMotif);
+                if (SelectedMotif == CNCMotif.PlateauMoule)
+                {
+                    MountedPiece.pieceType = WoodPieceType.PlateauMoule;
+                    MountedPiece.shapedProfileTag = "PlateauMoule";
+                }
 
                 WoodCuttingSettings settings = WoodCuttingSettings.Instance;
                 bool freeMode = settings != null && settings.currentMode == WoodCuttingMode.TailleLibre;
@@ -253,9 +268,28 @@ namespace MenuiserieFPS
                 if (MountedPiece.Rb != null)
                     MountedPiece.Rb.isKinematic = false;
 
+                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("FraiseuseCNC", MountedPiece.pieceType);
                 MountedPiece = null;
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.65f);
             }
+        }
+
+        private void BuildGuidePlate()
+        {
+            _cncGuidePlate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _cncGuidePlate.name = "CNCBlueprintGuide";
+            Destroy(_cncGuidePlate.GetComponent<Collider>());
+            _cncGuidePlate.transform.SetParent(transform, false);
+            _cncGuidePlate.transform.localPosition = new Vector3(0f, 0.90f, 0f);
+            _cncGuidePlate.transform.localScale = new Vector3(0.70f, 0.006f, 0.44f);
+            Shader s = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (s != null)
+            {
+                Material m = new Material(s) { enableInstancing = true };
+                m.SetColor("_BaseColor", new Color(0.18f, 0.85f, 1.0f, 0.48f));
+                _cncGuidePlate.GetComponent<Renderer>().sharedMaterial = m;
+            }
+            _cncGuidePlate.SetActive(false);
         }
 
         private static void AddMachinedVisualGroove(Transform piece, CNCMotif motif, float lengthScale = 1f, float angleDeg = 0f)
@@ -273,7 +307,7 @@ namespace MenuiserieFPS
             groove.transform.localRotation = Quaternion.Euler(0f, angleDeg, 0f);
             Vector3 baseScale = motif == CNCMotif.Rainure
                 ? new Vector3(0.56f, 0.004f, 0.028f)
-                : (motif == CNCMotif.Mortaise ? new Vector3(0.32f, 0.004f, 0.22f) : new Vector3(0.52f, 0.004f, 0.34f));
+                : (motif == CNCMotif.Mortaise ? new Vector3(0.32f, 0.004f, 0.22f) : new Vector3(0.54f, 0.004f, 0.36f));
             groove.transform.localScale = new Vector3(baseScale.x * lengthScale, baseScale.y, baseScale.z);
             groove.GetComponent<Renderer>().sharedMaterial = grooveMat;
         }
@@ -281,20 +315,28 @@ namespace MenuiserieFPS
         private void UpdateMotifLabel()
         {
             if (motifLabelMesh == null) return;
+            string tag = IsBlueprintGuided ? " [PLAN]" : "";
             WoodCuttingSettings settings = WoodCuttingSettings.Instance;
             if (settings != null && settings.currentMode == WoodCuttingMode.TailleLibre)
             {
-                motifLabelMesh.text = $"CNC (LIBRE)\n{GetMotifShortName(SelectedMotif)} {Mathf.RoundToInt(settings.freeCutLengthMeters * 100f)}cm/{Mathf.RoundToInt(settings.freeCutAngleDegrees)}°";
+                motifLabelMesh.text = $"CNC 3 AXES{tag}\n{GetMotifShortName(SelectedMotif)} {Mathf.RoundToInt(settings.freeCutLengthMeters * 100f)}cm";
             }
             else
             {
-                motifLabelMesh.text = $"CNC 3 AXES\n{GetMotifShortName(SelectedMotif)}";
+                motifLabelMesh.text = $"CNC 3 AXES{tag}\n{GetMotifShortName(SelectedMotif)}";
             }
         }
 
         private static string GetMotifShortName(CNCMotif m)
         {
-            return m == CNCMotif.Rainure ? "RAINURE" : (m == CNCMotif.Mortaise ? "MORTAISE" : "COURBE");
+            switch (m)
+            {
+                case CNCMotif.Rainure: return "RAINURE VITRE";
+                case CNCMotif.Mortaise: return "TENON-MORTAISE";
+                case CNCMotif.DecoupeCourbe: return "MOTIF SCULPTE";
+                case CNCMotif.PlateauMoule: return "PLATEAU MOULE";
+                default: return "USINAGE";
+            }
         }
 
         private void SetupLightParticles()
@@ -308,7 +350,7 @@ namespace MenuiserieFPS
             var main = _chipVfx.main;
             main.playOnAwake = false;
             main.loop = true;
-            main.maxParticles = 30; // Strict budget iPhone 16e (<= 30)
+            main.maxParticles = 30;
             main.startLifetime = 0.4f;
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.5f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.018f);

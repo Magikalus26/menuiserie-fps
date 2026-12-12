@@ -10,8 +10,43 @@ namespace MenuiserieFPS
     public class FinishedFurniture : MonoBehaviour
     {
         public string furnitureName = "Tabouret_Termine";
+        public string furnitureCatalogId = "";
+        public WoodSpecies primarySpecies = WoodSpecies.Pin;
         public int saleValue = 120;
         public bool isDelivered;
+
+        /// <summary>
+        /// Applique l'essence de bois choisie lors de la fabrication sur les slots bois du meuble 3D
+        /// tout en conservant intactes les parties verre, laiton, tissu et matelas.
+        /// </summary>
+        public void ApplyCraftedWoodSpecies(WoodSpecies sp)
+        {
+            primarySpecies = sp;
+            if (sp == WoodSpecies.Verre) return;
+            Material woodMat = WoodData.GetMaterialForSpecies(sp);
+            if (woodMat == null) return;
+
+            MeshRenderer[] renderers = GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                MeshRenderer mr = renderers[i];
+                if (mr == null) continue;
+                Material[] mats = mr.sharedMaterials;
+                bool changed = false;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] == null) continue;
+                    string mn = mats[m].name;
+                    if (mn.Contains("Meuble_Bois") || mn.Contains("Bois_") || mn.Contains("Chene") || mn.Contains("Pin"))
+                    {
+                        mats[m] = woodMat;
+                        changed = true;
+                    }
+                }
+                if (changed)
+                    mr.sharedMaterials = mats;
+            }
+        }
 
         [Header("Finition au Vernis & Qualite metier")]
         public WoodState finishState = WoodState.Ponce;
