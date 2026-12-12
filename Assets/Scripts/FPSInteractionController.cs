@@ -1068,6 +1068,11 @@ namespace MenuiserieFPS
             if (wood != null)
                 wood.HideSnapPreview();
 
+            // Si on pose un meuble fabrique a l'atelier dans sa maison, on stabilise et sauvegarde sa position !
+            FinishedFurniture placedFurn = rb != null ? rb.GetComponent<FinishedFurniture>() : null;
+            if (placedFurn != null && PlayerHouseController.Maison1Instance != null)
+                PlayerHouseController.Maison1Instance.TryRegisterPlacedFurniture(placedFurn);
+
             QuestProgressTracker.Instance?.CheckPaidPlanksInWorkshopZone();
         }
 

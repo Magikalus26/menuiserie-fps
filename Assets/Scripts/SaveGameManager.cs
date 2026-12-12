@@ -317,7 +317,52 @@ namespace MenuiserieFPS
             if (DiegeticQuestBook.Instance != null)
                 DiegeticQuestBook.Instance.ImportCompletedQuestIds(data.completedQuestIds);
 
+            // Restaure les meubles artisanaux places (ex. decoration dans Maison_1_Studio)
+            if (data.activeFurniture != null && data.activeFurniture.Count > 0)
+            {
+                FinishedFurniture[] existing = FindObjectsByType<FinishedFurniture>(FindObjectsInactive.Exclude);
+                for (int i = 0; i < data.activeFurniture.Count; i++)
+                {
+                    SavedFurnitureEntry e = data.activeFurniture[i];
+                    bool alreadyExists = false;
+                    for (int k = 0; k < existing.Length; k++)
+                    {
+                        if (existing[k] != null && Vector3.Distance(existing[k].transform.position, e.position) < 0.35f)
+                        {
+                            alreadyExists = true;
+                            break;
+                        }
+                    }
+                    if (!alreadyExists)
+                        RestoreSavedFurnitureProxy(e);
+                }
+            }
+            if (PlayerHouseController.Maison1Instance != null)
+            {
+                PlayerHouseController.Maison1Instance.RefreshOwnershipVisuals();
+                PlayerHouseController.Maison1Instance.CountFurnitureInside();
+            }
+
             return true;
+        }
+
+        private static void RestoreSavedFurnitureProxy(SavedFurnitureEntry e)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = string.IsNullOrEmpty(e.furnitureName) ? "Meuble_Artisanal" : e.furnitureName;
+            go.transform.position = e.position;
+            go.transform.eulerAngles = e.eulerAngles;
+            go.transform.localScale = new Vector3(0.55f, 0.50f, 0.55f);
+
+            Rigidbody rb = go.AddComponent<Rigidbody>();
+            rb.mass = 5f;
+            rb.linearDamping = 0.6f;
+
+            FinishedFurniture ff = go.AddComponent<FinishedFurniture>();
+            ff.furnitureName = e.furnitureName;
+            ff.saleValue = e.saleValue;
+            ff.isVarnished = e.isVarnished;
+            go.AddComponent<DiegeticHighlight>();
         }
 
         public void ClearSave()
