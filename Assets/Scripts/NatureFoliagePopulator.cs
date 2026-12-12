@@ -228,24 +228,30 @@ namespace MenuiserieFPS
             InstancedPrefabBatch[] rocks = { rA, rB, rC };
 
             int placed = 0, attempts = 0;
-            while (placed < 88 && attempts < 900)
+            while (placed < 88 && attempts < 1100)
             {
                 attempts++;
                 float x = (float)(rng.NextDouble() * 316.0 - 158.0);
                 float z = (float)(rng.NextDouble() * 316.0 - 158.0);
-                if (IsExcluded(x, z, 4.4f)) continue;
-                if (!SampleTerrainFootprint(x, z, 1.35f, out float minY, out float maxY, out Vector3 nrm)) continue;
-
-                // Prefere les talus (pente), berges de riviere/lac et collines (ancre sous minY -> ZERO bord flottant!)
-                bool isSlope = nrm.y < 0.94f;
-                bool nearRiver = (z > 34f && z < 78f && minY < 3.0f);
-                if (!isSlope && !nearRiver && rng.NextDouble() > 0.14) continue;
-                if (minY < -1.2f) continue;
+                if (IsExcluded(x, z, 4.8f)) continue;
 
                 var rb = rocks[placed % rocks.Length];
-                float sc = 0.65f + (float)rng.NextDouble() * 0.85f;
-                Vector3 pos = new Vector3(x, minY - 0.28f * sc, z);
-                Quaternion rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, nrm, 0.45f))
+                float sc = 0.65f + (float)rng.NextDouble() * 0.70f;
+                float footprintR = 1.65f * sc;
+                if (!SampleTerrainFootprint(x, z, footprintR, out float minY, out float maxY, out Vector3 nrm)) continue;
+
+                // Rejette les cretes trop abruptes ou aucun rocher ne peut reposer naturellement
+                if ((maxY - minY) > 1.35f * sc) continue;
+
+                // Prefere les talus doux, berges de riviere/lac et collines (ancre profondement sur minY!)
+                bool isSlope = nrm.y < 0.96f;
+                bool nearRiver = (z > 34f && z < 78f && minY < 3.0f);
+                if (!isSlope && !nearRiver && rng.NextDouble() > 0.16) continue;
+                if (minY < -1.1f) continue;
+
+                // Le mesh de Rocher_Falaise descend deja a -1.0m sous son origine -> ancre sur minY + leger enfoncement!
+                Vector3 pos = new Vector3(x, minY + 0.08f * sc, z);
+                Quaternion rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, nrm, 0.35f))
                                  * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
                 AddInstance(rb, pos, rot, Vector3.one * sc, colRoot);
                 placed++;
@@ -270,10 +276,10 @@ namespace MenuiserieFPS
                     float gx = tp.x + Mathf.Cos(a) * d;
                     float gz = tp.z + Mathf.Sin(a) * d;
                     if (IsExcluded(gx, gz, 1.2f)) continue;
-                    if (!SampleTerrain(gx, gz, out float gy, out Vector3 nrm) || gy < -0.10f || nrm.y < 0.72f) continue;
+                    if (!SampleTerrainFootprint(gx, gz, 0.35f, out float gyMin, out float gyMax, out Vector3 nrm) || gyMin < -0.10f || nrm.y < 0.74f) continue;
                     float sc = 0.85f + (float)rng.NextDouble() * 0.55f;
                     Quaternion rot = Quaternion.FromToRotation(Vector3.up, nrm) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-                    AddInstance((k % 2 == 0) ? gA : gB, new Vector3(gx, gy - 0.02f, gz), rot, Vector3.one * sc, null);
+                    AddInstance((k % 2 == 0) ? gA : gB, new Vector3(gx, gyMin - 0.04f, gz), rot, Vector3.one * sc, null);
                 }
             }
 
@@ -288,12 +294,12 @@ namespace MenuiserieFPS
                 float x = (float)(rng.NextDouble() * span * 2.0 - span);
                 float z = (float)(rng.NextDouble() * span * 2.0 - span);
                 if (IsExcluded(x, z, 1.2f)) continue;
-                if (!SampleTerrain(x, z, out float y, out Vector3 nrm)) continue;
-                if (y < -0.08f || nrm.y < 0.78f) continue;
+                if (!SampleTerrainFootprint(x, z, 0.35f, out float yMin, out float yMax, out Vector3 nrm)) continue;
+                if (yMin < -0.08f || nrm.y < 0.78f) continue;
 
                 float sc = 0.78f + (float)rng.NextDouble() * 0.62f;
                 Quaternion rot = Quaternion.FromToRotation(Vector3.up, nrm) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-                AddInstance((placed % 2 == 0) ? gA : gB, new Vector3(x, y - 0.02f, z), rot, Vector3.one * sc, null);
+                AddInstance((placed % 2 == 0) ? gA : gB, new Vector3(x, yMin - 0.04f, z), rot, Vector3.one * sc, null);
                 placed++;
             }
         }
@@ -322,10 +328,10 @@ namespace MenuiserieFPS
                     float fx = cx + Mathf.Cos(a) * d;
                     float fz = cz + Mathf.Sin(a) * d;
                     if (IsExcluded(fx, fz, 1.0f)) continue;
-                    if (!SampleTerrain(fx, fz, out float fy, out Vector3 fnrm) || fy < -0.05f || fnrm.y < 0.80f) continue;
+                    if (!SampleTerrainFootprint(fx, fz, 0.30f, out float fyMin, out float fyMax, out Vector3 fnrm) || fyMin < -0.05f || fnrm.y < 0.80f) continue;
                     float sc = 0.80f + (float)rng.NextDouble() * 0.48f;
                     Quaternion rot = Quaternion.FromToRotation(Vector3.up, fnrm) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-                    AddInstance(fl, new Vector3(fx, fy - 0.01f, fz), rot, Vector3.one * sc, null);
+                    AddInstance(fl, new Vector3(fx, fyMin - 0.04f, fz), rot, Vector3.one * sc, null);
                 }
                 clusters++;
             }
@@ -344,10 +350,10 @@ namespace MenuiserieFPS
                 float px = tp.x + Mathf.Cos(a) * 1.35f;
                 float pz = tp.z + Mathf.Sin(a) * 1.35f;
                 if (IsExcluded(px, pz, 1.0f)) continue;
-                if (!SampleTerrain(px, pz, out float py, out Vector3 nrm) || py < -0.4f) continue;
+                if (!SampleTerrainFootprint(px, pz, 0.48f, out float pyMin, out float pyMax, out Vector3 nrm) || pyMin < -0.4f || (pyMax - pyMin) > 0.35f) continue;
                 float sc = 0.75f + (float)rng.NextDouble() * 0.55f;
                 Quaternion rot = Quaternion.FromToRotation(Vector3.up, nrm) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-                AddInstance(pb, new Vector3(px, py - 0.02f, pz), rot, Vector3.one * sc, null);
+                AddInstance(pb, new Vector3(px, pyMin - 0.03f, pz), rot, Vector3.one * sc, null);
             }
 
             // Cailloux & galets le long des berges, talus et chemins forestiers
@@ -358,16 +364,16 @@ namespace MenuiserieFPS
                 float x = (float)(rng.NextDouble() * 290.0 - 145.0);
                 float z = (float)(rng.NextDouble() * 290.0 - 145.0);
                 if (IsExcluded(x, z, 1.2f)) continue;
-                if (!SampleTerrain(x, z, out float y, out Vector3 nrm)) continue;
-                if (y < -0.45f) continue;
+                if (!SampleTerrainFootprint(x, z, 0.48f, out float yMin, out float yMax, out Vector3 nrm)) continue;
+                if (yMin < -0.45f || (yMax - yMin) > 0.35f) continue;
 
-                bool nearWater = (z > 32f && z < 82f && y < 2.2f);
+                bool nearWater = (z > 32f && z < 82f && yMin < 2.2f);
                 bool onSlope = nrm.y < 0.94f;
                 if (!nearWater && !onSlope && rng.NextDouble() > 0.25) continue;
 
                 float sc = 0.70f + (float)rng.NextDouble() * 0.65f;
                 Quaternion rot = Quaternion.FromToRotation(Vector3.up, nrm) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-                AddInstance(pb, new Vector3(x, y - 0.02f, z), rot, Vector3.one * sc, null);
+                AddInstance(pb, new Vector3(x, yMin - 0.03f, z), rot, Vector3.one * sc, null);
                 placed++;
             }
         }
@@ -400,9 +406,10 @@ namespace MenuiserieFPS
             centerNormal = Vector3.up;
             if (!SampleTerrain(x, z, out float yc, out centerNormal)) return false;
             minY = yc; maxY = yc;
-            float[] ox = { r, -r, 0f, 0f };
-            float[] oz = { 0f, 0f, r, -r };
-            for (int k = 0; k < 4; k++)
+            float d = r * 0.7071f;
+            float[] ox = { r, -r, 0f, 0f, d, -d,  d, -d };
+            float[] oz = { 0f, 0f, r, -r, d,  d, -d, -d };
+            for (int k = 0; k < 8; k++)
             {
                 if (!SampleTerrain(x + ox[k], z + oz[k], out float yk, out _)) return false;
                 if (yk < minY) minY = yk;
