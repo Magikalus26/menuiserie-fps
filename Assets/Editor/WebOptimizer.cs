@@ -75,6 +75,7 @@ namespace MenuiserieFPS.Editor
                 importer.alphaIsTransparency = false;
                 importer.isReadable = false;
                 importer.mipmapEnabled = true;
+                importer.wrapMode = TextureWrapMode.Repeat;
                 importer.filterMode = FilterMode.Bilinear;
                 importer.anisoLevel = 2;
                 importer.maxTextureSize = maxRes;
@@ -171,7 +172,7 @@ namespace MenuiserieFPS.Editor
 
             PlayerSettings.productName = "Atelier Menuiserie FPS";
             PlayerSettings.companyName = "Magikalus26";
-            PlayerSettings.bundleVersion = "0.2.17";
+            PlayerSettings.bundleVersion = "0.2.18";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = true;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;

@@ -155,18 +155,18 @@ namespace MenuiserieFPS
             Vector2[] orchardSpots =
             {
                 new Vector2(-19f,  15f), new Vector2( -2f,  21f), new Vector2( 16f,  19f), new Vector2( 25f,   8f),
-                new Vector2(-36f, -57f), new Vector2(-16f, -68f), new Vector2(  4f, -68f), new Vector2( 24f, -66f),
-                new Vector2( 53f, -52f), new Vector2( 88f, -31f), new Vector2( 70f,  53f), new Vector2( 98f,  24f),
+                new Vector2(-38f, -59f), new Vector2(-16f, -70f), new Vector2(  4f, -70f), new Vector2( 25f, -69f),
+                new Vector2( 53f, -55f), new Vector2( 95f, -31f), new Vector2( 70f,  57f), new Vector2(107f,  24f),
                 new Vector2(  6f,  39f), new Vector2( 26f,  39f), new Vector2(-28f,  28f), new Vector2(-46f, -24f),
             };
             for (int i = 0; i < orchardSpots.Length; i++)
             {
                 Vector2 sp = orchardSpots[i];
-                if (IsExcluded(sp.x, sp.y, 4.2f)) continue;
-                if (!SampleTerrain(sp.x, sp.y, out float y, out Vector3 nrm) || y < -0.05f || nrm.y < 0.78f) continue;
+                if (IsExcluded(sp.x, sp.y, 4.5f)) continue;
+                if (!SampleTerrainFootprint(sp.x, sp.y, 0.85f, out float minY, out float maxY, out Vector3 nrm) || minY < -0.05f || nrm.y < 0.80f || (maxY - minY) > 0.55f) continue;
                 var b = (i % 3 == 0) ? birch : apple;
                 float sc = 0.90f + (float)rng.NextDouble() * 0.30f;
-                Vector3 pos = new Vector3(sp.x, y - 0.14f, sp.y);
+                Vector3 pos = new Vector3(sp.x, minY - 0.14f, sp.y);
                 AddInstance(b, pos, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), Vector3.one * sc, colRoot);
                 treePositions.Add(pos);
             }
@@ -180,12 +180,12 @@ namespace MenuiserieFPS
                 float z = (float)(rng.NextDouble() * 324.0 - 162.0);
 
                 // Densite plus forte en foret nord (z > 65) et sur les collines peripheriques
-                bool inCore = (x > -72f && x < 34f && z > -66f && z < 24f);
+                bool inCore = (x > -72f && x < 36f && z > -70f && z < 24f);
                 if (inCore && rng.NextDouble() > 0.18) continue;
 
-                if (IsExcluded(x, z, 4.8f)) continue;
-                if (!SampleTerrain(x, z, out float y, out Vector3 nrm)) continue;
-                if (y < -0.05f || nrm.y < 0.72f) continue;
+                if (IsExcluded(x, z, 5.2f)) continue;
+                if (!SampleTerrainFootprint(x, z, 0.95f, out float minY, out float maxY, out Vector3 nrm)) continue;
+                if (minY < -0.05f || nrm.y < 0.76f || (maxY - minY) > 0.65f) continue;
 
                 bool tooClose = false;
                 for (int k = 0; k < treePositions.Count; k++)
@@ -199,7 +199,7 @@ namespace MenuiserieFPS
                 // Choix naturel de l'espece selon le biome (pins en foret/altitude, bouleaux pres de l'eau, chenes/pommiers en plaine)
                 InstancedPrefabBatch chosen;
                 double r = rng.NextDouble();
-                if (z > 64f || y > 7.5f)
+                if (z > 64f || minY > 7.5f)
                 {
                     chosen = r < 0.36 ? pineG : (r < 0.66 ? pineM : (r < 0.84 ? oakG : birch));
                 }
@@ -213,7 +213,7 @@ namespace MenuiserieFPS
                 }
 
                 float sc = 0.85f + (float)rng.NextDouble() * 0.50f; // 0.85x a 1.35x
-                Vector3 pos = new Vector3(x, y - 0.16f, z);
+                Vector3 pos = new Vector3(x, minY - 0.18f, z);
                 AddInstance(chosen, pos, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), Vector3.one * sc, colRoot);
                 treePositions.Add(pos);
                 placed++;
@@ -233,18 +233,18 @@ namespace MenuiserieFPS
                 attempts++;
                 float x = (float)(rng.NextDouble() * 316.0 - 158.0);
                 float z = (float)(rng.NextDouble() * 316.0 - 158.0);
-                if (IsExcluded(x, z, 3.8f)) continue;
-                if (!SampleTerrain(x, z, out float y, out Vector3 nrm)) continue;
+                if (IsExcluded(x, z, 4.4f)) continue;
+                if (!SampleTerrainFootprint(x, z, 1.35f, out float minY, out float maxY, out Vector3 nrm)) continue;
 
-                // Prefere les talus (pente), berges de riviere/lac et collines
+                // Prefere les talus (pente), berges de riviere/lac et collines (ancre sous minY -> ZERO bord flottant!)
                 bool isSlope = nrm.y < 0.94f;
-                bool nearRiver = (z > 34f && z < 78f && y < 3.0f);
+                bool nearRiver = (z > 34f && z < 78f && minY < 3.0f);
                 if (!isSlope && !nearRiver && rng.NextDouble() > 0.14) continue;
-                if (y < -1.2f) continue;
+                if (minY < -1.2f) continue;
 
                 var rb = rocks[placed % rocks.Length];
                 float sc = 0.65f + (float)rng.NextDouble() * 0.85f;
-                Vector3 pos = new Vector3(x, y - 0.22f * sc, z);
+                Vector3 pos = new Vector3(x, minY - 0.28f * sc, z);
                 Quaternion rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, nrm, 0.45f))
                                  * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
                 AddInstance(rb, pos, rot, Vector3.one * sc, colRoot);
@@ -393,34 +393,54 @@ namespace MenuiserieFPS
             return false;
         }
 
+        private bool SampleTerrainFootprint(float x, float z, float r, out float minY, out float maxY, out Vector3 centerNormal)
+        {
+            minY = float.MaxValue;
+            maxY = float.MinValue;
+            centerNormal = Vector3.up;
+            if (!SampleTerrain(x, z, out float yc, out centerNormal)) return false;
+            minY = yc; maxY = yc;
+            float[] ox = { r, -r, 0f, 0f };
+            float[] oz = { 0f, 0f, r, -r };
+            for (int k = 0; k < 4; k++)
+            {
+                if (!SampleTerrain(x + ox[k], z + oz[k], out float yk, out _)) return false;
+                if (yk < minY) minY = yk;
+                if (yk > maxY) maxY = yk;
+            }
+            return true;
+        }
+
         /// <summary>
         /// Exclut strictement tous les batiments existants, leurs cours, routes, pont et plateaux Maisons 4 & 5!
         /// </summary>
         private static bool IsExcluded(float x, float z, float pad)
         {
-            // Batiments du village central + jardins clotures
-            if (InBox(x, z, -70f, -31f,  -9f,  18f, pad)) return true; // Magasin Brico + Drive
+            // Batiments du village central + jardins clotures (alignes avec les parcelles reculees hors route!)
+            if (InBox(x, z, -70f, -31f,  -9f,  26f, pad)) return true; // Magasin Brico + Drive
             if (InBox(x, z,  -9f,  18f,  -6f,  13f, pad)) return true; // Atelier + Boutique + Caravane
             if (InBox(x, z, -23f,  31f, -42f, -22f, pad)) return true; // Banque + Mairie + Supermarche
-            if (InBox(x, z, -31f,  22f, -66f, -48f, pad)) return true; // Maisons 1, 2 & 3 (parcelles cloturees)
-            if (InBox(x, z,  58f,  86f, -54f, -30f, pad)) return true; // Emplacement_Maison_4 (+3m)
-            if (InBox(x, z,  70f, 102f,  22f,  50f, pad)) return true; // Emplacement_Maison_5 (+6m)
+            if (InBox(x, z, -31f,  22f, -69f, -51f, pad)) return true; // Maisons 1, 2 & 3 (parcelles reculees)
+            if (InBox(x, z,  62f,  90f, -55f, -29f, pad)) return true; // Maison_4_Bourgeoise (+3m)
+            if (InBox(x, z,  70f, 104f,  20f,  52f, pad)) return true; // Maison_5_Villa (+6m)
             if (InBox(x, z,   9f,  23f,  40f,  64f, pad)) return true; // Pont_Village_Riviere
 
-            // Routes principales, boulevards, montees M4/M5 & chemin foret
-            if (NearSeg(x, z, -70f, -14f,  38f, -14f, 5.4f + pad)) return true; // Avenue Principale
-            if (NearSeg(x, z, -38f, -46f,  34f, -46f, 5.2f + pad)) return true; // Avenue Residentielle
-            if (NearSeg(x, z,  34f, -46f,  68f, -42f, 5.2f + pad)) return true; // Montee Maison 4
-            if (NearSeg(x, z, -32f, -46f, -32f, -14f, 5.2f + pad)) return true; // Boulevard Ouest
-            if (NearSeg(x, z, -32f, -14f, -35f,  12f, 5.4f + pad)) return true; // Acces Brico Drive
-            if (NearSeg(x, z,  34f, -46f,  34f,  15f, 5.2f + pad)) return true; // Boulevard Est
-            if (NearSeg(x, z,  34f,  14f,  16f,  18f, 5.2f + pad)) return true; // Raccord Pont
-            if (NearSeg(x, z,  16f,  18f,  16f,  74f, 5.2f + pad)) return true; // Avenue Pont
-            if (NearSeg(x, z,  60f, -42f,  62f, -18f, 5.0f + pad)) return true; // Route Belvedere 1
-            if (NearSeg(x, z,  62f, -18f,  70f,  10f, 5.0f + pad)) return true; // Route Belvedere 2
-            if (NearSeg(x, z,  70f,  10f,  74f,  34f, 5.0f + pad)) return true; // Route Belvedere 3
-            if (NearSeg(x, z,  16f,  74f,  12f, 118f, 4.4f + pad)) return true; // Chemin Foret 1
-            if (NearSeg(x, z,  12f, 118f, -24f, 128f, 4.4f + pad)) return true; // Chemin Foret 2
+            // Routes principales, boulevards (Est decale a X=36), courbe Pont, montees M4/M5 & chemin foret
+            if (NearSeg(x, z, -70f, -14f,  38f, -14f, 5.8f + pad)) return true; // Avenue Principale
+            if (NearSeg(x, z, -38f, -46f,  36f, -46f, 5.6f + pad)) return true; // Avenue Residentielle
+            if (NearSeg(x, z,  36f, -46f,  59f, -42f, 5.8f + pad)) return true; // Montee Maison 4
+            if (NearSeg(x, z, -32f, -46f, -32f, -14f, 5.6f + pad)) return true; // Boulevard Ouest
+            if (NearSeg(x, z, -32f, -14f, -35f,  12f, 5.8f + pad)) return true; // Acces Brico Drive
+            if (NearSeg(x, z,  36f, -46f,  36f,  14f, 5.6f + pad)) return true; // Boulevard Est
+            if (NearSeg(x, z,  36f,  14f,  24f,  18.8f, 5.6f + pad)) return true; // Virage Pont 1
+            if (NearSeg(x, z,  24f,  18.8f,16f,  24f, 5.6f + pad)) return true; // Virage Pont 2
+            if (NearSeg(x, z,  16f,  24f,  16f,  74f, 5.6f + pad)) return true; // Avenue Pont
+            if (NearSeg(x, z,  59f, -42f,  59.5f,-24f,5.6f + pad)) return true; // Route Belvedere 1
+            if (NearSeg(x, z,  59.5f,-24f, 62.5f, -6f,5.6f + pad)) return true; // Route Belvedere 2
+            if (NearSeg(x, z,  62.5f, -6f, 65.5f, 14f,5.6f + pad)) return true; // Route Belvedere 3
+            if (NearSeg(x, z,  65.5f, 14f, 66.8f, 44f,5.6f + pad)) return true; // Route Belvedere 4
+            if (NearSeg(x, z,  16f,  74f,  12f, 118f, 4.8f + pad)) return true; // Chemin Foret 1
+            if (NearSeg(x, z,  12f, 118f, -24f, 128f, 4.8f + pad)) return true; // Chemin Foret 2
             if (InBox(x, z,  -8f,  18f, -11f,  -4f, pad)) return true;          // Parvis Atelier/Boutique
             return false;
         }
