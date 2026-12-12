@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Maison5_PoolWater
+  m_Shader: {fileID: 4800000, guid: 58e0e744513264f47a89a783d8337fe0, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _WaterNormal:
+        m_Texture: {fileID: 2800000, guid: f06091e5b5dd55c47824e4305277f727, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _FlowSpeed: 0.026
+    - _RippleScale: 3.6
+    m_Colors:
+    - _DeepColor: {r: 0.06, g: 0.56, b: 0.78, a: 0.78}
+    - _ShallowColor: {r: 0.14, g: 0.84, b: 0.92, a: 0.64}
+    - _SkyReflectColor: {r: 0.72, g: 0.88, b: 0.97999996, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

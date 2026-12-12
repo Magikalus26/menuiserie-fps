@@ -19,6 +19,7 @@ namespace MenuiserieFPS
         public static PlayerHouseController Maison2Instance => GetHouse(2);
         public static PlayerHouseController Maison3Instance => GetHouse(3);
         public static PlayerHouseController Maison4Instance => GetHouse(4);
+        public static PlayerHouseController Maison5Instance => GetHouse(5);
 
         public static PlayerHouseController GetHouse(int index)
         {
@@ -52,6 +53,8 @@ namespace MenuiserieFPS
         public float floorSurfaceLocalY = 0.225f;
         public float upperFloorSurfaceLocalY = -1f; // > 0 sur les maisons R+1 (ex: 3.245f pour Maison_3_Famille)
         public bool lockGardenGateBeforePurchase = false;
+        public bool isSlidingGate = false;
+        public float slidingGateOffsetX = 5.45f;
 
         [Header("Zone Decoration Libre (Interieur + Terrasse en local)")]
         public Vector3 decoMinLocal = new Vector3(-3.80f, 0.0f, -2.45f);
@@ -118,6 +121,7 @@ namespace MenuiserieFPS
         private Quaternion _garageDoorClosedRot, _garageDoor2ClosedRot, _garageSvcClosedRot, _officeDoorClosedRot, _wcDoorClosedRot;
         private Quaternion _bedroomDoorClosedRot, _bedroom2DoorClosedRot, _bedroom3DoorClosedRot, _bathDoorClosedRot;
         private Quaternion _gateClosedRot, _fridgeClosedRot, _lidClosedRot, _lid2ClosedRot;
+        private Vector3 _gateClosedPos;
         private float _frontT, _terraceT, _balconyT, _garageT, _garage2T, _garageSvcT, _officeT, _wcT;
         private float _bedroomT, _bedroom2T, _bedroom3T, _bathT, _gateT, _fridgeT, _lidT, _lid2T;
         private bool _animating;
@@ -150,7 +154,7 @@ namespace MenuiserieFPS
             if (bedroom2DoorPivot != null)      { _bedroom2DoorClosedRot= bedroom2DoorPivot.localRotation;      BindProxy(bedroom2DoorPivot, "bedroom2_door"); }
             if (bedroom3DoorPivot != null)      { _bedroom3DoorClosedRot= bedroom3DoorPivot.localRotation;      BindProxy(bedroom3DoorPivot, "bedroom3_door"); }
             if (bathDoorPivot != null)          { _bathDoorClosedRot    = bathDoorPivot.localRotation;          BindProxy(bathDoorPivot, "bath_door"); }
-            if (gardenGatePivot != null)        { _gateClosedRot        = gardenGatePivot.localRotation;        BindProxy(gardenGatePivot, "garden_gate"); }
+            if (gardenGatePivot != null)        { _gateClosedRot        = gardenGatePivot.localRotation;        _gateClosedPos = gardenGatePivot.localPosition; BindProxy(gardenGatePivot, "garden_gate"); }
             if (fridgeDoorPivot != null)        { _fridgeClosedRot      = fridgeDoorPivot.localRotation;        BindProxy(fridgeDoorPivot, "fridge_door"); }
             if (toiletLidPivot != null)         { _lidClosedRot         = toiletLidPivot.localRotation;         BindProxy(toiletLidPivot, "toilet_lid"); }
             if (secondToiletLidPivot != null)   { _lid2ClosedRot        = secondToiletLidPivot.localRotation;   BindProxy(secondToiletLidPivot, "toilet_lid_2"); }
@@ -255,7 +259,9 @@ namespace MenuiserieFPS
             stillMoving |= StepHinge(bedroom2DoorPivot,      _bedroom2DoorClosedRot,ref _bedroom2T,  IsBedroom2DoorOpen      ? 1f : 0f, Vector3.up,    92f, dt);
             stillMoving |= StepHinge(bedroom3DoorPivot,      _bedroom3DoorClosedRot,ref _bedroom3T,  IsBedroom3DoorOpen      ? 1f : 0f, Vector3.up,    92f, dt);
             stillMoving |= StepHinge(bathDoorPivot,          _bathDoorClosedRot,    ref _bathT,      IsBathDoorOpen          ? 1f : 0f, Vector3.up,    92f, dt);
-            stillMoving |= StepHinge(gardenGatePivot,        _gateClosedRot,        ref _gateT,      IsGardenGateOpen        ? 1f : 0f, Vector3.up,   -95f, dt);
+            stillMoving |= isSlidingGate
+                ? StepSlide(gardenGatePivot, _gateClosedPos, ref _gateT, IsGardenGateOpen ? 1f : 0f, Vector3.right * slidingGateOffsetX, dt * 0.72f)
+                : StepHinge(gardenGatePivot, _gateClosedRot, ref _gateT, IsGardenGateOpen ? 1f : 0f, Vector3.up, -95f, dt);
             stillMoving |= StepHinge(fridgeDoorPivot,        _fridgeClosedRot,      ref _fridgeT,    IsFridgeOpen            ? 1f : 0f, Vector3.up,   -98f, dt);
             stillMoving |= StepHinge(toiletLidPivot,         _lidClosedRot,         ref _lidT,       IsToiletLidOpen         ? 1f : 0f, Vector3.right,-85f, dt);
             stillMoving |= StepHinge(secondToiletLidPivot,   _lid2ClosedRot,        ref _lid2T,      IsSecondToiletLidOpen   ? 1f : 0f, Vector3.right, 85f, dt);
@@ -272,9 +278,21 @@ namespace MenuiserieFPS
             return Mathf.Abs(cur - target) >= 0.001f;
         }
 
+        private static bool StepSlide(Transform pivot, Vector3 closedPos, ref float cur, float target, Vector3 localOffset, float step)
+        {
+            if (pivot == null || Mathf.Abs(cur - target) < 0.001f) return false;
+            cur = Mathf.MoveTowards(cur, target, step);
+            float smooth = cur * cur * (3f - 2f * cur);
+            pivot.localPosition = closedPos + localOffset * smooth;
+            return Mathf.Abs(cur - target) >= 0.001f;
+        }
+
         public string GetActionLabel(WoodCraftPiece heldPiece, string actionTag)
         {
-            string kind = houseIndex == 2 ? "PAVILLON" : (houseIndex == 3 ? "MAISON FAMILIALE" : (houseIndex == 4 ? "DEMEURE BOURGEOISE" : "MAISON"));
+            string kind = houseIndex == 2 ? "PAVILLON"
+                : (houseIndex == 3 ? "MAISON FAMILIALE"
+                : (houseIndex == 4 ? "DEMEURE BOURGEOISE"
+                : (houseIndex == 5 ? "VILLA D'ARCHITECTE" : "MAISON")));
             switch (actionTag)
             {
                 case "front_door":
@@ -295,6 +313,8 @@ namespace MenuiserieFPS
                 case "garage_door":
                     if (!IsOwned)
                         return $"GARAGE VERROUILLE — ACHETER AU CADASTRE MAIRIE ({housePriceEur} EUR)";
+                    if (garageDoor2Pivot == null)
+                        return IsGarageDoorOpen ? "FERMER PORTE GARAGE [E]" : "OUVRIR PORTE GARAGE (RENAULT TRAFIC) [E]";
                     return IsGarageDoorOpen ? "FERMER PORTE GARAGE GAUCHE [E]" : "OUVRIR PORTE GARAGE GAUCHE (RENAULT TRAFIC) [E]";
 
                 case "garage_door_2":
@@ -326,6 +346,8 @@ namespace MenuiserieFPS
                 case "garden_gate":
                     if (lockGardenGateBeforePurchase && !IsOwned)
                         return $"{kind} A VENDRE ({housePriceEur} EUR) — CADASTRE MAIRIE";
+                    if (isSlidingGate)
+                        return IsGardenGateOpen ? "FERMER PORTAIL COULISSANT [E]" : "OUVRIR PORTAIL COULISSANT [E]";
                     return IsGardenGateOpen ? "FERMER PORTAIL [E]" : "OUVRIR PORTAIL [E]";
 
                 case "light_switch":
