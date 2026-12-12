@@ -337,11 +337,9 @@ namespace MenuiserieFPS
                         RestoreSavedFurnitureProxy(e);
                 }
             }
-            if (PlayerHouseController.Maison1Instance != null)
-            {
-                PlayerHouseController.Maison1Instance.RefreshOwnershipVisuals();
-                PlayerHouseController.Maison1Instance.CountFurnitureInside();
-            }
+            PlayerHouseController.RefreshAllHousesOwnership();
+            for (int h = 0; h < PlayerHouseController.AllHouses.Count; h++)
+                PlayerHouseController.AllHouses[h]?.CountFurnitureInside();
 
             return true;
         }

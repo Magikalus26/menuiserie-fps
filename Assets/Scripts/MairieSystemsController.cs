@@ -273,7 +273,7 @@ namespace MenuiserieFPS
             }
 
             c.ownedHouseIndex = SelectedHouseIndex;
-            PlayerHouseController.Maison1Instance?.RefreshOwnershipVisuals();
+            PlayerHouseController.RefreshAllHousesOwnership();
             QuestProgressTracker.Instance?.NotifyHousePurchased(SelectedHouseIndex);
             c.RecordBankTransaction($"-{price} EUR Achat {CareerProgressionManager.HouseNames[SelectedHouseIndex]}");
             SaveGameManager.Instance?.SaveGame();

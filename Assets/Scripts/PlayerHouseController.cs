@@ -1,36 +1,77 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MenuiserieFPS
 {
     /// <summary>
-    /// Controleur complet de la premiere maison achetable (Maison_1_Studio_Complete) :
-    /// - Verrouillage de la porte d'entree & affichage du panneau "A VENDRE - CADASTRE MAIRIE" avant achat.
+    /// Controleur multi-maisons pour les maisons achetables du village (Maison_1_Studio, Maison_2_Pavillon, etc.) :
+    /// - Verrouillage des portes exterieures (entree & terrasse) + affichage du panneau "A VENDRE" avant achat.
     /// - Deblocage automatique des l'achat au Cadastre de la Mairie (ownedHouseIndex >= houseIndex) :
-    ///   cle recue, panneau masque, acces libre a la porte d'entree, porte SdB, portillon jardin,
-    ///   interrupteur lumieres, lit (dormir & sauvegarder), frigo ouvrable (stockage/snack),
-    ///   robinet d'eau courante illimitee (+NRJ) et abattant WC.
-    /// - Decoration libre : detecte les meubles artisanaux (FinishedFurniture) poses dans le salon
-    ///   et sauvegarde automatiquement leur position/rotation.
-    /// - Optimisation iPhone 16e 60 FPS : zero polling par frame (Update anime uniquement pendant une transition).
+    ///   cles recues, panneau masque, acces libre a toutes les portes (entree, terrasse, chambre, SdB, portillon),
+    ///   eclairages commandes par piece, lit (dormir & sauvegarder), frigo ouvrable, eau courante et WC.
+    /// - Decoration libre interieure & exterieure (terrasse bois) avec sauvegarde persistante.
+    /// - Optimisation iPhone 16e 60 FPS : zero polling par frame.
     /// </summary>
     public class PlayerHouseController : MonoBehaviour, IWorkshopMachineInteractable
     {
-        public static PlayerHouseController Maison1Instance { get; private set; }
+        public static readonly List<PlayerHouseController> AllHouses = new List<PlayerHouseController>();
+        public static PlayerHouseController Maison1Instance => GetHouse(1);
+        public static PlayerHouseController Maison2Instance => GetHouse(2);
+
+        public static PlayerHouseController GetHouse(int index)
+        {
+            for (int i = 0; i < AllHouses.Count; i++)
+                if (AllHouses[i] != null && AllHouses[i].houseIndex == index)
+                    return AllHouses[i];
+            return null;
+        }
+
+        public static void RefreshAllHousesOwnership()
+        {
+            for (int i = 0; i < AllHouses.Count; i++)
+                if (AllHouses[i] != null) AllHouses[i].RefreshOwnershipVisuals();
+        }
+
+        public static bool TryRegisterPlacedFurnitureInAnyHouse(FinishedFurniture furniture)
+        {
+            if (furniture == null) return false;
+            for (int i = 0; i < AllHouses.Count; i++)
+            {
+                if (AllHouses[i] != null && AllHouses[i].TryRegisterPlacedFurniture(furniture))
+                    return true;
+            }
+            return false;
+        }
 
         [Header("Identite Propriete")]
         public int houseIndex = 1;
         public string houseDisplayName = "Maison 1 - Studio";
         public int housePriceEur = 800;
+        public float floorSurfaceLocalY = 0.225f;
+
+        [Header("Zone Decoration Libre (Interieur + Terrasse en local)")]
+        public Vector3 decoMinLocal = new Vector3(-3.80f, 0.0f, -2.45f);
+        public Vector3 decoMaxLocal = new Vector3( 3.80f, 3.0f,  3.65f);
 
         [Header("References Mobilier & Parties Mobiles")]
         public GameObject forSaleSignObject;
         public Transform frontDoorPivot;
+        public Transform terraceDoorPivot;
+        public Transform bedroomDoorPivot;
         public Transform bathDoorPivot;
         public Transform gardenGatePivot;
         public Transform fridgeDoorPivot;
         public Transform toiletLidPivot;
+
+        [Header("Eclairages par Piece")]
         public Transform lightSwitchTransform;
         public Transform ceilingLampTransform;
+        public Transform bedroomLightSwitchTransform;
+        public Transform bedroomLampTransform;
+        public Transform bathLightSwitchTransform;
+        public Transform bathLampTransform;
+
+        [Header("Equipements Vie Quotidienne")]
         public Transform bedTransform;
         public Transform kitchenFaucetTransform;
         public Transform extFaucetTransform;
@@ -40,47 +81,64 @@ namespace MenuiserieFPS
             && CareerProgressionManager.Instance.ownedHouseIndex >= houseIndex;
 
         public bool IsFrontDoorOpen { get; private set; }
+        public bool IsTerraceDoorOpen { get; private set; }
+        public bool IsBedroomDoorOpen { get; private set; }
         public bool IsBathDoorOpen { get; private set; }
         public bool IsGardenGateOpen { get; private set; }
         public bool IsFridgeOpen { get; private set; }
         public bool IsToiletLidOpen { get; private set; }
         public bool LightsOn { get; private set; } = true;
+        public bool BedroomLightsOn { get; private set; } = true;
+        public bool BathLightsOn { get; private set; } = true;
         public int PlacedFurnitureCount { get; private set; }
 
-        private Quaternion _frontDoorClosedRot, _bathDoorClosedRot, _gateClosedRot, _fridgeClosedRot, _lidClosedRot;
-        private float _frontT, _bathT, _gateT, _fridgeT, _lidT;
+        private Quaternion _frontDoorClosedRot, _terraceDoorClosedRot, _bedroomDoorClosedRot, _bathDoorClosedRot;
+        private Quaternion _gateClosedRot, _fridgeClosedRot, _lidClosedRot;
+        private float _frontT, _terraceT, _bedroomT, _bathT, _gateT, _fridgeT, _lidT;
         private bool _animating;
         private MaterialPropertyBlock _lampMpb;
-        private Renderer[] _lampRenderers;
+        private Renderer[] _lampRenderers, _bedLampRenderers, _bathLampRenderers;
         private bool _careerSubscribed;
 
         private void Awake()
         {
-            if (houseIndex == 1) Maison1Instance = this;
+            if (!AllHouses.Contains(this)) AllHouses.Add(this);
             _lampMpb = new MaterialPropertyBlock();
+        }
+
+        private void OnDestroy()
+        {
+            AllHouses.Remove(this);
         }
 
         private void Start()
         {
-            if (frontDoorPivot != null)  { _frontDoorClosedRot = frontDoorPivot.localRotation;  BindProxy(frontDoorPivot, "front_door"); }
-            if (bathDoorPivot != null)   { _bathDoorClosedRot  = bathDoorPivot.localRotation;   BindProxy(bathDoorPivot, "bath_door"); }
-            if (gardenGatePivot != null) { _gateClosedRot      = gardenGatePivot.localRotation; BindProxy(gardenGatePivot, "garden_gate"); }
-            if (fridgeDoorPivot != null) { _fridgeClosedRot    = fridgeDoorPivot.localRotation; BindProxy(fridgeDoorPivot, "fridge_door"); }
-            if (toiletLidPivot != null)  { _lidClosedRot       = toiletLidPivot.localRotation;  BindProxy(toiletLidPivot, "toilet_lid"); }
+            if (frontDoorPivot != null)   { _frontDoorClosedRot   = frontDoorPivot.localRotation;   BindProxy(frontDoorPivot, "front_door"); }
+            if (terraceDoorPivot != null) { _terraceDoorClosedRot = terraceDoorPivot.localRotation; BindProxy(terraceDoorPivot, "terrace_door"); }
+            if (bedroomDoorPivot != null) { _bedroomDoorClosedRot = bedroomDoorPivot.localRotation; BindProxy(bedroomDoorPivot, "bedroom_door"); }
+            if (bathDoorPivot != null)    { _bathDoorClosedRot    = bathDoorPivot.localRotation;    BindProxy(bathDoorPivot, "bath_door"); }
+            if (gardenGatePivot != null)  { _gateClosedRot        = gardenGatePivot.localRotation;  BindProxy(gardenGatePivot, "garden_gate"); }
+            if (fridgeDoorPivot != null)  { _fridgeClosedRot      = fridgeDoorPivot.localRotation;  BindProxy(fridgeDoorPivot, "fridge_door"); }
+            if (toiletLidPivot != null)   { _lidClosedRot         = toiletLidPivot.localRotation;   BindProxy(toiletLidPivot, "toilet_lid"); }
 
-            if (lightSwitchTransform != null)   BindProxy(lightSwitchTransform, "light_switch");
-            if (bedTransform != null)           BindProxy(bedTransform, "sleep_bed");
-            if (kitchenFaucetTransform != null) BindProxy(kitchenFaucetTransform, "faucet_kitchen");
-            if (extFaucetTransform != null)     BindProxy(extFaucetTransform, "faucet_ext");
-            if (mailboxTransform != null)       BindProxy(mailboxTransform, "mailbox");
-            if (forSaleSignObject != null)      BindProxy(forSaleSignObject.transform, "for_sale_sign");
+            if (lightSwitchTransform != null)        BindProxy(lightSwitchTransform, "light_switch");
+            if (bedroomLightSwitchTransform != null) BindProxy(bedroomLightSwitchTransform, "light_switch_bedroom");
+            if (bathLightSwitchTransform != null)    BindProxy(bathLightSwitchTransform, "light_switch_bath");
+            if (bedTransform != null)                BindProxy(bedTransform, "sleep_bed");
+            if (kitchenFaucetTransform != null)      BindProxy(kitchenFaucetTransform, "faucet_kitchen");
+            if (extFaucetTransform != null)          BindProxy(extFaucetTransform, "faucet_ext");
+            if (mailboxTransform != null)            BindProxy(mailboxTransform, "mailbox");
+            if (forSaleSignObject != null)           BindProxy(forSaleSignObject.transform, "for_sale_sign");
 
-            if (ceilingLampTransform != null)
-                _lampRenderers = ceilingLampTransform.GetComponentsInChildren<Renderer>(true);
+            if (ceilingLampTransform != null) _lampRenderers = ceilingLampTransform.GetComponentsInChildren<Renderer>(true);
+            if (bedroomLampTransform != null) _bedLampRenderers = bedroomLampTransform.GetComponentsInChildren<Renderer>(true);
+            if (bathLampTransform != null)    _bathLampRenderers = bathLampTransform.GetComponentsInChildren<Renderer>(true);
 
             SubscribeCareer();
             RefreshOwnershipVisuals();
-            ApplyLightVisuals();
+            ApplyLightVisuals(_lampRenderers, lightSwitchTransform, LightsOn);
+            ApplyLightVisuals(_bedLampRenderers, bedroomLightSwitchTransform, BedroomLightsOn);
+            ApplyLightVisuals(_bathLampRenderers, bathLightSwitchTransform, BathLightsOn);
         }
 
         private void OnEnable() => SubscribeCareer();
@@ -132,9 +190,10 @@ namespace MenuiserieFPS
             if (forSaleSignObject != null && forSaleSignObject.activeSelf == owned)
                 forSaleSignObject.SetActive(!owned);
 
-            if (!owned && IsFrontDoorOpen)
+            if (!owned && (IsFrontDoorOpen || IsTerraceDoorOpen))
             {
                 IsFrontDoorOpen = false;
+                IsTerraceDoorOpen = false;
                 _animating = true;
             }
         }
@@ -146,11 +205,13 @@ namespace MenuiserieFPS
             float dt = Time.deltaTime * 4.2f;
             bool stillMoving = false;
 
-            stillMoving |= StepHinge(frontDoorPivot,  _frontDoorClosedRot, ref _frontT,  IsFrontDoorOpen  ? 1f : 0f, Vector3.up,    94f, dt);
-            stillMoving |= StepHinge(bathDoorPivot,   _bathDoorClosedRot,  ref _bathT,   IsBathDoorOpen   ? 1f : 0f, Vector3.up,    92f, dt);
-            stillMoving |= StepHinge(gardenGatePivot, _gateClosedRot,      ref _gateT,   IsGardenGateOpen ? 1f : 0f, Vector3.up,   -95f, dt);
-            stillMoving |= StepHinge(fridgeDoorPivot, _fridgeClosedRot,    ref _fridgeT, IsFridgeOpen     ? 1f : 0f, Vector3.up,   -98f, dt);
-            stillMoving |= StepHinge(toiletLidPivot,  _lidClosedRot,       ref _lidT,    IsToiletLidOpen  ? 1f : 0f, Vector3.right, -85f, dt);
+            stillMoving |= StepHinge(frontDoorPivot,   _frontDoorClosedRot,   ref _frontT,   IsFrontDoorOpen   ? 1f : 0f, Vector3.up,    94f, dt);
+            stillMoving |= StepHinge(terraceDoorPivot, _terraceDoorClosedRot, ref _terraceT, IsTerraceDoorOpen ? 1f : 0f, Vector3.up,   -94f, dt);
+            stillMoving |= StepHinge(bedroomDoorPivot, _bedroomDoorClosedRot, ref _bedroomT, IsBedroomDoorOpen ? 1f : 0f, Vector3.up,    92f, dt);
+            stillMoving |= StepHinge(bathDoorPivot,    _bathDoorClosedRot,    ref _bathT,    IsBathDoorOpen    ? 1f : 0f, Vector3.up,    92f, dt);
+            stillMoving |= StepHinge(gardenGatePivot,  _gateClosedRot,        ref _gateT,    IsGardenGateOpen  ? 1f : 0f, Vector3.up,   -95f, dt);
+            stillMoving |= StepHinge(fridgeDoorPivot,  _fridgeClosedRot,      ref _fridgeT,  IsFridgeOpen      ? 1f : 0f, Vector3.up,   -98f, dt);
+            stillMoving |= StepHinge(toiletLidPivot,   _lidClosedRot,         ref _lidT,     IsToiletLidOpen   ? 1f : 0f, Vector3.right,-85f, dt);
 
             if (!stillMoving) _animating = false;
         }
@@ -166,26 +227,39 @@ namespace MenuiserieFPS
 
         public string GetActionLabel(WoodCraftPiece heldPiece, string actionTag)
         {
+            string kind = houseIndex == 2 ? "PAVILLON" : "MAISON";
             switch (actionTag)
             {
                 case "front_door":
                     if (!IsOwned)
-                        return $"MAISON A VENDRE ({housePriceEur} EUR) — CADASTRE MAIRIE";
-                    return IsFrontDoorOpen ? "FERMER PORTE MAISON [E]" : "OUVRIR PORTE MAISON (CLE) [E]";
+                        return $"{kind} A VENDRE ({housePriceEur} EUR) — CADASTRE MAIRIE";
+                    return IsFrontDoorOpen ? $"FERMER PORTE {kind} [E]" : $"OUVRIR PORTE {kind} (CLE) [E]";
+
+                case "terrace_door":
+                    if (!IsOwned)
+                        return $"{kind} A VENDRE ({housePriceEur} EUR) — CADASTRE MAIRIE";
+                    return IsTerraceDoorOpen ? "FERMER PORTE TERRASSE [E]" : "OUVRIR PORTE TERRASSE [E]";
+
+                case "bedroom_door":
+                    return IsBedroomDoorOpen ? "FERMER CHAMBRE [E]" : "OUVRIR CHAMBRE [E]";
 
                 case "bath_door":
-                    return IsBathDoorOpen ? "FERMER SALLE D'EAU [E]" : "OUVRIR SALLE D'EAU [E]";
+                    return IsBathDoorOpen ? "FERMER SALLE DE BAIN [E]" : "OUVRIR SALLE DE BAIN [E]";
 
                 case "garden_gate":
                     return IsGardenGateOpen ? "FERMER PORTILLON JARDIN [E]" : "OUVRIR PORTILLON JARDIN [E]";
 
                 case "light_switch":
-                    return LightsOn ? "ETEINDRE LUMIERES [E]" : "ALLUMER LUMIERES [E]";
+                    return LightsOn ? "ETEINDRE LUMIERE SEJOUR [E]" : "ALLUMER LUMIERE SEJOUR [E]";
+                case "light_switch_bedroom":
+                    return BedroomLightsOn ? "ETEINDRE LUMIERE CHAMBRE [E]" : "ALLUMER LUMIERE CHAMBRE [E]";
+                case "light_switch_bath":
+                    return BathLightsOn ? "ETEINDRE LUMIERE SALLE DE BAIN [E]" : "ALLUMER LUMIERE SALLE DE BAIN [E]";
 
                 case "sleep_bed":
                     return IsOwned
                         ? "DORMIR & SAUVEGARDER (NUIT SUIVANTE) [E]"
-                        : "ACHETEZ LA MAISON A LA MAIRIE POUR Y DORMIR";
+                        : "ACHETEZ CETTE MAISON A LA MAIRIE POUR Y DORMIR";
 
                 case "fridge_door":
                 {
@@ -210,12 +284,12 @@ namespace MenuiserieFPS
                     return IsToiletLidOpen ? "FERMER ABATTANT WC [E]" : "OUVRIR ABATTANT WC [E]";
 
                 case "for_sale_sign":
-                    return $"A VENDRE ({housePriceEur} EUR) — ACHETER AU CADASTRE MAIRIE";
+                    return $"{kind} A VENDRE ({housePriceEur} EUR) — CADASTRE MAIRIE";
 
                 case "mailbox":
                     return IsOwned
                         ? $"BOITE AUX LETTRES — PROPRIETE : {houseDisplayName.ToUpper()}"
-                        : $"MAISON A VENDRE ({housePriceEur} EUR) — CADASTRE MAIRIE";
+                        : $"{kind} A VENDRE ({housePriceEur} EUR) — CADASTRE MAIRIE";
 
                 default:
                     return houseDisplayName;
@@ -242,6 +316,27 @@ namespace MenuiserieFPS
                         frontDoorPivot != null ? frontDoorPivot.position : transform.position, 0.75f);
                     return true;
 
+                case "terrace_door":
+                    RefreshOwnershipVisuals();
+                    if (!IsOwned)
+                    {
+                        AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip,
+                            terraceDoorPivot != null ? terraceDoorPivot.position : transform.position, 0.70f);
+                        return true;
+                    }
+                    IsTerraceDoorOpen = !IsTerraceDoorOpen;
+                    _animating = true;
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.CarDoorLatchClip,
+                        terraceDoorPivot != null ? terraceDoorPivot.position : transform.position, 0.75f);
+                    return true;
+
+                case "bedroom_door":
+                    IsBedroomDoorOpen = !IsBedroomDoorOpen;
+                    _animating = true;
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.CarDoorLatchClip,
+                        bedroomDoorPivot != null ? bedroomDoorPivot.position : transform.position, 0.65f);
+                    return true;
+
                 case "bath_door":
                     IsBathDoorOpen = !IsBathDoorOpen;
                     _animating = true;
@@ -258,9 +353,23 @@ namespace MenuiserieFPS
 
                 case "light_switch":
                     LightsOn = !LightsOn;
-                    ApplyLightVisuals();
+                    ApplyLightVisuals(_lampRenderers, lightSwitchTransform, LightsOn);
                     AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip,
                         lightSwitchTransform != null ? lightSwitchTransform.position : transform.position, 0.80f);
+                    return true;
+
+                case "light_switch_bedroom":
+                    BedroomLightsOn = !BedroomLightsOn;
+                    ApplyLightVisuals(_bedLampRenderers, bedroomLightSwitchTransform, BedroomLightsOn);
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip,
+                        bedroomLightSwitchTransform != null ? bedroomLightSwitchTransform.position : transform.position, 0.80f);
+                    return true;
+
+                case "light_switch_bath":
+                    BathLightsOn = !BathLightsOn;
+                    ApplyLightVisuals(_bathLampRenderers, bathLightSwitchTransform, BathLightsOn);
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip,
+                        bathLightSwitchTransform != null ? bathLightSwitchTransform.position : transform.position, 0.80f);
                     return true;
 
                 case "sleep_bed":
@@ -275,7 +384,6 @@ namespace MenuiserieFPS
 
                 case "fridge_door":
                 {
-                    // Si le frigo est ouvert et le joueur tient un produit paye -> stockage frigo !
                     if (IsFridgeOpen && player.HeldObject != null)
                     {
                         SupermarketItem food = player.HeldObject.GetComponent<SupermarketItem>();
@@ -290,7 +398,6 @@ namespace MenuiserieFPS
                             return true;
                         }
                     }
-                    // Si le frigo est ouvert et contient des provisions, mains libres -> grignoter +30 NRJ !
                     if (IsFridgeOpen && !player.HasAnythingInHand && CareerProgressionManager.Instance != null
                         && CareerProgressionManager.Instance.homeFridgeStockCount > 0)
                     {
@@ -310,8 +417,7 @@ namespace MenuiserieFPS
                 case "faucet_kitchen":
                 case "faucet_ext":
                     CareerProgressionManager.Instance?.RestoreEnergy(20f);
-                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip,
-                        player.transform.position, 0.55f);
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, player.transform.position, 0.55f);
                     return true;
 
                 case "toilet_lid":
@@ -329,56 +435,55 @@ namespace MenuiserieFPS
             return false;
         }
 
-        private void ApplyLightVisuals()
+        private void ApplyLightVisuals(Renderer[] rends, Transform sw, bool isOn)
         {
-            if (_lampRenderers == null || _lampMpb == null) return;
-            Color emitCol = LightsOn ? new Color(1.00f, 0.92f, 0.70f) * 2.2f : Color.black;
-            for (int i = 0; i < _lampRenderers.Length; i++)
+            if (rends != null && _lampMpb != null)
             {
-                Renderer r = _lampRenderers[i];
-                if (r == null) continue;
-                r.GetPropertyBlock(_lampMpb);
-                _lampMpb.SetColor("_EmissionColor", emitCol);
-                r.SetPropertyBlock(_lampMpb);
+                Color emitCol = isOn ? new Color(1.00f, 0.92f, 0.70f) * 2.2f : Color.black;
+                for (int i = 0; i < rends.Length; i++)
+                {
+                    Renderer r = rends[i];
+                    if (r == null) continue;
+                    r.GetPropertyBlock(_lampMpb);
+                    _lampMpb.SetColor("_EmissionColor", emitCol);
+                    r.SetPropertyBlock(_lampMpb);
+                }
             }
-            if (lightSwitchTransform != null)
-            {
-                lightSwitchTransform.localRotation = Quaternion.Euler(LightsOn ? 6f : -6f, 0f, 0f);
-            }
+            if (sw != null)
+                sw.localRotation = Quaternion.Euler(isOn ? 6f : -6f, 0f, 0f);
         }
 
-        /// <summary>
-        /// Verifie si un meuble artisanal fini (FinishedFurniture) a ete pose a l'interieur de la maison.
-        /// Aligne proprement sur le parquet, met a jour le compteur deco et sauvegarde sa position !
-        /// </summary>
+        public bool IsPointInsideDecoBounds(Vector3 worldPos)
+        {
+            Vector3 lp = transform.InverseTransformPoint(worldPos);
+            return lp.x >= decoMinLocal.x && lp.x <= decoMaxLocal.x
+                && lp.y >= decoMinLocal.y && lp.y <= decoMaxLocal.y
+                && lp.z >= decoMinLocal.z && lp.z <= decoMaxLocal.z;
+        }
+
         public bool TryRegisterPlacedFurniture(FinishedFurniture furniture)
         {
             if (furniture == null || furniture.isDelivered) return false;
-            Vector3 lp = transform.InverseTransformPoint(furniture.transform.position);
-            // Emprise interieure Maison_1_Studio : local X in [-3.75, +3.75], Z in [-2.40, +3.60]
-            if (Mathf.Abs(lp.x) <= 3.80f && lp.z >= -2.45f && lp.z <= 3.65f && lp.y >= 0.0f && lp.y <= 3.0f)
-            {
-                // Stabilise doucement le meuble sur le parquet (Y >= 0.22m) et sauvegarde !
-                Rigidbody rb = furniture.GetComponent<Rigidbody>();
-                if (rb != null)
-                {
-                    rb.linearVelocity = Vector3.zero;
-                    rb.angularVelocity = Vector3.zero;
-                }
-                Vector3 wp = furniture.transform.position;
-                float floorY = transform.position.y + 0.225f;
-                if (wp.y < floorY)
-                {
-                    wp.y = floorY;
-                    furniture.transform.position = wp;
-                }
+            if (!IsPointInsideDecoBounds(furniture.transform.position)) return false;
 
-                CountFurnitureInside();
-                SaveGameManager.Instance?.SaveGame();
-                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, wp, 0.55f);
-                return true;
+            Rigidbody rb = furniture.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
             }
-            return false;
+            Vector3 wp = furniture.transform.position;
+            float floorY = transform.position.y + floorSurfaceLocalY;
+            if (wp.y < floorY)
+            {
+                wp.y = floorY;
+                furniture.transform.position = wp;
+            }
+
+            CountFurnitureInside();
+            SaveGameManager.Instance?.SaveGame();
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, wp, 0.55f);
+            return true;
         }
 
         public int CountFurnitureInside()
@@ -387,9 +492,7 @@ namespace MenuiserieFPS
             FinishedFurniture[] all = FindObjectsByType<FinishedFurniture>(FindObjectsInactive.Exclude);
             for (int i = 0; i < all.Length; i++)
             {
-                if (all[i] == null || all[i].isDelivered) continue;
-                Vector3 lp = transform.InverseTransformPoint(all[i].transform.position);
-                if (Mathf.Abs(lp.x) <= 3.80f && lp.z >= -2.45f && lp.z <= 3.65f)
+                if (all[i] != null && !all[i].isDelivered && IsPointInsideDecoBounds(all[i].transform.position))
                     count++;
             }
             PlacedFurnitureCount = count;
