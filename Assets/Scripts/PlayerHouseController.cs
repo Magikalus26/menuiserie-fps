@@ -18,6 +18,7 @@ namespace MenuiserieFPS
         public static PlayerHouseController Maison1Instance => GetHouse(1);
         public static PlayerHouseController Maison2Instance => GetHouse(2);
         public static PlayerHouseController Maison3Instance => GetHouse(3);
+        public static PlayerHouseController Maison4Instance => GetHouse(4);
 
         public static PlayerHouseController GetHouse(int index)
         {
@@ -50,6 +51,7 @@ namespace MenuiserieFPS
         public int housePriceEur = 800;
         public float floorSurfaceLocalY = 0.225f;
         public float upperFloorSurfaceLocalY = -1f; // > 0 sur les maisons R+1 (ex: 3.245f pour Maison_3_Famille)
+        public bool lockGardenGateBeforePurchase = false;
 
         [Header("Zone Decoration Libre (Interieur + Terrasse en local)")]
         public Vector3 decoMinLocal = new Vector3(-3.80f, 0.0f, -2.45f);
@@ -61,10 +63,13 @@ namespace MenuiserieFPS
         public Transform terraceDoorPivot;
         public Transform balconyDoorPivot;
         public Transform garageDoorPivot;
+        public Transform garageDoor2Pivot;
         public Transform garageServiceDoorPivot;
+        public Transform officeDoorPivot;
         public Transform wcDoorPivot;
         public Transform bedroomDoorPivot;
         public Transform bedroom2DoorPivot;
+        public Transform bedroom3DoorPivot;
         public Transform bathDoorPivot;
         public Transform gardenGatePivot;
         public Transform fridgeDoorPivot;
@@ -92,10 +97,13 @@ namespace MenuiserieFPS
         public bool IsTerraceDoorOpen { get; private set; }
         public bool IsBalconyDoorOpen { get; private set; }
         public bool IsGarageDoorOpen { get; private set; }
+        public bool IsGarageDoor2Open { get; private set; }
         public bool IsGarageServiceDoorOpen { get; private set; }
+        public bool IsOfficeDoorOpen { get; private set; }
         public bool IsWcDoorOpen { get; private set; }
         public bool IsBedroomDoorOpen { get; private set; }
         public bool IsBedroom2DoorOpen { get; private set; }
+        public bool IsBedroom3DoorOpen { get; private set; }
         public bool IsBathDoorOpen { get; private set; }
         public bool IsGardenGateOpen { get; private set; }
         public bool IsFridgeOpen { get; private set; }
@@ -107,11 +115,11 @@ namespace MenuiserieFPS
         public int PlacedFurnitureCount { get; private set; }
 
         private Quaternion _frontDoorClosedRot, _terraceDoorClosedRot, _balconyDoorClosedRot;
-        private Quaternion _garageDoorClosedRot, _garageSvcClosedRot, _wcDoorClosedRot;
-        private Quaternion _bedroomDoorClosedRot, _bedroom2DoorClosedRot, _bathDoorClosedRot;
+        private Quaternion _garageDoorClosedRot, _garageDoor2ClosedRot, _garageSvcClosedRot, _officeDoorClosedRot, _wcDoorClosedRot;
+        private Quaternion _bedroomDoorClosedRot, _bedroom2DoorClosedRot, _bedroom3DoorClosedRot, _bathDoorClosedRot;
         private Quaternion _gateClosedRot, _fridgeClosedRot, _lidClosedRot, _lid2ClosedRot;
-        private float _frontT, _terraceT, _balconyT, _garageT, _garageSvcT, _wcT;
-        private float _bedroomT, _bedroom2T, _bathT, _gateT, _fridgeT, _lidT, _lid2T;
+        private float _frontT, _terraceT, _balconyT, _garageT, _garage2T, _garageSvcT, _officeT, _wcT;
+        private float _bedroomT, _bedroom2T, _bedroom3T, _bathT, _gateT, _fridgeT, _lidT, _lid2T;
         private bool _animating;
         private MaterialPropertyBlock _lampMpb;
         private Renderer[] _lampRenderers, _bedLampRenderers, _bathLampRenderers;
@@ -134,10 +142,13 @@ namespace MenuiserieFPS
             if (terraceDoorPivot != null)       { _terraceDoorClosedRot = terraceDoorPivot.localRotation;       BindProxy(terraceDoorPivot, "terrace_door"); }
             if (balconyDoorPivot != null)       { _balconyDoorClosedRot = balconyDoorPivot.localRotation;       BindProxy(balconyDoorPivot, "balcony_door"); }
             if (garageDoorPivot != null)        { _garageDoorClosedRot  = garageDoorPivot.localRotation;        BindProxy(garageDoorPivot, "garage_door"); }
+            if (garageDoor2Pivot != null)       { _garageDoor2ClosedRot = garageDoor2Pivot.localRotation;       BindProxy(garageDoor2Pivot, "garage_door_2"); }
             if (garageServiceDoorPivot != null) { _garageSvcClosedRot   = garageServiceDoorPivot.localRotation; BindProxy(garageServiceDoorPivot, "garage_service_door"); }
+            if (officeDoorPivot != null)        { _officeDoorClosedRot  = officeDoorPivot.localRotation;        BindProxy(officeDoorPivot, "office_door"); }
             if (wcDoorPivot != null)            { _wcDoorClosedRot      = wcDoorPivot.localRotation;            BindProxy(wcDoorPivot, "wc_door"); }
             if (bedroomDoorPivot != null)       { _bedroomDoorClosedRot = bedroomDoorPivot.localRotation;       BindProxy(bedroomDoorPivot, "bedroom_door"); }
             if (bedroom2DoorPivot != null)      { _bedroom2DoorClosedRot= bedroom2DoorPivot.localRotation;      BindProxy(bedroom2DoorPivot, "bedroom2_door"); }
+            if (bedroom3DoorPivot != null)      { _bedroom3DoorClosedRot= bedroom3DoorPivot.localRotation;      BindProxy(bedroom3DoorPivot, "bedroom3_door"); }
             if (bathDoorPivot != null)          { _bathDoorClosedRot    = bathDoorPivot.localRotation;          BindProxy(bathDoorPivot, "bath_door"); }
             if (gardenGatePivot != null)        { _gateClosedRot        = gardenGatePivot.localRotation;        BindProxy(gardenGatePivot, "garden_gate"); }
             if (fridgeDoorPivot != null)        { _fridgeClosedRot      = fridgeDoorPivot.localRotation;        BindProxy(fridgeDoorPivot, "fridge_door"); }
@@ -213,12 +224,14 @@ namespace MenuiserieFPS
             if (forSaleSignObject != null && forSaleSignObject.activeSelf == owned)
                 forSaleSignObject.SetActive(!owned);
 
-            if (!owned && (IsFrontDoorOpen || IsTerraceDoorOpen || IsBalconyDoorOpen || IsGarageDoorOpen))
+            if (!owned && (IsFrontDoorOpen || IsTerraceDoorOpen || IsBalconyDoorOpen || IsGarageDoorOpen || IsGarageDoor2Open || (lockGardenGateBeforePurchase && IsGardenGateOpen)))
             {
                 IsFrontDoorOpen = false;
                 IsTerraceDoorOpen = false;
                 IsBalconyDoorOpen = false;
                 IsGarageDoorOpen = false;
+                IsGarageDoor2Open = false;
+                if (lockGardenGateBeforePurchase) IsGardenGateOpen = false;
                 _animating = true;
             }
         }
@@ -234,10 +247,13 @@ namespace MenuiserieFPS
             stillMoving |= StepHinge(terraceDoorPivot,       _terraceDoorClosedRot, ref _terraceT,   IsTerraceDoorOpen       ? 1f : 0f, Vector3.up,   -94f, dt);
             stillMoving |= StepHinge(balconyDoorPivot,       _balconyDoorClosedRot, ref _balconyT,   IsBalconyDoorOpen       ? 1f : 0f, Vector3.up,    94f, dt);
             stillMoving |= StepHinge(garageDoorPivot,        _garageDoorClosedRot,  ref _garageT,    IsGarageDoorOpen        ? 1f : 0f, Vector3.right, 84f, dt);
+            stillMoving |= StepHinge(garageDoor2Pivot,       _garageDoor2ClosedRot, ref _garage2T,   IsGarageDoor2Open       ? 1f : 0f, Vector3.right, 84f, dt);
             stillMoving |= StepHinge(garageServiceDoorPivot, _garageSvcClosedRot,   ref _garageSvcT, IsGarageServiceDoorOpen ? 1f : 0f, Vector3.up,    92f, dt);
+            stillMoving |= StepHinge(officeDoorPivot,        _officeDoorClosedRot,  ref _officeT,    IsOfficeDoorOpen        ? 1f : 0f, Vector3.up,    92f, dt);
             stillMoving |= StepHinge(wcDoorPivot,            _wcDoorClosedRot,      ref _wcT,        IsWcDoorOpen            ? 1f : 0f, Vector3.up,    92f, dt);
             stillMoving |= StepHinge(bedroomDoorPivot,       _bedroomDoorClosedRot, ref _bedroomT,   IsBedroomDoorOpen       ? 1f : 0f, Vector3.up,    92f, dt);
             stillMoving |= StepHinge(bedroom2DoorPivot,      _bedroom2DoorClosedRot,ref _bedroom2T,  IsBedroom2DoorOpen      ? 1f : 0f, Vector3.up,    92f, dt);
+            stillMoving |= StepHinge(bedroom3DoorPivot,      _bedroom3DoorClosedRot,ref _bedroom3T,  IsBedroom3DoorOpen      ? 1f : 0f, Vector3.up,    92f, dt);
             stillMoving |= StepHinge(bathDoorPivot,          _bathDoorClosedRot,    ref _bathT,      IsBathDoorOpen          ? 1f : 0f, Vector3.up,    92f, dt);
             stillMoving |= StepHinge(gardenGatePivot,        _gateClosedRot,        ref _gateT,      IsGardenGateOpen        ? 1f : 0f, Vector3.up,   -95f, dt);
             stillMoving |= StepHinge(fridgeDoorPivot,        _fridgeClosedRot,      ref _fridgeT,    IsFridgeOpen            ? 1f : 0f, Vector3.up,   -98f, dt);
@@ -258,7 +274,7 @@ namespace MenuiserieFPS
 
         public string GetActionLabel(WoodCraftPiece heldPiece, string actionTag)
         {
-            string kind = houseIndex == 2 ? "PAVILLON" : (houseIndex == 3 ? "MAISON FAMILIALE" : "MAISON");
+            string kind = houseIndex == 2 ? "PAVILLON" : (houseIndex == 3 ? "MAISON FAMILIALE" : (houseIndex == 4 ? "DEMEURE BOURGEOISE" : "MAISON"));
             switch (actionTag)
             {
                 case "front_door":
@@ -279,10 +295,18 @@ namespace MenuiserieFPS
                 case "garage_door":
                     if (!IsOwned)
                         return $"GARAGE VERROUILLE — ACHETER AU CADASTRE MAIRIE ({housePriceEur} EUR)";
-                    return IsGarageDoorOpen ? "FERMER PORTE GARAGE [E]" : "OUVRIR PORTE GARAGE (RENAULT TRAFIC) [E]";
+                    return IsGarageDoorOpen ? "FERMER PORTE GARAGE GAUCHE [E]" : "OUVRIR PORTE GARAGE GAUCHE (RENAULT TRAFIC) [E]";
+
+                case "garage_door_2":
+                    if (!IsOwned)
+                        return $"DOUBLE GARAGE VERROUILLE — CADASTRE MAIRIE ({housePriceEur} EUR)";
+                    return IsGarageDoor2Open ? "FERMER PORTE GARAGE DROITE [E]" : "OUVRIR PORTE GARAGE DROITE [E]";
 
                 case "garage_service_door":
                     return IsGarageServiceDoorOpen ? "FERMER ACCES GARAGE [E]" : "OUVRIR ACCES GARAGE [E]";
+
+                case "office_door":
+                    return IsOfficeDoorOpen ? "FERMER BUREAU / BIBLIOTHEQUE [E]" : "OUVRIR BUREAU / BIBLIOTHEQUE [E]";
 
                 case "wc_door":
                     return IsWcDoorOpen ? "FERMER WC [E]" : "OUVRIR WC [E]";
@@ -291,13 +315,18 @@ namespace MenuiserieFPS
                     return IsBedroomDoorOpen ? "FERMER SUITE PARENTALE [E]" : "OUVRIR SUITE PARENTALE [E]";
 
                 case "bedroom2_door":
-                    return IsBedroom2DoorOpen ? "FERMER CHAMBRE / BUREAU [E]" : "OUVRIR CHAMBRE / BUREAU [E]";
+                    return IsBedroom2DoorOpen ? "FERMER CHAMBRE 2 [E]" : "OUVRIR CHAMBRE 2 [E]";
+
+                case "bedroom3_door":
+                    return IsBedroom3DoorOpen ? "FERMER CHAMBRE 3 [E]" : "OUVRIR CHAMBRE 3 [E]";
 
                 case "bath_door":
                     return IsBathDoorOpen ? "FERMER SALLE DE BAIN [E]" : "OUVRIR SALLE DE BAIN [E]";
 
                 case "garden_gate":
-                    return IsGardenGateOpen ? "FERMER PORTILLON JARDIN [E]" : "OUVRIR PORTILLON JARDIN [E]";
+                    if (lockGardenGateBeforePurchase && !IsOwned)
+                        return $"{kind} A VENDRE ({housePriceEur} EUR) — CADASTRE MAIRIE";
+                    return IsGardenGateOpen ? "FERMER PORTAIL [E]" : "OUVRIR PORTAIL [E]";
 
                 case "light_switch":
                     return LightsOn ? "ETEINDRE LUMIERE SEJOUR [E]" : "ALLUMER LUMIERE SEJOUR [E]";
@@ -410,11 +439,32 @@ namespace MenuiserieFPS
                         garageDoorPivot != null ? garageDoorPivot.position : transform.position, 0.85f);
                     return true;
 
+                case "garage_door_2":
+                    RefreshOwnershipVisuals();
+                    if (!IsOwned)
+                    {
+                        AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip,
+                            garageDoor2Pivot != null ? garageDoor2Pivot.position : transform.position, 0.75f);
+                        return true;
+                    }
+                    IsGarageDoor2Open = !IsGarageDoor2Open;
+                    _animating = true;
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.CarDoorLatchClip,
+                        garageDoor2Pivot != null ? garageDoor2Pivot.position : transform.position, 0.85f);
+                    return true;
+
                 case "garage_service_door":
                     IsGarageServiceDoorOpen = !IsGarageServiceDoorOpen;
                     _animating = true;
                     AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.CarDoorLatchClip,
                         garageServiceDoorPivot != null ? garageServiceDoorPivot.position : transform.position, 0.65f);
+                    return true;
+
+                case "office_door":
+                    IsOfficeDoorOpen = !IsOfficeDoorOpen;
+                    _animating = true;
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.CarDoorLatchClip,
+                        officeDoorPivot != null ? officeDoorPivot.position : transform.position, 0.65f);
                     return true;
 
                 case "wc_door":
@@ -438,6 +488,13 @@ namespace MenuiserieFPS
                         bedroom2DoorPivot != null ? bedroom2DoorPivot.position : transform.position, 0.65f);
                     return true;
 
+                case "bedroom3_door":
+                    IsBedroom3DoorOpen = !IsBedroom3DoorOpen;
+                    _animating = true;
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.CarDoorLatchClip,
+                        bedroom3DoorPivot != null ? bedroom3DoorPivot.position : transform.position, 0.65f);
+                    return true;
+
                 case "bath_door":
                     IsBathDoorOpen = !IsBathDoorOpen;
                     _animating = true;
@@ -446,6 +503,13 @@ namespace MenuiserieFPS
                     return true;
 
                 case "garden_gate":
+                    RefreshOwnershipVisuals();
+                    if (lockGardenGateBeforePurchase && !IsOwned)
+                    {
+                        AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip,
+                            gardenGatePivot != null ? gardenGatePivot.position : transform.position, 0.70f);
+                        return true;
+                    }
                     IsGardenGateOpen = !IsGardenGateOpen;
                     _animating = true;
                     AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip,
