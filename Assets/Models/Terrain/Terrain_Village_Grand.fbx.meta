@@ -792,6 +792,76 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Nature_Bark_Birch
+    second: {fileID: 2100000, guid: bec41a6328c0a434fb20f6bd8157c711, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Bark_Oak
+    second: {fileID: 2100000, guid: 5fb290e40fc2c5e419c2a1f2ecef1b8b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Blossom_Pink
+    second: {fileID: 2100000, guid: 84454c27a0e404e4ea9af2d6ff232e1a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Blossom_White
+    second: {fileID: 2100000, guid: 1fd2a3866a47c36478a3ffe976a16b5f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Flower_Gold
+    second: {fileID: 2100000, guid: daecd20d615d4f846a9f3028e10cb394, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Flower_Lav
+    second: {fileID: 2100000, guid: 12795ec5bba6eb04ab7a1689a9652c63, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Flower_Poppy
+    second: {fileID: 2100000, guid: b9f15739cfdd4ef468b8b9a7a1df6ce6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Foliage_Rich
+    second: {fileID: 2100000, guid: a80750ae5bfc22b428b6dc024cb6df32, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Grass3D_Mat
+    second: {fileID: 2100000, guid: 908d0963cfc3502489dd683ba6a1141a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Leaf_Apple
+    second: {fileID: 2100000, guid: ab43219b13759bf459d5a965f7a11515, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Leaf_Birch
+    second: {fileID: 2100000, guid: 368f1dfd2c1048a498c3e091e22fe328, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Leaf_Oak
+    second: {fileID: 2100000, guid: 474739208a8cbff43bb6d224d700562e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Leaf_Pine
+    second: {fileID: 2100000, guid: 8f60fa0ebcb1d1c40b16893ae71c1479, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Nature_Rock_Moss
+    second: {fileID: 2100000, guid: 4c389f45eb6ffea4c9f65c017df5558e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Super_BasketRed
     second: {fileID: 2100000, guid: 9e0a209d1cc5e4a4babc5b7a53f79169, type: 2}
   - first:
@@ -947,6 +1017,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Terrain_MultiLayer
+    second: {fileID: 2100000, guid: f2896ad90bf82c74ca75db2860db3138, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Terrain_PadMarker
     second: {fileID: 2100000, guid: 56f4053778e067d46a0d6e06f7da4a25, type: 2}
   - first:
@@ -954,6 +1029,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Terrain_PineLeaf
     second: {fileID: 2100000, guid: 4044f8c700f570b4babf807d66cfbf21, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Terrain_RiverCobbles
+    second: {fileID: 2100000, guid: e7cdd7d4955c49344931ca3f8732e310, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
