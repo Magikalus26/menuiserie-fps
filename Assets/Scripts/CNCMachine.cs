@@ -264,6 +264,9 @@ namespace MenuiserieFPS
                     data.customCutAngleDeg = angleDeg;
                 }
                 AddMachinedVisualGroove(MountedPiece.transform, SelectedMotif, lengthScale, angleDeg);
+                RealWoodCarvingMesh carv = MountedPiece.GetComponent<RealWoodCarvingMesh>();
+                if (carv != null)
+                    carv.CarveAtWorldPoint(MountedPiece.transform.position, Vector3.up, WoodCarveToolAction.CncGroove);
 
                 if (MountedPiece.Rb != null)
                     MountedPiece.Rb.isKinematic = false;

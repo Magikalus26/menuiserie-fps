@@ -52,6 +52,7 @@ namespace MenuiserieFPS
         public GameObject demiPoutrePrefab;
         public WoodGluingSystem gluingSystem;
         public FPSHandViewModel handViewModel;
+        public FPSHandsAttachment handsAttachment;
 
         public bool GameplayEnabled { get; private set; }
         public PowerDrillTool EquippedTool { get; private set; }
@@ -109,6 +110,7 @@ namespace MenuiserieFPS
         private void Awake()
         {
             _cc = GetComponent<CharacterController>();
+            if (handsAttachment == null) handsAttachment = GetComponent<FPSHandsAttachment>();
         }
 
         public void SetGameplayEnabled(bool enabled)
@@ -693,10 +695,26 @@ namespace MenuiserieFPS
                           || EquippedTool.toolType == WorkshopToolType.CiseauBois)
                     {
                         WoodCraftPiece wManual = hit.collider.GetComponentInParent<WoodCraftPiece>();
-                        if (wManual != null && EquippedTool.TriggerManualWoodworkAction(wManual, demiPlanchePrefab, demiPoutrePrefab))
+                        if (wManual != null && !wManual.IsSnapped)
                         {
-                            handViewModel?.TriggerActionPulse(EquippedTool.toolType);
-                            return true;
+                            RealWoodCarvingMesh carv = wManual.GetComponent<RealWoodCarvingMesh>();
+                            bool carved = false;
+                            if (carv != null)
+                            {
+                                WoodCarveToolAction act = EquippedTool.toolType == WorkshopToolType.ScieAMain
+                                    ? WoodCarveToolAction.HandSawSlice
+                                    : (EquippedTool.toolType == WorkshopToolType.RabotBois
+                                        ? WoodCarveToolAction.HandPlaneShave
+                                        : WoodCarveToolAction.ChiselCarve);
+                                carved = carv.CarveAtWorldPoint(hit.point, hit.normal, act);
+                            }
+                            if (carved || EquippedTool.TriggerManualWoodworkAction(wManual, demiPlanchePrefab, demiPoutrePrefab))
+                            {
+                                EquippedTool.TriggerHammerSwing();
+                                handViewModel?.TriggerActionPulse(EquippedTool.toolType);
+                                handsAttachment?.TriggerToolAction(EquippedTool.toolType);
+                                return true;
+                            }
                         }
                         if (EquippedTool.toolType == WorkshopToolType.CiseauBois)
                         {
@@ -705,6 +723,7 @@ namespace MenuiserieFPS
                             {
                                 EquippedTool.TriggerHammerSwing();
                                 handViewModel?.TriggerActionPulse(WorkshopToolType.CiseauBois);
+                                handsAttachment?.TriggerToolAction(WorkshopToolType.CiseauBois);
                                 sPre.PreDrill(1.0f);
                                 return true;
                             }
@@ -1033,10 +1052,11 @@ namespace MenuiserieFPS
                     if (heldCols[i] != null) Physics.IgnoreCollision(heldCols[i], playerCc, true);
             }
 
-            // Place immediatement devant la camera pour un ressenti instantane et bien visible
+            // Place immediatement dans la prise physique des mains 3D (fini les objets qui volent!)
             if (handHoldPoint != null)
-                rb.position = Vector3.Lerp(rb.position, handHoldPoint.position, 0.35f);
+                rb.position = Vector3.Lerp(rb.position, handHoldPoint.position, 0.55f);
 
+            BlueprintGuidanceSystem.Instance?.NotifyHeldWoodChanged(wood);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, rb.position, 0.45f);
         }
 
@@ -1061,6 +1081,7 @@ namespace MenuiserieFPS
 
             _heldRb = null;
             _heldWood = null;
+            BlueprintGuidanceSystem.Instance?.NotifyHeldWoodChanged(null);
 
             if (wood != null && wood.TryCommitSnap(screwPrefab))
                 return;

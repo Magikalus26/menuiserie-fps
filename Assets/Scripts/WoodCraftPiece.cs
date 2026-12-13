@@ -72,6 +72,13 @@ namespace MenuiserieFPS
             if (Data == null) Data = gameObject.AddComponent<WoodData>();
             if (GetComponent<DiegeticHighlight>() == null)
                 gameObject.AddComponent<DiegeticHighlight>();
+            if (pieceType != WoodPieceType.PlaqueVerre && Data.species != WoodSpecies.Verre)
+            {
+                if (GetComponent<RealWoodCarvingMesh>() == null)
+                    gameObject.AddComponent<RealWoodCarvingMesh>();
+                if (GetComponent<WoodCarvingGuideOverlay>() == null)
+                    gameObject.AddComponent<WoodCarvingGuideOverlay>();
+            }
         }
 
         private void OnEnable()

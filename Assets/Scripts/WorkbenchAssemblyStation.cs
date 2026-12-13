@@ -181,6 +181,7 @@ namespace MenuiserieFPS
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, piece.transform.position, 0.8f);
             BlueprintGuidanceSystem.Instance?.RefreshNow();
+            WorkshopAssemblyZone.Instance?.RefreshSlotVisuals();
             RefreshStatusLabel();
             return true;
         }
@@ -284,6 +285,7 @@ namespace MenuiserieFPS
             // Reinitialise les fantomes pour la prochaine fabrication
             RebuildGhostSlots();
             BlueprintGuidanceSystem.Instance?.RefreshNow();
+            WorkshopAssemblyZone.Instance?.RefreshSlotVisuals();
             RefreshStatusLabel();
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, spawnPos, 0.9f);

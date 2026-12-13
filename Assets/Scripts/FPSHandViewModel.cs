@@ -58,8 +58,9 @@ namespace MenuiserieFPS
                 ? orientationManager.IsPortrait
                 : Screen.height > Screen.width;
 
-            // 1. Calibre HandHoldPoint (objets/bois tenus) pour Portrait vs Paysage
-            if (handHoldPoint != null)
+            // 1. Calibre HandHoldPoint (objets/bois tenus) : si FPSHandsAttachment est actif, les vraies mains 3D pilotent HandHoldPoint!
+            bool has3DHands = FPSHandsAttachment.Instance != null && FPSHandsAttachment.Instance.IsRigReady;
+            if (handHoldPoint != null && !has3DHands)
             {
                 handHoldPoint.localPosition = isPortrait
                     ? new Vector3(0f, -0.11f, 0.98f)

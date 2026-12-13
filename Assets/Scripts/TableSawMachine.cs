@@ -269,6 +269,25 @@ namespace MenuiserieFPS
         public void OnWoodEnteredBlade(WoodCraftPiece piece)
         {
             if (!IsRunning || piece == null || piece.IsSnapped) return;
+
+            // Coupe libre reelle exactement a la position et orientation de la lame dans le maillage du bois!
+            RealWoodCarvingMesh carv = piece.GetComponent<RealWoodCarvingMesh>();
+            if (carv != null && _alreadyCutPieces.Add(piece))
+            {
+                FPSInteractionController fps = FindAnyObjectByType<FPSInteractionController>();
+                fps?.ReleaseIfHolding(piece.gameObject);
+
+                Vector3 bladePos = sawBlade != null ? sawBlade.position : transform.position + Vector3.up * 0.90f;
+                RealWoodCarvingMesh otherHalf = carv.SliceAlongPlane(bladePos, transform.right, splitOutwardImpulse);
+                if (otherHalf != null)
+                {
+                    DustExtractorMachine.NotifyMachiningWork(0.8f);
+                    BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("ScieTable", piece.pieceType);
+                    if (_sawdustVfx != null) { _sawdustVfx.transform.position = bladePos; _sawdustVfx.Play(); }
+                    return;
+                }
+            }
+
             CutWoodPiece(piece, null);
         }
 

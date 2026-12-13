@@ -39,6 +39,7 @@ namespace MenuiserieFPS
         private MaterialPropertyBlock _lampMpb;
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private readonly HashSet<WoodCraftPiece> _currentlyGlowing = new HashSet<WoodCraftPiece>();
+        private WoodCraftPiece _guidedHeldWood;
 
         private void Awake()
         {
@@ -128,6 +129,8 @@ namespace MenuiserieFPS
             ApplyMachineGuides(sheet.Definition);
             RefreshMaterialHighlightsAndStock();
             WorkbenchAssemblyStation.Instance?.OnActiveBlueprintChanged(sheet.Definition);
+            WorkshopAssemblyZone.Instance?.SetHologramForBlueprint(sheet.Definition);
+            UpdateHeldWoodCarvingGuide();
             RefreshLecternUI();
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.7f);
@@ -145,8 +148,10 @@ namespace MenuiserieFPS
 
             ClearAllWoodHighlights();
             ClearMachineGuides();
+            ClearHeldWoodCarvingGuide();
             SetLampGlow(false);
             WorkbenchAssemblyStation.Instance?.OnActiveBlueprintChanged(null);
+            WorkshopAssemblyZone.Instance?.SetHologramForBlueprint(null);
             RefreshLecternUI();
 
             if (player != null && !player.HasAnythingInHand && sheet.Rb != null)
@@ -193,6 +198,77 @@ namespace MenuiserieFPS
             RefreshLecternUI();
         }
 
+        public void NotifyHeldWoodChanged(WoodCraftPiece heldWood)
+        {
+            if (_guidedHeldWood != null && _guidedHeldWood != heldWood)
+            {
+                WoodCarvingGuideOverlay prev = _guidedHeldWood.GetComponent<WoodCarvingGuideOverlay>();
+                if (prev != null) prev.HideGuide();
+            }
+            _guidedHeldWood = heldWood;
+            UpdateHeldWoodCarvingGuide();
+        }
+
+        private void ClearHeldWoodCarvingGuide()
+        {
+            if (_guidedHeldWood != null)
+            {
+                WoodCarvingGuideOverlay ov = _guidedHeldWood.GetComponent<WoodCarvingGuideOverlay>();
+                if (ov != null) ov.HideGuide();
+            }
+            _guidedHeldWood = null;
+        }
+
+        public void UpdateHeldWoodCarvingGuide()
+        {
+            if (!HasActiveBlueprint)
+            {
+                ClearHeldWoodCarvingGuide();
+                return;
+            }
+
+            if (_guidedHeldWood == null)
+            {
+                FPSInteractionController fps = FindAnyObjectByType<FPSInteractionController>();
+                if (fps != null && fps.HeldObject != null)
+                    _guidedHeldWood = fps.HeldObject.GetComponent<WoodCraftPiece>();
+            }
+            if (_guidedHeldWood == null) return;
+
+            FurnitureBlueprintDef def = ActiveBlueprint;
+            WorkbenchAssemblyStation wb = WorkbenchAssemblyStation.Instance;
+            int targetSlot = -1;
+            for (int i = 0; i < def.Parts.Length; i++)
+            {
+                if (wb != null && wb.IsSlotFilled(i)) continue;
+                if (_guidedHeldWood.MatchesCategory(def.Parts[i].Category))
+                {
+                    targetSlot = i;
+                    break;
+                }
+            }
+            if (targetSlot < 0)
+            {
+                // Fallback : premier emplacement bois ouvert du plan
+                for (int i = 0; i < def.Parts.Length; i++)
+                {
+                    if (wb != null && wb.IsSlotFilled(i)) continue;
+                    if (def.Parts[i].Category != CraftPartCategory.PlaqueDeVerre)
+                    {
+                        targetSlot = i;
+                        break;
+                    }
+                }
+            }
+
+            WoodCarvingGuideOverlay overlay = _guidedHeldWood.GetComponent<WoodCarvingGuideOverlay>();
+            if (overlay == null) overlay = _guidedHeldWood.gameObject.AddComponent<WoodCarvingGuideOverlay>();
+            if (targetSlot >= 0)
+                overlay.ShowGuideForSlot(def, targetSlot);
+            else
+                overlay.HideGuide();
+        }
+
         private void Update()
         {
             if (!HasActiveBlueprint) return;
@@ -201,6 +277,7 @@ namespace MenuiserieFPS
             {
                 _scanTimer = 0f;
                 RefreshMaterialHighlightsAndStock();
+                UpdateHeldWoodCarvingGuide();
                 RefreshLecternUI();
             }
         }
