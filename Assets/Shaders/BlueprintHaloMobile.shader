@@ -2,6 +2,7 @@ Shader "MenuiserieFPS/BlueprintHaloMobile"
 {
     Properties
     {
+        _BaseMap ("Texture Veinage", 2D) = "white" {}
         _BaseColor ("Glow Color", Color) = (0.18, 0.78, 1.0, 0.42)
         _PulseSpeed ("Pulse Speed", Float) = 2.6
         _RimPower ("Rim Power", Float) = 2.0
@@ -32,6 +33,7 @@ Shader "MenuiserieFPS/BlueprintHaloMobile"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                float2 uv         : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -40,10 +42,15 @@ Shader "MenuiserieFPS/BlueprintHaloMobile"
                 float4 positionCS : SV_POSITION;
                 float3 normalWS   : TEXCOORD0;
                 float3 viewDirWS  : TEXCOORD1;
+                float2 uv         : TEXCOORD2;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
+            TEXTURE2D(_BaseMap);
+            SAMPLER(sampler_BaseMap);
+
             CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
                 half4 _BaseColor;
                 half  _PulseSpeed;
                 half  _RimPower;
@@ -58,17 +65,19 @@ Shader "MenuiserieFPS/BlueprintHaloMobile"
                 OUT.positionCS = TransformWorldToHClip(posWS);
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
+                OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(IN);
+                half3 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv).rgb;
                 half ndv = saturate(abs(dot(normalize(IN.normalWS), normalize(IN.viewDirWS))));
                 half rim = pow(1.0h - ndv, _RimPower);
-                half pulse = 0.72h + 0.28h * sin(_Time.y * _PulseSpeed);
-                half alpha = saturate(_BaseColor.a * (0.38h + 0.62h * rim) * pulse);
-                half3 col = _BaseColor.rgb * (0.85h + 0.45h * rim);
+                half pulse = 0.78h + 0.22h * sin(_Time.y * _PulseSpeed);
+                half alpha = saturate(_BaseColor.a * (0.48h + 0.52h * rim) * pulse);
+                half3 col = texCol * _BaseColor.rgb * (0.90h + 0.45h * rim);
                 return half4(col, alpha);
             }
             ENDHLSL

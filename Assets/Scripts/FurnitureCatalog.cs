@@ -7,6 +7,9 @@ namespace MenuiserieFPS
     {
         public CraftPartCategory Category;
         public string Label;
+        public WoodSpecies RequiredSpecies;
+        public string RecommendedMachine; // "ScieTable", "TourABois", "FraiseuseCNC", "Raboteuse", "ScieRuban", "Etabli"
+        public string CutHint;
         public Vector3 GhostLocalPos;
         public Vector3 GhostLocalSize;
     }
@@ -28,14 +31,14 @@ namespace MenuiserieFPS
     }
 
     /// <summary>
-    /// Catalogue officiel des 10 meubles artisanaux fabricables a l'atelier (en Mode Guide par Plan ou Mode Libre),
-    /// exposables en Boutique (6 podiums) et placables dans les 5 Maisons du village.
+    /// Catalogue officiel des 10 meubles artisanaux decoupes chacun en 4 a 6 etapes sequentielles
+    /// logiques (essence exacte, machine recommandee, pointilles de taille et position sur l'etabli).
     /// </summary>
     public static class FurnitureCatalog
     {
         public static readonly FurnitureBlueprintDef[] All = new FurnitureBlueprintDef[]
         {
-            // 1. Tabouret d'Atelier
+            // 1. Tabouret d'Atelier (4 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 0,
@@ -48,16 +51,17 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.Debit4Tasseaux,
                 RecommendedCncMotif = CNCMotif.Mortaise,
                 RecommendedLatheProfile = LatheTurnProfile.PiedTourne,
-                StepHint = "1) Scie sur table (4x Tasseaux)\n2) Poser 1 Assise + 2 Pieds sur l'Etabli",
+                StepHint = "4 etapes : Pieds Arriere -> Pieds Avant -> Traverses -> Assise",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Assise (Planche)", GhostLocalPos = new Vector3(0f, 0.34f, 0f), GhostLocalSize = new Vector3(0.38f, 0.045f, 0.38f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds G (Tasseau/Poutre)", GhostLocalPos = new Vector3(-0.14f, 0.16f, 0f), GhostLocalSize = new Vector3(0.06f, 0.32f, 0.28f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds D (Tasseau/Poutre)", GhostLocalPos = new Vector3( 0.14f, 0.16f, 0f), GhostLocalSize = new Vector3(0.06f, 0.32f, 0.28f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Arriere",      RequiredSpecies = WoodSpecies.Pin,   RecommendedMachine = "ScieTable",    CutHint = "Couper 2 pieds 52 cm (Scie Table)",  GhostLocalPos = new Vector3(0f, 0.22f,  0.14f), GhostLocalSize = new Vector3(0.32f, 0.44f, 0.06f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Avant",        RequiredSpecies = WoodSpecies.Pin,   RecommendedMachine = "ScieTable",    CutHint = "Couper 2 pieds 52 cm (Scie Table)",  GhostLocalPos = new Vector3(0f, 0.22f, -0.14f), GhostLocalSize = new Vector3(0.32f, 0.44f, 0.06f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Traverses Renfort",  RequiredSpecies = WoodSpecies.Pin,   RecommendedMachine = "ScieTable",    CutHint = "Debiter traverses 34 cm",            GhostLocalPos = new Vector3(0f, 0.16f,  0.00f), GhostLocalSize = new Vector3(0.32f, 0.05f, 0.28f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Assise Epaisse",     RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "Raboteuse",    CutHint = "Raboter & poncer assise 42x42 cm",   GhostLocalPos = new Vector3(0f, 0.46f,  0.00f), GhostLocalSize = new Vector3(0.42f, 0.045f, 0.42f) },
                 }
             },
 
-            // 2. Chaise de Bistrot
+            // 2. Chaise de Bistrot (5 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 1,
@@ -70,16 +74,18 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.Debit3Traverses,
                 RecommendedCncMotif = CNCMotif.DecoupeCourbe,
                 RecommendedLatheProfile = LatheTurnProfile.BarreauxChaiseX2,
-                StepHint = "1) Tour a bois (Pieds / Barreaux)\n2) Poser 1 Assise + 2 Pieces Tournees sur l'Etabli",
+                StepHint = "5 etapes : Pieds Arriere -> Pieds Avant Tournes -> Traverses -> Assise -> Dossier",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Assise (Planche)", GhostLocalPos = new Vector3(0f, 0.28f, 0f), GhostLocalSize = new Vector3(0.40f, 0.04f, 0.40f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Tournes", GhostLocalPos = new Vector3(0f, 0.14f, 0f), GhostLocalSize = new Vector3(0.36f, 0.26f, 0.36f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Dossier & Barreaux", GhostLocalPos = new Vector3(0f, 0.50f, 0.18f), GhostLocalSize = new Vector3(0.40f, 0.40f, 0.05f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Arriere",        RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "ScieTable",    CutHint = "Couper montants arriere 82 cm",      GhostLocalPos = new Vector3(0f, 0.22f,  0.17f), GhostLocalSize = new Vector3(0.38f, 0.44f, 0.05f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Avant Tournes",  RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "TourABois",    CutHint = "Tourner 2 pieds cylindriques",       GhostLocalPos = new Vector3(0f, 0.20f, -0.17f), GhostLocalSize = new Vector3(0.38f, 0.40f, 0.05f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Traverses d'Assise",   RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "ScieTable",    CutHint = "Couper traverses laterales 38 cm",   GhostLocalPos = new Vector3(0f, 0.36f,  0.00f), GhostLocalSize = new Vector3(0.36f, 0.05f, 0.34f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Assise Profilee",      RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "Raboteuse",    CutHint = "Raboter assise 44x44 cm",            GhostLocalPos = new Vector3(0f, 0.42f,  0.00f), GhostLocalSize = new Vector3(0.44f, 0.04f, 0.44f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Dossier & Barreaux",   RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "TourABois",    CutHint = "Tourner barreaux dossier",           GhostLocalPos = new Vector3(0f, 0.66f,  0.18f), GhostLocalSize = new Vector3(0.42f, 0.42f, 0.05f) },
                 }
             },
 
-            // 3. Table Basse Vitree
+            // 3. Table Basse Vitree (5 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 2,
@@ -92,16 +98,18 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.Debit4Tasseaux,
                 RecommendedCncMotif = CNCMotif.Rainure,
                 RecommendedLatheProfile = LatheTurnProfile.PiedTourne,
-                StepHint = "1) CNC (Rainure Vitre) + 1 Plaque de Verre\n2) Poser Cadre Bois + Verre + Pieds sur l'Etabli",
+                StepHint = "5 etapes : Pieds Arriere -> Pieds Avant -> Tablette Basse -> Cadre CNC -> Vitre",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Cadre & Tablette (Bois)", GhostLocalPos = new Vector3(0f, 0.14f, 0f), GhostLocalSize = new Vector3(0.72f, 0.04f, 0.42f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Biseautes", GhostLocalPos = new Vector3(0f, 0.20f, 0f), GhostLocalSize = new Vector3(0.68f, 0.34f, 0.38f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlaqueDeVerre,    Label = "Plateau Plaque de Verre", GhostLocalPos = new Vector3(0f, 0.37f, 0f), GhostLocalSize = new Vector3(0.66f, 0.025f, 0.38f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Arriere",        RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieTable",    CutHint = "Couper 2 pieds 42 cm",               GhostLocalPos = new Vector3(0f, 0.20f,  0.22f), GhostLocalSize = new Vector3(0.86f, 0.40f, 0.07f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Avant",          RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieTable",    CutHint = "Couper 2 pieds 42 cm",               GhostLocalPos = new Vector3(0f, 0.20f, -0.22f), GhostLocalSize = new Vector3(0.86f, 0.40f, 0.07f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Tablette Basse",       RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "Raboteuse",    CutHint = "Raboter tablette 84x44 cm",          GhostLocalPos = new Vector3(0f, 0.14f,  0.00f), GhostLocalSize = new Vector3(0.82f, 0.035f, 0.42f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Cadre Rainure CNC",    RequiredSpecies = WoodSpecies.Noyer, RecommendedMachine = "FraiseuseCNC", CutHint = "Fraiser rainure vitre sur CNC",      GhostLocalPos = new Vector3(0f, 0.39f,  0.00f), GhostLocalSize = new Vector3(0.92f, 0.055f, 0.52f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlaqueDeVerre,    Label = "Plateau Vitre",        RequiredSpecies = WoodSpecies.Verre, RecommendedMachine = "Etabli",       CutHint = "Poser plaque de verre trempe",       GhostLocalPos = new Vector3(0f, 0.43f,  0.00f), GhostLocalSize = new Vector3(0.82f, 0.022f, 0.44f) },
                 }
             },
 
-            // 4. Table a Manger 6 Places
+            // 4. Table a Manger 6 Places (5 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 3,
@@ -114,17 +122,18 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.DelignageLongueur,
                 RecommendedCncMotif = CNCMotif.PlateauMoule,
                 RecommendedLatheProfile = LatheTurnProfile.PiedTourne,
-                StepHint = "1) Degauchisseuse-Raboteuse (Planches lisses)\n2) Poser 2 Planches Plateau + 2 Poutres Pieds",
+                StepHint = "5 etapes : Pieds Gauche -> Pieds Droite -> Ceinture -> Demi-Plateau Avant -> Arriere",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Plateau Planches 1", GhostLocalPos = new Vector3(0f, 0.42f, -0.14f), GhostLocalSize = new Vector3(0.92f, 0.045f, 0.26f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Plateau Planches 2", GhostLocalPos = new Vector3(0f, 0.42f,  0.14f), GhostLocalSize = new Vector3(0.92f, 0.045f, 0.26f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Massifs G", GhostLocalPos = new Vector3(-0.40f, 0.20f, 0f), GhostLocalSize = new Vector3(0.08f, 0.40f, 0.44f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Massifs D", GhostLocalPos = new Vector3( 0.40f, 0.20f, 0f), GhostLocalSize = new Vector3(0.08f, 0.40f, 0.44f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Massifs Gauche", RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieTable",    CutHint = "Couper 2 poutres 72 cm",             GhostLocalPos = new Vector3(-0.56f, 0.24f, 0f),    GhostLocalSize = new Vector3(0.09f, 0.48f, 0.56f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Massifs Droite", RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieTable",    CutHint = "Couper 2 poutres 72 cm",             GhostLocalPos = new Vector3( 0.56f, 0.24f, 0f),    GhostLocalSize = new Vector3(0.09f, 0.48f, 0.56f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Ceinture & Traverses", RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieTable",    CutHint = "Debiter traverses 110 cm",           GhostLocalPos = new Vector3( 0.00f, 0.42f, 0f),    GhostLocalSize = new Vector3(1.12f, 0.08f, 0.54f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Demi-Plateau Avant",   RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "Raboteuse",    CutHint = "Raboter planche lisse",              GhostLocalPos = new Vector3( 0.00f, 0.50f, -0.18f),GhostLocalSize = new Vector3(1.30f, 0.05f, 0.34f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Demi-Plateau Arriere", RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "Raboteuse",    CutHint = "Raboter & jointer planche",          GhostLocalPos = new Vector3( 0.00f, 0.50f,  0.18f),GhostLocalSize = new Vector3(1.30f, 0.05f, 0.34f) },
                 }
             },
 
-            // 5. Bibliotheque 5 Etageres
+            // 5. Bibliotheque 5 Etageres (5 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 4,
@@ -137,17 +146,18 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.Debit2Tablettes,
                 RecommendedCncMotif = CNCMotif.Rainure,
                 RecommendedLatheProfile = LatheTurnProfile.PiedTourne,
-                StepHint = "1) Scie sur table (2x Tablettes) + CNC Rainure\n2) Poser 2 Montants + 2 Tablettes sur l'Etabli",
+                StepHint = "5 etapes : Montant G -> Montant D -> Fond -> Etageres Basses -> Etageres Hautes",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Montants & Fond (Panneau)", GhostLocalPos = new Vector3(-0.28f, 0.45f, 0f), GhostLocalSize = new Vector3(0.05f, 0.88f, 0.26f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Montant Droit (Panneau)", GhostLocalPos = new Vector3( 0.28f, 0.45f, 0f), GhostLocalSize = new Vector3(0.05f, 0.88f, 0.26f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Etageres Basses (Tablettes)", GhostLocalPos = new Vector3(0f, 0.26f, 0f), GhostLocalSize = new Vector3(0.54f, 0.04f, 0.24f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Etageres Hautes (Tablettes)", GhostLocalPos = new Vector3(0f, 0.64f, 0f), GhostLocalSize = new Vector3(0.54f, 0.04f, 0.24f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Montant Gauche",       RequiredSpecies = WoodSpecies.Bouleau,      RecommendedMachine = "ScieTable",    CutHint = "Couper montant vertical",            GhostLocalPos = new Vector3(-0.34f, 0.44f, 0f),    GhostLocalSize = new Vector3(0.05f, 0.88f, 0.30f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Montant Droit",        RequiredSpecies = WoodSpecies.Bouleau,      RecommendedMachine = "ScieTable",    CutHint = "Couper montant vertical",            GhostLocalPos = new Vector3( 0.34f, 0.44f, 0f),    GhostLocalSize = new Vector3(0.05f, 0.88f, 0.30f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Panneau de Fond",      RequiredSpecies = WoodSpecies.Contreplaque, RecommendedMachine = "FraiseuseCNC", CutHint = "Fraiser rainure de fond",            GhostLocalPos = new Vector3( 0.00f, 0.44f, 0.14f), GhostLocalSize = new Vector3(0.68f, 0.86f, 0.03f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Etageres Basses",      RequiredSpecies = WoodSpecies.Pin,          RecommendedMachine = "ScieTable",    CutHint = "Debiter 2 tablettes 64 cm",          GhostLocalPos = new Vector3( 0.00f, 0.26f, 0f),    GhostLocalSize = new Vector3(0.64f, 0.04f, 0.28f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Etageres Hautes",      RequiredSpecies = WoodSpecies.Pin,          RecommendedMachine = "ScieTable",    CutHint = "Debiter 2 tablettes + dessus",       GhostLocalPos = new Vector3( 0.00f, 0.66f, 0f),    GhostLocalSize = new Vector3(0.64f, 0.04f, 0.28f) },
                 }
             },
 
-            // 6. Commode 4 Tiroirs
+            // 6. Commode 4 Tiroirs (6 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 5,
@@ -160,17 +170,19 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.Debit3Traverses,
                 RecommendedCncMotif = CNCMotif.Mortaise,
                 RecommendedLatheProfile = LatheTurnProfile.PiedTourne,
-                StepHint = "1) CNC (Tenon-Mortaise) + Scie (Traverses tiroirs)\n2) Poser 2 Caissons + 2 Facades Tiroirs",
+                StepHint = "6 etapes : Socle -> Caisson -> Glissieres -> Tiroirs Bas -> Tiroirs Hauts -> Plateau",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Caisson & Plateau", GhostLocalPos = new Vector3(0f, 0.54f, 0f), GhostLocalSize = new Vector3(0.64f, 0.05f, 0.34f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Flancs & Fond", GhostLocalPos = new Vector3(0f, 0.26f, 0.06f), GhostLocalSize = new Vector3(0.60f, 0.50f, 0.24f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Tiroirs 1-2", GhostLocalPos = new Vector3(0f, 0.18f, -0.14f), GhostLocalSize = new Vector3(0.54f, 0.20f, 0.06f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Tiroirs 3-4", GhostLocalPos = new Vector3(0f, 0.40f, -0.14f), GhostLocalSize = new Vector3(0.54f, 0.20f, 0.06f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Socle & Pieds",        RequiredSpecies = WoodSpecies.Noyer, RecommendedMachine = "ScieTable",    CutHint = "Couper socle 76x40 cm",              GhostLocalPos = new Vector3(0f, 0.06f,  0.00f), GhostLocalSize = new Vector3(0.76f, 0.12f, 0.40f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Flancs & Fond",        RequiredSpecies = WoodSpecies.Noyer, RecommendedMachine = "FraiseuseCNC", CutHint = "Usiner mortaises caisson",           GhostLocalPos = new Vector3(0f, 0.34f,  0.06f), GhostLocalSize = new Vector3(0.74f, 0.48f, 0.28f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Glissieres Tiroirs",   RequiredSpecies = WoodSpecies.Pin,   RecommendedMachine = "ScieTable",    CutHint = "Debiter 4 tasseaux glissieres",      GhostLocalPos = new Vector3(0f, 0.32f, -0.02f), GhostLocalSize = new Vector3(0.68f, 0.05f, 0.34f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Tiroirs Bas 1-2",      RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "FraiseuseCNC", CutHint = "Usiner facades tiroirs bas",         GhostLocalPos = new Vector3(0f, 0.22f, -0.18f), GhostLocalSize = new Vector3(0.66f, 0.18f, 0.06f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Tiroirs Hauts 3-4",    RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "FraiseuseCNC", CutHint = "Usiner facades tiroirs hauts",       GhostLocalPos = new Vector3(0f, 0.44f, -0.18f), GhostLocalSize = new Vector3(0.66f, 0.18f, 0.06f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Plateau Superieur",    RequiredSpecies = WoodSpecies.Noyer, RecommendedMachine = "Raboteuse",    CutHint = "Raboter & chanfreiner dessus",       GhostLocalPos = new Vector3(0f, 0.60f,  0.00f), GhostLocalSize = new Vector3(0.80f, 0.05f, 0.44f) },
                 }
             },
 
-            // 7. Bureau d'Artisan
+            // 7. Bureau d'Artisan (5 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 6,
@@ -183,17 +195,18 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.Debit2Tablettes,
                 RecommendedCncMotif = CNCMotif.PlateauMoule,
                 RecommendedLatheProfile = LatheTurnProfile.PiedTourne,
-                StepHint = "1) CNC (Plateau Moule) + Perceuse Colonne\n2) Poser Plateau + Caisson Tiroirs + Pieds",
+                StepHint = "5 etapes : Pietement G -> Caisson Droite -> Voile Fond -> Traverses -> Grand Plateau",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Plateau Moule", GhostLocalPos = new Vector3(0f, 0.44f, 0f), GhostLocalSize = new Vector3(0.86f, 0.045f, 0.44f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Caisson 3 Tiroirs", GhostLocalPos = new Vector3(0.28f, 0.22f, 0f), GhostLocalSize = new Vector3(0.28f, 0.42f, 0.40f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pietement Gauche", GhostLocalPos = new Vector3(-0.38f, 0.22f, 0f), GhostLocalSize = new Vector3(0.08f, 0.42f, 0.40f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Voile de Fond", GhostLocalPos = new Vector3(-0.06f, 0.30f, 0.18f), GhostLocalSize = new Vector3(0.52f, 0.24f, 0.04f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pietement Gauche",     RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieTable",    CutHint = "Couper 2 pieds 70 cm",               GhostLocalPos = new Vector3(-0.48f, 0.24f, 0f),    GhostLocalSize = new Vector3(0.09f, 0.48f, 0.48f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Caisson 3 Tiroirs",    RequiredSpecies = WoodSpecies.Noyer, RecommendedMachine = "FraiseuseCNC", CutHint = "Usiner caisson tiroirs",             GhostLocalPos = new Vector3( 0.36f, 0.24f, 0f),    GhostLocalSize = new Vector3(0.32f, 0.48f, 0.46f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Voile de Fond",        RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "ScieTable",    CutHint = "Couper panneau fond 68 cm",          GhostLocalPos = new Vector3(-0.08f, 0.30f, 0.20f), GhostLocalSize = new Vector3(0.68f, 0.26f, 0.04f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Traverses Support",    RequiredSpecies = WoodSpecies.Pin,   RecommendedMachine = "ScieTable",    CutHint = "Couper traverses renfort",           GhostLocalPos = new Vector3(-0.08f, 0.44f, -0.14f),GhostLocalSize = new Vector3(0.68f, 0.06f, 0.06f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Grand Plateau Moule",  RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "FraiseuseCNC", CutHint = "Fraiser bordure moulee CNC",         GhostLocalPos = new Vector3( 0.00f, 0.50f, 0f),    GhostLocalSize = new Vector3(1.12f, 0.05f, 0.56f) },
                 }
             },
 
-            // 8. Banc de Jardin en Chene
+            // 8. Banc de Jardin en Chene (5 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 7,
@@ -206,17 +219,18 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.Debit3Traverses,
                 RecommendedCncMotif = CNCMotif.DecoupeCourbe,
                 RecommendedLatheProfile = LatheTurnProfile.PiedTourne,
-                StepHint = "1) Scie a Ruban (2x Lattes Galbees) + Ponceuse\n2) Poser 2 Lattes Galbees + 2 Pietements",
+                StepHint = "5 etapes : Pietement G -> Pietement D -> Traverses -> Lattes Assise -> Lattes Dossier",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte, Label = "Lattes Assise Galbees", GhostLocalPos = new Vector3(0f, 0.24f, -0.02f), GhostLocalSize = new Vector3(0.82f, 0.05f, 0.28f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte, Label = "Lattes Dossier Galbees", GhostLocalPos = new Vector3(0f, 0.44f, 0.14f), GhostLocalSize = new Vector3(0.82f, 0.26f, 0.05f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,    Label = "Accoudoir & Pieds G", GhostLocalPos = new Vector3(-0.38f, 0.26f, 0f), GhostLocalSize = new Vector3(0.07f, 0.46f, 0.36f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,    Label = "Accoudoir & Pieds D", GhostLocalPos = new Vector3( 0.38f, 0.26f, 0f), GhostLocalSize = new Vector3(0.07f, 0.46f, 0.36f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,    Label = "Pietement Gauche",     RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieTable", CutHint = "Couper accoudoir & pieds G",         GhostLocalPos = new Vector3(-0.46f, 0.26f, 0f),     GhostLocalSize = new Vector3(0.08f, 0.50f, 0.42f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,    Label = "Pietement Droit",      RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieTable", CutHint = "Couper accoudoir & pieds D",         GhostLocalPos = new Vector3( 0.46f, 0.26f, 0f),     GhostLocalSize = new Vector3(0.08f, 0.50f, 0.42f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte, Label = "Traverses Basses",     RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieTable", CutHint = "Couper traverses renfort 92 cm",     GhostLocalPos = new Vector3( 0.00f, 0.16f, 0f),     GhostLocalSize = new Vector3(0.88f, 0.06f, 0.28f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte, Label = "Lattes Assise Galbees",RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "ScieRuban", CutHint = "Chantourner lattes Scie Ruban",      GhostLocalPos = new Vector3( 0.00f, 0.28f, -0.04f), GhostLocalSize = new Vector3(0.96f, 0.05f, 0.34f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte, Label = "Lattes Dossier Galbees",RequiredSpecies = WoodSpecies.Chene,RecommendedMachine = "ScieRuban", CutHint = "Chantourner dossier Scie Ruban",     GhostLocalPos = new Vector3( 0.00f, 0.50f,  0.16f), GhostLocalSize = new Vector3(0.96f, 0.30f, 0.05f) },
                 }
             },
 
-            // 9. Armoire 2 Portes Battantes
+            // 9. Armoire 2 Portes Battantes (6 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 8,
@@ -229,17 +243,19 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.Debit2Tablettes,
                 RecommendedCncMotif = CNCMotif.Mortaise,
                 RecommendedLatheProfile = LatheTurnProfile.PiedTourne,
-                StepHint = "1) Scie (Tablettes) + CNC (Mortaise portes)\n2) Poser 3 Panneaux Caisson/Portes + 2 Montants",
+                StepHint = "6 etapes : Socle -> Caisson -> Etageres -> Porte G -> Porte D -> Corniche",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Caisson & Fond", GhostLocalPos = new Vector3(0f, 0.46f, 0.10f), GhostLocalSize = new Vector3(0.58f, 0.90f, 0.18f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Porte Battante Gauche", GhostLocalPos = new Vector3(-0.15f, 0.46f, -0.12f), GhostLocalSize = new Vector3(0.28f, 0.84f, 0.04f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Porte Battante Droite", GhostLocalPos = new Vector3( 0.15f, 0.46f, -0.12f), GhostLocalSize = new Vector3(0.28f, 0.84f, 0.04f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Montants & Corniche", GhostLocalPos = new Vector3(0f, 0.92f, 0f), GhostLocalSize = new Vector3(0.62f, 0.06f, 0.32f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Socle & Base",         RequiredSpecies = WoodSpecies.Noyer,        RecommendedMachine = "ScieTable",    CutHint = "Couper base armoire 70x38 cm",       GhostLocalPos = new Vector3( 0.00f, 0.06f,  0.00f), GhostLocalSize = new Vector3(0.70f, 0.12f, 0.38f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Caisson & Fond",       RequiredSpecies = WoodSpecies.Contreplaque, RecommendedMachine = "FraiseuseCNC", CutHint = "Rainurer caisson sur CNC",           GhostLocalPos = new Vector3( 0.00f, 0.50f,  0.10f), GhostLocalSize = new Vector3(0.68f, 0.80f, 0.18f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Etageres Interieures", RequiredSpecies = WoodSpecies.Pin,          RecommendedMachine = "ScieTable",    CutHint = "Debiter 2 tablettes 64 cm",          GhostLocalPos = new Vector3( 0.00f, 0.48f,  0.00f), GhostLocalSize = new Vector3(0.64f, 0.04f, 0.32f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Porte Gauche",         RequiredSpecies = WoodSpecies.Chene,        RecommendedMachine = "FraiseuseCNC", CutHint = "Usiner mortaise porte G",            GhostLocalPos = new Vector3(-0.17f, 0.50f, -0.16f), GhostLocalSize = new Vector3(0.32f, 0.78f, 0.04f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Porte Droite",         RequiredSpecies = WoodSpecies.Chene,        RecommendedMachine = "FraiseuseCNC", CutHint = "Usiner mortaise porte D",            GhostLocalPos = new Vector3( 0.17f, 0.50f, -0.16f), GhostLocalSize = new Vector3(0.32f, 0.78f, 0.04f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Corniche Superieure",  RequiredSpecies = WoodSpecies.Noyer,        RecommendedMachine = "Raboteuse",    CutHint = "Raboter corniche moulee",            GhostLocalPos = new Vector3( 0.00f, 0.92f,  0.00f), GhostLocalSize = new Vector3(0.74f, 0.07f, 0.42f) },
                 }
             },
 
-            // 10. Lit Double Massif
+            // 10. Lit Double Massif (6 etapes)
             new FurnitureBlueprintDef
             {
                 Index = 9,
@@ -252,13 +268,15 @@ namespace MenuiserieFPS
                 RecommendedSawProfile = TableSawCutProfile.Debit3Traverses,
                 RecommendedCncMotif = CNCMotif.DecoupeCourbe,
                 RecommendedLatheProfile = LatheTurnProfile.ColonneDeco,
-                StepHint = "1) Raboteuse + CNC (Tete de lit sculptee)\n2) Poser Tete de Lit + Sommier Lattes + 2 Poutres",
+                StepHint = "6 etapes : Poteaux Tete -> Poteaux Pied -> Longerons -> Sommier -> Pied -> Tete CNC",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Tete de Lit Sculptee", GhostLocalPos = new Vector3(0f, 0.34f, 0.38f), GhostLocalSize = new Vector3(0.76f, 0.50f, 0.06f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Cadre & Pied de Lit", GhostLocalPos = new Vector3(0f, 0.16f, -0.36f), GhostLocalSize = new Vector3(0.76f, 0.24f, 0.06f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Sommier a Lattes", GhostLocalPos = new Vector3(0f, 0.16f, 0f), GhostLocalSize = new Vector3(0.72f, 0.05f, 0.72f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Poteaux & Traverses", GhostLocalPos = new Vector3(0f, 0.14f, 0f), GhostLocalSize = new Vector3(0.78f, 0.14f, 0.78f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Poteaux Tete de Lit",  RequiredSpecies = WoodSpecies.Noyer, RecommendedMachine = "TourABois",    CutHint = "Tourner 2 poteaux tete",             GhostLocalPos = new Vector3(0f, 0.24f,  0.42f), GhostLocalSize = new Vector3(0.92f, 0.48f, 0.08f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Poteaux Pied de Lit",  RequiredSpecies = WoodSpecies.Noyer, RecommendedMachine = "TourABois",    CutHint = "Tourner 2 poteaux pied",             GhostLocalPos = new Vector3(0f, 0.16f, -0.42f), GhostLocalSize = new Vector3(0.92f, 0.32f, 0.08f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Longerons Lateraux",   RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "Raboteuse",    CutHint = "Raboter 2 longerons 86 cm",          GhostLocalPos = new Vector3(0f, 0.16f,  0.00f), GhostLocalSize = new Vector3(0.90f, 0.12f, 0.80f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Sommier a Lattes",     RequiredSpecies = WoodSpecies.Pin,   RecommendedMachine = "ScieTable",    CutHint = "Debiter lattes sommier",             GhostLocalPos = new Vector3(0f, 0.20f,  0.00f), GhostLocalSize = new Vector3(0.84f, 0.04f, 0.76f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Panneau Pied de Lit",  RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "Raboteuse",    CutHint = "Raboter panneau pied",               GhostLocalPos = new Vector3(0f, 0.22f, -0.40f), GhostLocalSize = new Vector3(0.86f, 0.22f, 0.05f) },
+                    new FurniturePartRequirement { Category = CraftPartCategory.PanneauLargeOuCP, Label = "Tete de Lit CNC",      RequiredSpecies = WoodSpecies.Noyer, RecommendedMachine = "FraiseuseCNC", CutHint = "Sculpter tete de lit CNC",           GhostLocalPos = new Vector3(0f, 0.40f,  0.40f), GhostLocalSize = new Vector3(0.88f, 0.42f, 0.06f) },
                 }
             }
         };

@@ -131,6 +131,9 @@ namespace MenuiserieFPS
             _unlockedTools.Add(WorkshopToolType.ScieAMain);
             _unlockedTools.Add(WorkshopToolType.RabotBois);
             _unlockedTools.Add(WorkshopToolType.CiseauBois);
+            _unlockedTools.Add(WorkshopToolType.Colle);
+            _unlockedTools.Add(WorkshopToolType.Visseuse);
+            _unlockedTools.Add(WorkshopToolType.Tournevis);
 
             _unlockedMachines.Clear();
             cash = startingCash;
@@ -499,6 +502,10 @@ namespace MenuiserieFPS
                 _unlockedTools.Add(WorkshopToolType.RabotBois);
                 _unlockedTools.Add(WorkshopToolType.CiseauBois);
             }
+            // Outils de fixation etape par etape toujours disponibles sur l'etabli
+            _unlockedTools.Add(WorkshopToolType.Colle);
+            _unlockedTools.Add(WorkshopToolType.Visseuse);
+            _unlockedTools.Add(WorkshopToolType.Tournevis);
 
             _unlockedMachines.Clear();
             if (data.unlockedMachines != null)

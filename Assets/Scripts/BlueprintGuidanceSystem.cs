@@ -227,28 +227,35 @@ namespace MenuiserieFPS
             if (_guidedHeldWood == null) return;
 
             FurnitureBlueprintDef def = ActiveBlueprint;
+            ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
             AssemblyTableGhost tbl = AssemblyTableGhost.Instance;
             WorkbenchAssemblyStation wb = WorkbenchAssemblyStation.Instance;
             int targetSlot = -1;
-            for (int i = 0; i < def.Parts.Length; i++)
+            if (prog != null && prog.IsGuidedActive && prog.CurrentStepIndex >= 0 && prog.CurrentStepIndex < def.Parts.Length)
             {
-                if ((tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i))) continue;
-                if (_guidedHeldWood.MatchesCategory(def.Parts[i].Category))
-                {
-                    targetSlot = i;
-                    break;
-                }
+                targetSlot = prog.CurrentStepIndex;
             }
-            if (targetSlot < 0)
+            else
             {
-                // Fallback : premier emplacement bois ouvert du plan
                 for (int i = 0; i < def.Parts.Length; i++)
                 {
                     if ((tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i))) continue;
-                    if (def.Parts[i].Category != CraftPartCategory.PlaqueDeVerre)
+                    if (_guidedHeldWood.MatchesCategory(def.Parts[i].Category))
                     {
                         targetSlot = i;
                         break;
+                    }
+                }
+                if (targetSlot < 0)
+                {
+                    for (int i = 0; i < def.Parts.Length; i++)
+                    {
+                        if ((tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i))) continue;
+                        if (def.Parts[i].Category != CraftPartCategory.PlaqueDeVerre)
+                        {
+                            targetSlot = i;
+                            break;
+                        }
                     }
                 }
             }
@@ -285,13 +292,21 @@ namespace MenuiserieFPS
 
             // Categories encore manquantes sur la table de montage
             var neededCats = new List<CraftPartCategory>();
+            ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
             AssemblyTableGhost tbl = AssemblyTableGhost.Instance;
             WorkbenchAssemblyStation wb = WorkbenchAssemblyStation.Instance;
-            for (int i = 0; i < def.Parts.Length; i++)
+            if (prog != null && prog.IsGuidedActive && prog.CurrentStepRequirement.HasValue)
             {
-                bool filled = (tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i));
-                if (!filled)
-                    neededCats.Add(def.Parts[i].Category);
+                neededCats.Add(prog.CurrentStepRequirement.Value.Category);
+            }
+            else
+            {
+                for (int i = 0; i < def.Parts.Length; i++)
+                {
+                    bool filled = (tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i));
+                    if (!filled)
+                        neededCats.Add(def.Parts[i].Category);
+                }
             }
 
             var foundCounts = new Dictionary<CraftPartCategory, int>();
@@ -428,19 +443,35 @@ namespace MenuiserieFPS
             }
 
             if (_lecternBg != null) _lecternBg.color = new Color(0.05f, 0.20f, 0.44f, 0.28f);
+            ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
             AssemblyTableGhost tbl = AssemblyTableGhost.Instance;
             WorkbenchAssemblyStation wb = WorkbenchAssemblyStation.Instance;
             _lecternHeader.text = $"PLAN POSE : {def.DisplayName.ToUpperInvariant()}";
 
             var sb = new StringBuilder();
-            sb.Append($"{def.StepHint}\n\nPIECES SUR TABLE DE MONTAGE :\n");
+            if (prog != null && prog.IsGuidedActive && prog.CurrentStepRequirement.HasValue)
+            {
+                FurniturePartRequirement cur = prog.CurrentStepRequirement.Value;
+                sb.Append($"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} ({WoodData.GetDisplayName(cur.RequiredSpecies)}) : {cur.CutHint}\n\n");
+            }
+            else
+            {
+                sb.Append($"{def.StepHint}\n\n");
+            }
             for (int i = 0; i < def.Parts.Length; i++)
             {
-                bool filled = (tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i));
-                sb.Append(filled ? $"  [OK] {def.Parts[i].Label}\n" : $"  [  ] {def.Parts[i].Label}\n");
+                bool done = (prog != null && prog.IsStepCompleted(i))
+                         || (tbl != null && tbl.IsSlotFilled(i))
+                         || (wb != null && wb.IsSlotFilled(i));
+                bool isCur = prog != null && prog.IsGuidedActive && prog.CurrentStepIndex == i;
+                string prefix = done ? "  [OK] " : (isCur ? "  >>> " : "  [  ] ");
+                string sp = WoodData.GetDisplayName(def.Parts[i].RequiredSpecies);
+                sb.Append($"{prefix}{i + 1}. {def.Parts[i].Label} ({sp})\n");
             }
             _lecternBody.text = sb.ToString();
-            _lecternFooter.text = MissingMaterialsSummary;
+            _lecternFooter.text = prog != null && prog.CurrentState == ProgressiveStepState.AwaitingFastening
+                ? "UTILISEZ COLLE OU VISSEUSE [E] SUR LA TABLE !"
+                : MissingMaterialsSummary;
         }
 
         private static BlueprintSheetItem GetHeldBlueprint(FPSInteractionController fps)

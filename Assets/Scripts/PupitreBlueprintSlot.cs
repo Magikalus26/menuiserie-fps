@@ -96,11 +96,13 @@ namespace MenuiserieFPS
             for (int i = 0; i < cols.Length; i++)
                 if (cols[i] != null) cols[i].enabled = true;
 
-            // Synchronise le guidage materiaux + le fantome transparent sur Atelier_Table_Montage_Etabli !
+            // Synchronise le guidage materiaux + le montage progressif etape par etape sur Atelier_Table_Montage_Etabli !
             if (guidanceSystem != null)
                 guidanceSystem.SyncMountedPlanFromSlot(sheet);
 
-            if (AssemblyTableGhost.Instance != null)
+            if (ProgressiveFurnitureBuilder.Instance != null)
+                ProgressiveFurnitureBuilder.Instance.StartBlueprintSequence(sheet.Definition);
+            else if (AssemblyTableGhost.Instance != null)
                 AssemblyTableGhost.Instance.ShowGhostForBlueprint(sheet.Definition);
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.72f);
@@ -121,7 +123,9 @@ namespace MenuiserieFPS
             sheet.transform.SetParent(null, true);
             sheet.transform.localScale = Vector3.one;
 
-            // Efface immediatement le fantome transparent sur Atelier_Table_Montage_Etabli -> Mode Libre Total!
+            // Efface immediatement le fantome sur Atelier_Table_Montage_Etabli -> Mode Libre Total!
+            if (ProgressiveFurnitureBuilder.Instance != null)
+                ProgressiveFurnitureBuilder.Instance.ClearToFreeMode();
             if (AssemblyTableGhost.Instance != null)
                 AssemblyTableGhost.Instance.ClearGhost();
 
