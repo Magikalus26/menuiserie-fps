@@ -235,9 +235,12 @@ namespace MenuiserieFPS
                         if (freeMode)
                         {
                             float targetCm = Mathf.Clamp(settings.freePlanerThicknessCm, 1f, 10f);
-                            float baseCm = OutputAsBeam ? 10f : 3f;
-                            Vector3 ls = result.transform.localScale;
-                            result.transform.localScale = new Vector3(ls.x, ls.y * (targetCm / baseCm), ls.z);
+                            // Rabote les sommets sans JAMAIS ecraser transform.localScale (reste Vector3.one)
+                            TrueMeshSlicer3D.ModifyVerticesInToolVolume(
+                                result,
+                                result.transform.position + Vector3.up * 0.04f,
+                                Vector3.up,
+                                WoodCarveToolAction.HandPlaneShave);
                             dstData.isCustomSized = true;
                             dstData.customThicknessCm = targetCm;
                         }
@@ -247,7 +250,12 @@ namespace MenuiserieFPS
             }
             else
             {
-                // Toute autre planche/poutre/panneau est calibree & lissee sur place!
+                // Toute autre planche/poutre/panneau est calibree & lissee sur ses sommets (localScale reste Vector3.one)!
+                TrueMeshSlicer3D.ModifyVerticesInToolVolume(
+                    _activeRawPiece.gameObject,
+                    _activeRawPiece.transform.position + Vector3.up * 0.04f,
+                    Vector3.up,
+                    WoodCarveToolAction.HandPlaneShave);
                 WoodData wd = srcData != null ? srcData : _activeRawPiece.gameObject.AddComponent<WoodData>();
                 wd.AdvanceState(WoodState.Rabote);
                 if (freeMode)

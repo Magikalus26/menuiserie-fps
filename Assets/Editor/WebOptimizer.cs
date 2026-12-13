@@ -18,6 +18,10 @@ namespace MenuiserieFPS.Editor
         // Seules ces pieces de bois/vis combinees en meuble fini via Mesh.CombineMeshes gardent Read/Write
         private static readonly HashSet<string> RuntimeCombinableModels = new HashSet<string>
         {
+            "Planche_Brute",
+            "Poutre_Brute",
+            "Bois_Massif_Brut",
+            "Plaque_Contreplaque",
             "Demi_Planche",
             "Demi_Poutre",
             "Vis_Bois",
@@ -176,7 +180,7 @@ namespace MenuiserieFPS.Editor
 
             PlayerSettings.productName = "Atelier Menuiserie FPS";
             PlayerSettings.companyName = "Magikalus26";
-            PlayerSettings.bundleVersion = "0.2.22";
+            PlayerSettings.bundleVersion = "0.2.23";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = true;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;

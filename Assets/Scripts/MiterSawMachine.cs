@@ -125,33 +125,21 @@ namespace MenuiserieFPS
                 WoodData srcWd = _activePiece.GetComponent<WoodData>();
                 if (srcWd == null) srcWd = _activePiece.gameObject.AddComponent<WoodData>();
 
-                if (CutMode == MiterCutMode.TronconnageX2 && traversePrefab != null)
+                float cutAngle = CutMode == MiterCutMode.Onglet45 ? 45f : (CutMode == MiterCutMode.Biseau30 ? 30f : 0f);
+                Vector3 planeNrm = Quaternion.AngleAxis(cutAngle, transform.up) * transform.right;
+                RealWoodCarvingMesh carv = _activePiece.GetComponent<RealWoodCarvingMesh>();
+
+                if (carv != null && srcWd.species != WoodSpecies.Verre)
                 {
-                    Vector3 basePos = transform.TransformPoint(new Vector3(0f, 0.96f, 0f));
-                    for (int s = -1; s <= 1; s += 2)
-                    {
-                        GameObject go = Instantiate(traversePrefab, basePos + transform.right * (s * 0.16f), transform.rotation);
-                        go.name = $"{traversePrefab.name}_Onglet";
-                        WoodCraftPiece wcp = go.GetComponent<WoodCraftPiece>();
-                        if (wcp == null) wcp = go.AddComponent<WoodCraftPiece>();
-                        wcp.pieceType = WoodPieceType.Traverse;
-                        wcp.shapedProfileTag = "Traverse";
-                        WoodData wd = go.GetComponent<WoodData>();
-                        if (wd == null) wd = go.AddComponent<WoodData>();
-                        wd.CopyMetadataFrom(srcWd);
-                        wd.hasPrecisionCut = true;
-                        wd.AdvanceState(WoodState.Usine);
-                    }
-                    Destroy(_activePiece.gameObject);
-                }
-                else
-                {
-                    srcWd.hasPrecisionCut = true;
-                    srcWd.isCustomSized = true;
-                    srcWd.customCutAngleDeg = CutMode == MiterCutMode.Biseau30 ? 30f : 45f;
-                    srcWd.AdvanceState(WoodState.Usine);
                     if (_activePiece.Rb != null) _activePiece.Rb.isKinematic = false;
+                    carv.SliceAlongPlane(_activePiece.transform.position, planeNrm, 0.35f);
                 }
+
+                srcWd.hasPrecisionCut = true;
+                srcWd.isCustomSized = true;
+                srcWd.customCutAngleDeg = cutAngle;
+                srcWd.AdvanceState(WoodState.Usine);
+                if (_activePiece.Rb != null) _activePiece.Rb.isKinematic = false;
 
                 _activePiece = null;
                 QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();

@@ -127,43 +127,15 @@ namespace MenuiserieFPS
                 if (srcWd == null) srcWd = _activePiece.gameObject.AddComponent<WoodData>();
                 WoodPieceType producedType = _activePiece.pieceType;
 
-                if (CutMode == BandSawCutMode.LattesGalbeesX2 && traversePrefab != null)
+                RealWoodCarvingMesh carv = _activePiece.GetComponent<RealWoodCarvingMesh>();
+                if (carv != null && srcWd.species != WoodSpecies.Verre && (CutMode == BandSawCutMode.LattesGalbeesX2 || CutMode == BandSawCutMode.RefenteX2))
                 {
-                    Vector3 outPos = transform.TransformPoint(new Vector3(0f, 0.98f, 0.24f));
-                    for (int s = -1; s <= 1; s += 2)
-                    {
-                        GameObject go = Instantiate(traversePrefab, outPos + transform.right * (s * 0.14f), transform.rotation);
-                        go.name = "Latte_Galbee";
-                        WoodCraftPiece wcp = go.GetComponent<WoodCraftPiece>();
-                        if (wcp == null) wcp = go.AddComponent<WoodCraftPiece>();
-                        wcp.pieceType = WoodPieceType.Traverse;
-                        wcp.shapedProfileTag = "LatteGalbee";
-                        WoodData wd = go.GetComponent<WoodData>();
-                        if (wd == null) wd = go.AddComponent<WoodData>();
-                        wd.CopyMetadataFrom(srcWd);
-                        wd.MarkCncMachined(CNCMotif.DecoupeCourbe);
-                    }
-                    producedType = WoodPieceType.Traverse;
-                    Destroy(_activePiece.gameObject);
-                }
-                else if (CutMode == BandSawCutMode.RefenteX2 && tablettePrefab != null)
-                {
-                    Vector3 outPos = transform.TransformPoint(new Vector3(0f, 0.98f, 0.24f));
-                    for (int s = -1; s <= 1; s += 2)
-                    {
-                        GameObject go = Instantiate(tablettePrefab, outPos + transform.right * (s * 0.20f), transform.rotation);
-                        go.name = "Tablette_Refendue";
-                        WoodCraftPiece wcp = go.GetComponent<WoodCraftPiece>();
-                        if (wcp == null) wcp = go.AddComponent<WoodCraftPiece>();
-                        wcp.pieceType = WoodPieceType.Tablette;
-                        wcp.shapedProfileTag = "Tablette";
-                        WoodData wd = go.GetComponent<WoodData>();
-                        if (wd == null) wd = go.AddComponent<WoodData>();
-                        wd.CopyMetadataFrom(srcWd);
-                        wd.AdvanceState(WoodState.Usine);
-                    }
-                    producedType = WoodPieceType.Tablette;
-                    Destroy(_activePiece.gameObject);
+                    if (_activePiece.Rb != null) _activePiece.Rb.isKinematic = false;
+                    // Refente reelle sur la largeur (Z) ou epaisseur (Y) sans jamais aplatir le bloc!
+                    Vector3 sliceNrm = CutMode == BandSawCutMode.RefenteX2 ? _activePiece.transform.up : _activePiece.transform.forward;
+                    carv.SliceAlongPlane(_activePiece.transform.position, sliceNrm, 0.35f);
+                    srcWd.MarkCncMachined(CNCMotif.DecoupeCourbe);
+                    producedType = _activePiece.pieceType;
                 }
                 else
                 {

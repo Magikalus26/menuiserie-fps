@@ -270,7 +270,7 @@ namespace MenuiserieFPS
         {
             if (!IsRunning || piece == null || piece.IsSnapped) return;
 
-            // Coupe libre reelle exactement a la position et orientation de la lame dans le maillage du bois!
+            // Coupe geometrique 3D reelle exactement sur le plan de la lame (ou du trait en pointilles)!
             RealWoodCarvingMesh carv = piece.GetComponent<RealWoodCarvingMesh>();
             if (carv != null && _alreadyCutPieces.Add(piece))
             {
@@ -278,7 +278,17 @@ namespace MenuiserieFPS
                 fps?.ReleaseIfHolding(piece.gameObject);
 
                 Vector3 bladePos = sawBlade != null ? sawBlade.position : transform.position + Vector3.up * 0.90f;
-                RealWoodCarvingMesh otherHalf = carv.SliceAlongPlane(bladePos, transform.right, splitOutwardImpulse);
+                float ang = WoodCuttingSettings.Instance != null ? WoodCuttingSettings.Instance.freeCutAngleDegrees : 0f;
+                Vector3 bladeNrm = Quaternion.AngleAxis(ang, transform.up) * transform.right;
+
+                WoodCutPreviewLine prev = WoodCutPreviewLine.Instance;
+                if (prev != null && prev.HasActivePreview && prev.TargetWood == piece)
+                {
+                    bladePos = prev.PreviewPlanePoint;
+                    bladeNrm = prev.PreviewPlaneNormal;
+                }
+
+                RealWoodCarvingMesh otherHalf = carv.SliceAlongPlane(bladePos, bladeNrm, splitOutwardImpulse);
                 if (otherHalf != null)
                 {
                     DustExtractorMachine.NotifyMachiningWork(0.8f);
@@ -305,6 +315,72 @@ namespace MenuiserieFPS
             Vector3 cutCenter = bladeTriggerZone != null
                 ? bladeTriggerZone.bounds.center
                 : (sawBlade != null ? sawBlade.position + Vector3.up * 0.08f : piece.transform.position);
+
+            // VRAIE DECOUPE GEOMETRIQUE 3D SUR LE MAILLAGE REEL (conserve l'epaisseur, les dimensions 3D et localScale=(1,1,1)!)
+            RealWoodCarvingMesh carv = piece.GetComponent<RealWoodCarvingMesh>();
+            if (carv != null && (piece.Data == null || piece.Data.species != WoodSpecies.Verre))
+            {
+                float ang = WoodCuttingSettings.Instance != null ? WoodCuttingSettings.Instance.freeCutAngleDegrees : 0f;
+                Vector3 planePt = cutCenter;
+                Vector3 planeNrm = Quaternion.AngleAxis(ang, transform.up) * transform.right;
+
+                WoodCutPreviewLine prev = WoodCutPreviewLine.Instance;
+                if (prev != null && prev.HasActivePreview && prev.TargetWood == piece)
+                {
+                    planePt = prev.PreviewPlanePoint;
+                    planeNrm = prev.PreviewPlaneNormal;
+                }
+                else
+                {
+                    // Centre la coupe sur la piece si elle n'est pas encore traversee par la lame
+                    planePt = piece.transform.position;
+                    BoxCollider bc = piece.GetComponent<BoxCollider>();
+                    if (bc != null)
+                    {
+                        Vector3 sz = Vector3.Scale(bc.size, piece.transform.lossyScale);
+                        planeNrm = Quaternion.AngleAxis(ang, piece.transform.up) * (sz.x >= sz.z ? piece.transform.right : piece.transform.forward);
+                    }
+                }
+
+                // Nombre de coupes sequentielles reelles selon le profil (1 coupe -> 2 blocs, 2 coupes -> 3 blocs, 3 coupes -> 4 blocs)
+                int targetPieces = CutProfile == TableSawCutProfile.Debit4Tasseaux ? 4
+                                 : (CutProfile == TableSawCutProfile.Debit3Traverses ? 3 : 2);
+
+                // Place proprement le bloc sur le plateau de sortie avant decoupe
+                piece.transform.position = new Vector3(cutCenter.x, Mathf.Max(cutCenter.y + 0.05f, transform.position.y + 0.90f), cutCenter.z);
+                if (prev == null || !prev.HasActivePreview || prev.TargetWood != piece)
+                    planePt = piece.transform.position;
+
+                var piecesToReturn = new List<WoodCraftPiece> { piece };
+                if (targetPieces == 2)
+                {
+                    RealWoodCarvingMesh b = carv.SliceAlongPlane(planePt, planeNrm, splitOutwardImpulse);
+                    if (b != null) piecesToReturn.Add(b.GetComponent<WoodCraftPiece>());
+                }
+                else
+                {
+                    // Coupes sequentielles reelles sur les sous-blocs pour obtenir 3 ou 4 vrais morceaux 3D sans aplatir!
+                    RealWoodCarvingMesh b1 = carv.SliceAlongPlane(piece.transform.position, planeNrm, splitOutwardImpulse * 0.7f);
+                    if (b1 != null)
+                    {
+                        piecesToReturn.Add(b1.GetComponent<WoodCraftPiece>());
+                        RealWoodCarvingMesh b2 = carv.SliceAlongPlane(piece.transform.position, planeNrm, splitOutwardImpulse * 0.6f);
+                        if (b2 != null) piecesToReturn.Add(b2.GetComponent<WoodCraftPiece>());
+                        if (targetPieces >= 4)
+                        {
+                            RealWoodCarvingMesh b3 = b1.SliceAlongPlane(b1.transform.position, planeNrm, splitOutwardImpulse * 0.6f);
+                            if (b3 != null) piecesToReturn.Add(b3.GetComponent<WoodCraftPiece>());
+                        }
+                    }
+                }
+
+                DustExtractorMachine.NotifyMachiningWork(0.8f);
+                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("ScieTable", piece.pieceType);
+                if (_sawdustVfx != null) { _sawdustVfx.transform.position = cutCenter; _sawdustVfx.Play(); }
+                // Autorise la decoupe ulterieure des morceaux nouvellement crees ET de la piece d'origine recoupee!
+                _alreadyCutPieces.Remove(piece);
+                return piecesToReturn;
+            }
 
             Vector3 splitAxis = transform.right;
             Vector3 fwdAxis = transform.forward;
