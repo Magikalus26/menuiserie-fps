@@ -54,6 +54,10 @@ namespace MenuiserieFPS
         {
             if (fpsController == null || toolHoldPoint == null) return;
 
+            // Si FPSHandGripController + mains 3D sont actifs, les objets et outils sont directement enfants de Main_Droite_Socket!
+            if (FPSHandGripController.Instance != null && FPSHandsAttachment.Instance != null && FPSHandsAttachment.Instance.IsRigReady)
+                return;
+
             bool isPortrait = orientationManager != null
                 ? orientationManager.IsPortrait
                 : Screen.height > Screen.width;

@@ -103,27 +103,55 @@ namespace MenuiserieFPS
         {
             if (sheet == null) return;
 
-            if (MountedSheet != null && MountedSheet != sheet)
+            // Delegue a PupitreBlueprintSlot (pose physique 3D a plat sous les pinces + fantome sur Atelier_Table_Montage_Etabli)
+            PupitreBlueprintSlot slot = GetComponent<PupitreBlueprintSlot>();
+            if (slot != null)
             {
-                // Rend l'ancien plan juste a cote du pupitre
-                ReleaseMountedSheetToWorld();
+                slot.PlacePlanOnLectern(sheet, player);
+                return;
             }
 
-            player?.ReleaseIfHolding(sheet.gameObject);
+            SyncMountedPlanFromSlot(sheet);
+        }
+
+        public bool RemovePlanToPlayer(FPSInteractionController player)
+        {
+            PupitreBlueprintSlot slot = GetComponent<PupitreBlueprintSlot>();
+            if (slot != null && slot.HasMountedPlan)
+                return slot.TakePlanFromLectern(player);
+
+            if (MountedSheet == null) return false;
+
+            BlueprintSheetItem sheet = MountedSheet;
+            SyncMountedPlanFromSlot(null);
+            sheet.isMountedOnLectern = false;
+            sheet.SetMountedVisualMode(false);
+            sheet.transform.SetParent(null, true);
+
+            if (player != null && !player.HasAnythingInHand && sheet.Rb != null)
+                player.PublicGrabRigidbody(sheet.Rb, null);
+            return true;
+        }
+
+        /// <summary>
+        /// Synchronise la surbrillance des materiaux, les guides machines et le panneau du pupitre
+        /// a partir de l'etat reel de PupitreBlueprintSlot.
+        /// </summary>
+        public void SyncMountedPlanFromSlot(BlueprintSheetItem sheet)
+        {
             MountedSheet = sheet;
-            sheet.isMountedOnLectern = true;
 
-            if (sheet.Rb != null)
+            if (sheet == null)
             {
-                sheet.Rb.isKinematic = true;
-                sheet.Rb.useGravity = false;
-                sheet.Rb.linearVelocity = Vector3.zero;
+                ClearAllWoodHighlights();
+                ClearMachineGuides();
+                ClearHeldWoodCarvingGuide();
+                SetLampGlow(false);
+                WorkbenchAssemblyStation.Instance?.OnActiveBlueprintChanged(null);
+                WorkshopAssemblyZone.Instance?.SetHologramForBlueprint(null);
+                RefreshLecternUI();
+                return;
             }
-
-            sheet.transform.SetParent(transform, false);
-            sheet.transform.localPosition = new Vector3(0f, 1.044f, 0.008f);
-            sheet.transform.localRotation = Quaternion.Euler(-22f, 0f, 0f);
-            sheet.SetMountedVisualMode(true);
 
             SetLampGlow(true);
             ApplyMachineGuides(sheet.Definition);
@@ -132,43 +160,6 @@ namespace MenuiserieFPS
             WorkshopAssemblyZone.Instance?.SetHologramForBlueprint(sheet.Definition);
             UpdateHeldWoodCarvingGuide();
             RefreshLecternUI();
-
-            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.7f);
-        }
-
-        public bool RemovePlanToPlayer(FPSInteractionController player)
-        {
-            if (MountedSheet == null) return false;
-
-            BlueprintSheetItem sheet = MountedSheet;
-            MountedSheet = null;
-            sheet.isMountedOnLectern = false;
-            sheet.SetMountedVisualMode(false);
-            sheet.transform.SetParent(null, true);
-
-            ClearAllWoodHighlights();
-            ClearMachineGuides();
-            ClearHeldWoodCarvingGuide();
-            SetLampGlow(false);
-            WorkbenchAssemblyStation.Instance?.OnActiveBlueprintChanged(null);
-            WorkshopAssemblyZone.Instance?.SetHologramForBlueprint(null);
-            RefreshLecternUI();
-
-            if (player != null && !player.HasAnythingInHand && sheet.Rb != null)
-            {
-                sheet.Rb.isKinematic = false;
-                sheet.Rb.useGravity = true;
-                player.PublicGrabRigidbody(sheet.Rb, null);
-            }
-            else if (sheet.Rb != null)
-            {
-                sheet.transform.position = transform.position + transform.forward * 0.45f + Vector3.up * 0.9f;
-                sheet.Rb.isKinematic = false;
-                sheet.Rb.useGravity = true;
-            }
-
-            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.6f);
-            return true;
         }
 
         private void ReleaseMountedSheetToWorld()
@@ -236,11 +227,12 @@ namespace MenuiserieFPS
             if (_guidedHeldWood == null) return;
 
             FurnitureBlueprintDef def = ActiveBlueprint;
+            AssemblyTableGhost tbl = AssemblyTableGhost.Instance;
             WorkbenchAssemblyStation wb = WorkbenchAssemblyStation.Instance;
             int targetSlot = -1;
             for (int i = 0; i < def.Parts.Length; i++)
             {
-                if (wb != null && wb.IsSlotFilled(i)) continue;
+                if ((tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i))) continue;
                 if (_guidedHeldWood.MatchesCategory(def.Parts[i].Category))
                 {
                     targetSlot = i;
@@ -252,7 +244,7 @@ namespace MenuiserieFPS
                 // Fallback : premier emplacement bois ouvert du plan
                 for (int i = 0; i < def.Parts.Length; i++)
                 {
-                    if (wb != null && wb.IsSlotFilled(i)) continue;
+                    if ((tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i))) continue;
                     if (def.Parts[i].Category != CraftPartCategory.PlaqueDeVerre)
                     {
                         targetSlot = i;
@@ -291,12 +283,14 @@ namespace MenuiserieFPS
             FurnitureBlueprintDef def = ActiveBlueprint;
             if (def == null) return;
 
-            // Categories encore manquantes sur l'etabli
+            // Categories encore manquantes sur la table de montage
             var neededCats = new List<CraftPartCategory>();
+            AssemblyTableGhost tbl = AssemblyTableGhost.Instance;
             WorkbenchAssemblyStation wb = WorkbenchAssemblyStation.Instance;
             for (int i = 0; i < def.Parts.Length; i++)
             {
-                if (wb == null || !wb.IsSlotFilled(i))
+                bool filled = (tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i));
+                if (!filled)
                     neededCats.Add(def.Parts[i].Category);
             }
 
@@ -396,22 +390,24 @@ namespace MenuiserieFPS
             lampGlowRenderer.SetPropertyBlock(_lampMpb);
         }
 
+        private Image _lecternBg;
+
         private void BuildLecternUI()
         {
             GameObject canvasGo = new GameObject("Pupitre_Guidage_Canvas");
             canvasGo.transform.SetParent(transform, false);
-            // Aligne exactement sur le plan incline a 22 deg de SlopedDesk (centre y=1.055, normal inclinee vers +Z local)
-            canvasGo.transform.localPosition = new Vector3(0f, 1.060f, 0.014f);
+            // Aligne juste au-dessus de la feuille physique posee sur le pupitre incline a 22 deg
+            canvasGo.transform.localPosition = new Vector3(0f, 1.070f, 0.018f);
             canvasGo.transform.localRotation = Quaternion.Euler(68f, 180f, 0f);
 
             Canvas c = canvasGo.AddComponent<Canvas>();
             c.renderMode = RenderMode.WorldSpace;
             RectTransform rt = canvasGo.GetComponent<RectTransform>();
             rt.sizeDelta = new Vector2(680f, 440f);
-            rt.localScale = Vector3.one * 0.00105f;
+            rt.localScale = Vector3.one * 0.00095f;
 
-            Image bg = canvasGo.AddComponent<Image>();
-            bg.color = new Color(0.06f, 0.22f, 0.46f, 0.94f);
+            _lecternBg = canvasGo.AddComponent<Image>();
+            _lecternBg.color = new Color(0.06f, 0.14f, 0.24f, 0.36f);
 
             _lecternHeader = AddUiText(canvasGo.transform, "Header", new Vector2(0, 165), new Vector2(640, 82), 28, FontStyle.Bold, new Color(0.45f, 0.92f, 1.0f));
             _lecternBody   = AddUiText(canvasGo.transform, "Body",   new Vector2(0, 4),   new Vector2(640, 220), 21, FontStyle.Normal, Color.white);
@@ -424,20 +420,23 @@ namespace MenuiserieFPS
             FurnitureBlueprintDef def = ActiveBlueprint;
             if (def == null)
             {
-                _lecternHeader.text = "PUPITRE DE GUIDAGE — MODE LIBRE";
-                _lecternBody.text = "Aucun plan pose.\n\n- Imprimez un des 10 plans sur le Traceur\n  puis posez-le ici [E] pour activer la surbrillance.\n- Ou fabriquez LIBREMENT sur l'Etabli !";
-                _lecternFooter.text = "10 MEUBLES DISPONIBLES — TOUTES ESSENCES";
+                if (_lecternBg != null) _lecternBg.color = new Color(0.08f, 0.10f, 0.14f, 0.42f);
+                _lecternHeader.text = "PUPITRE A PLAN — MODE LIBRE";
+                _lecternBody.text = "Aucun plan pose.\n\n- Posez un Plan [E] ici pour afficher\n  le fantome sur la Table de Montage.\n- Sinon la Table reste 100% libre !";
+                _lecternFooter.text = "TABLE DE MONTAGE : MODE LIBRE TOTAL";
                 return;
             }
 
+            if (_lecternBg != null) _lecternBg.color = new Color(0.05f, 0.20f, 0.44f, 0.28f);
+            AssemblyTableGhost tbl = AssemblyTableGhost.Instance;
             WorkbenchAssemblyStation wb = WorkbenchAssemblyStation.Instance;
-            _lecternHeader.text = $"PLAN ACTIF : {def.DisplayName.ToUpperInvariant()}";
+            _lecternHeader.text = $"PLAN POSE : {def.DisplayName.ToUpperInvariant()}";
 
             var sb = new StringBuilder();
-            sb.Append($"{def.StepHint}\n\nPIECES REQUISES :\n");
+            sb.Append($"{def.StepHint}\n\nPIECES SUR TABLE DE MONTAGE :\n");
             for (int i = 0; i < def.Parts.Length; i++)
             {
-                bool filled = wb != null && wb.IsSlotFilled(i);
+                bool filled = (tbl != null && tbl.IsSlotFilled(i)) || (wb != null && wb.IsSlotFilled(i));
                 sb.Append(filled ? $"  [OK] {def.Parts[i].Label}\n" : $"  [  ] {def.Parts[i].Label}\n");
             }
             _lecternBody.text = sb.ToString();

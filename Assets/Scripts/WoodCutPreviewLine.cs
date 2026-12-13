@@ -400,15 +400,17 @@ namespace MenuiserieFPS
 
         private static bool IsNearBlueprintTargetCut(WoodCraftPiece wood, Vector3 worldPlanePt)
         {
-            if (BlueprintGuidanceSystem.Instance == null || !BlueprintGuidanceSystem.Instance.HasActiveBlueprint)
-                return false;
+            bool hasPlan = (PupitreBlueprintSlot.Instance != null && PupitreBlueprintSlot.Instance.HasMountedPlan)
+                        || (BlueprintGuidanceSystem.Instance != null && BlueprintGuidanceSystem.Instance.HasActiveBlueprint);
+            if (!hasPlan) return false;
+
             WoodCarvingGuideOverlay ov = wood.GetComponent<WoodCarvingGuideOverlay>();
             if (ov == null || !ov.IsGuideVisible) return false;
 
             Bounds b = GetWoodLocalBounds(wood);
             Vector3 localPt = wood.transform.InverseTransformPoint(worldPlanePt);
             float u = Mathf.InverseLerp(b.min.x, b.max.x, localPt.x);
-            // Aligne si dans la fenetre du trait de coupe cible (autour de 0.45..0.72)
+            // Aligne si dans la fenetre du trait de coupe cible (autour de 0.42..0.74)
             return u >= 0.42f && u <= 0.74f;
         }
 

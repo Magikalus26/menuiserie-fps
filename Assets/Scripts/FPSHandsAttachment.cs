@@ -19,6 +19,7 @@ namespace MenuiserieFPS
     ///   plus AUCUN outil, planche, plan imprime, carte ou meuble ne flotte dans les airs !
     /// - Optimisation iPhone 16e 60 FPS : 100 % procedural sur les Transforms (zero Animator, zero allocation GC).
     /// </summary>
+    [DefaultExecutionOrder(50)]
     public class FPSHandsAttachment : MonoBehaviour
     {
         public static FPSHandsAttachment Instance { get; private set; }
@@ -118,6 +119,11 @@ namespace MenuiserieFPS
             }
         }
 
+        public void EnsureMountedNow()
+        {
+            if (!_armsMountedOnCamera) MountArmsOnCamera();
+        }
+
         private void MountArmsOnCamera()
         {
             if (_armsMountedOnCamera || fpsController == null || fpsController.playerCamera == null) return;
@@ -213,6 +219,18 @@ namespace MenuiserieFPS
             return false;
         }
 
+        public void SnapPoseNow()
+        {
+            if (!_armsMountedOnCamera) MountArmsOnCamera();
+            if (!IsRigReady || fpsController == null) return;
+            bool driving = TraficVehicleController.ActiveVehicle != null && TraficVehicleController.ActiveVehicle.IsDriving;
+            bool bookOpen = DiegeticQuestBook.Instance != null && DiegeticQuestBook.Instance.IsOpen;
+            bool showArms = fpsController.GameplayEnabled && !driving && !bookOpen;
+            if (_leftArmPivot != null) _leftArmPivot.gameObject.SetActive(showArms);
+            if (_rightArmPivot != null) _rightArmPivot.gameObject.SetActive(showArms);
+            UpdateArmsPose(1.0f, Vector3.zero, Vector3.zero, Vector3.zero);
+        }
+
         private void LateUpdate()
         {
             if (!_armsMountedOnCamera) MountArmsOnCamera();
@@ -295,7 +313,21 @@ namespace MenuiserieFPS
             float bobAmp = speedNorm > 0.05f ? 0.011f * speedNorm : 0.0025f;
             Vector3 bob = new Vector3(Mathf.Cos(_walkPhase) * bobAmp, Mathf.Sin(_walkPhase * 2f) * bobAmp, 0f);
 
-            // 4. Applique la posture exacte aux deux bras + doigts articules
+            float smooth = Mathf.Clamp01(dt * 14f);
+            UpdateArmsPose(smooth, bob, actionPos, actionRot);
+
+            // 5. Les objets & outils sont maintenant directement enfants de Main_Droite_Socket (FPSHandGripController) :
+            //    synchronise simplement handHoldPoint pour d'eventuels scripts auxiliaires sans jamais faire flotter l'objet!
+            if (fpsController.handHoldPoint != null && rightSocket != null && leftSocket != null)
+            {
+                fpsController.handHoldPoint.position = (leftSocket.position + rightSocket.position) * 0.5f;
+            }
+        }
+
+        private void UpdateArmsPose(float smooth, Vector3 bob, Vector3 actionPos, Vector3 actionRot)
+        {
+            CurrentPosture = ResolvePosture();
+            bool isPortrait = orientationManager != null ? orientationManager.IsPortrait : Screen.height > Screen.width;
             float portX = isPortrait ? 0.78f : 1.0f;
             Vector3 lPos, rPos, lEuler, rEuler;
             float lFingerCurl, rFingerCurl, lThumbCurl, rThumbCurl;
@@ -303,31 +335,26 @@ namespace MenuiserieFPS
             switch (CurrentPosture)
             {
                 case HandGripPosture.OneHandTool:
-                    // Main droite saisit fermement la poignee de l'outil alignee sur ToolHoldPoint ; main gauche abaissee naturelle
+                    // Main droite ferme les doigts autour de la poignee de l'outil (enfant direct de Main_Droite_Socket), bien visible en bas a droite!
                     lPos = new Vector3(-0.26f * portX, -0.34f, -0.10f);
                     lEuler = new Vector3(24f, 14f, -10f);
                     lFingerCurl = 22f;
                     lThumbCurl = 10f;
 
-                    Vector3 toolTarget = fpsController.toolHoldPoint != null
-                        ? fpsController.toolHoldPoint.localPosition
-                        : new Vector3(0.22f * portX, -0.17f, 0.44f);
-                    // Main_Droite_Socket est a ~+0.56m devant Bras_D : positionne Bras_D pour que la paume enserre exactement l'outil!
-                    rPos = toolTarget + new Vector3(0.02f, 0.08f, -0.54f) + actionPos;
-                    rEuler = new Vector3(6f, -6f, -8f) + actionRot;
-                    rFingerCurl = 66f;
-                    rThumbCurl = 34f;
+                    rPos = new Vector3(0.24f * portX, -0.06f, -0.08f) + actionPos;
+                    rEuler = new Vector3(4f, -8f, -6f) + actionRot;
+                    rFingerCurl = 68f;
+                    rThumbCurl = 36f;
                     break;
 
                 case HandGripPosture.OneHandBlueprint:
-                    // Main droite tient physiquement le plan imprime devant soi pour le lire, main gauche soutient le bord gauche
-                    lPos = new Vector3(-0.18f * portX, -0.14f, 0.08f);
-                    lEuler = new Vector3(-16f, 22f, 14f);
+                    lPos = new Vector3(-0.18f * portX, -0.10f, 0.04f);
+                    lEuler = new Vector3(-14f, 22f, 14f);
                     lFingerCurl = 42f;
                     lThumbCurl = 24f;
 
-                    rPos = new Vector3(0.18f * portX, -0.14f, 0.08f);
-                    rEuler = new Vector3(-16f, -22f, -14f);
+                    rPos = new Vector3(0.18f * portX, -0.10f, 0.04f);
+                    rEuler = new Vector3(-14f, -22f, -14f);
                     rFingerCurl = 44f;
                     rThumbCurl = 24f;
                     break;
@@ -338,77 +365,55 @@ namespace MenuiserieFPS
                     lFingerCurl = 20f;
                     lThumbCurl = 10f;
 
-                    rPos = new Vector3(0.17f * portX, -0.16f, 0.02f);
-                    rEuler = new Vector3(-12f, -14f, -10f);
+                    rPos = new Vector3(0.18f * portX, -0.10f, -0.02f);
+                    rEuler = new Vector3(-10f, -14f, -10f);
                     rFingerCurl = 52f;
                     rThumbCurl = 30f;
                     break;
 
                 case HandGripPosture.TwoHandWood:
                 case HandGripPosture.TwoHandFurniture:
-                    // Deux mains saisissent physiquement les bords gauche & droit de la planche ou du meuble !
                     float spread = CurrentPosture == HandGripPosture.TwoHandFurniture ? 0.28f : 0.21f;
-                    float zReach = CurrentPosture == HandGripPosture.TwoHandFurniture ? 0.22f : 0.14f;
-                    lPos = new Vector3(-spread * portX, -0.13f, zReach);
+                    float zReach = CurrentPosture == HandGripPosture.TwoHandFurniture ? 0.14f : 0.06f;
+                    lPos = new Vector3(-spread * portX, -0.09f, zReach);
                     lEuler = new Vector3(-8f, 16f, 18f);
                     lFingerCurl = 54f;
                     lThumbCurl = 28f;
 
-                    rPos = new Vector3( spread * portX, -0.13f, zReach);
+                    rPos = new Vector3( spread * portX, -0.09f, zReach);
                     rEuler = new Vector3(-8f, -16f, -18f);
                     rFingerCurl = 54f;
                     rThumbCurl = 28f;
                     break;
 
-                default: // Idle (mains vides visibles naturellement en bas de l'ecran)
-                    lPos = new Vector3(-0.24f * portX, -0.28f, -0.08f);
+                default: // Idle
+                    lPos = new Vector3(-0.24f * portX, -0.26f, -0.08f);
                     lEuler = new Vector3(16f, 12f, -6f);
                     lFingerCurl = 18f;
                     lThumbCurl = 10f;
 
-                    rPos = new Vector3( 0.24f * portX, -0.28f, -0.08f);
+                    rPos = new Vector3( 0.24f * portX, -0.26f, -0.08f);
                     rEuler = new Vector3(16f, -12f, 6f);
                     rFingerCurl = 18f;
                     rThumbCurl = 10f;
                     break;
             }
 
-            float smooth = Mathf.Clamp01(dt * 14f);
             if (_leftArmPivot != null)
             {
-                _leftArmPivot.localPosition = Vector3.Lerp(_leftArmPivot.localPosition, lPos + bob, smooth);
-                _leftArmPivot.localRotation = Quaternion.Slerp(_leftArmPivot.localRotation, Quaternion.Euler(lEuler), smooth);
+                _leftArmPivot.localPosition = smooth >= 0.99f ? lPos + bob : Vector3.Lerp(_leftArmPivot.localPosition, lPos + bob, smooth);
+                _leftArmPivot.localRotation = smooth >= 0.99f ? Quaternion.Euler(lEuler) : Quaternion.Slerp(_leftArmPivot.localRotation, Quaternion.Euler(lEuler), smooth);
             }
             if (_rightArmPivot != null)
             {
-                _rightArmPivot.localPosition = Vector3.Lerp(_rightArmPivot.localPosition, rPos + bob, smooth);
-                _rightArmPivot.localRotation = Quaternion.Slerp(_rightArmPivot.localRotation, Quaternion.Euler(rEuler), smooth);
+                _rightArmPivot.localPosition = smooth >= 0.99f ? rPos + bob : Vector3.Lerp(_rightArmPivot.localPosition, rPos + bob, smooth);
+                _rightArmPivot.localRotation = smooth >= 0.99f ? Quaternion.Euler(rEuler) : Quaternion.Slerp(_rightArmPivot.localRotation, Quaternion.Euler(rEuler), smooth);
             }
 
-            if (leftFingers != null)  leftFingers.localRotation  = Quaternion.Slerp(leftFingers.localRotation,  _leftFingersBaseRot  * Quaternion.Euler(lFingerCurl, 0f, 0f), smooth);
-            if (rightFingers != null) rightFingers.localRotation = Quaternion.Slerp(rightFingers.localRotation, _rightFingersBaseRot * Quaternion.Euler(rFingerCurl, 0f, 0f), smooth);
-            if (leftThumb != null)    leftThumb.localRotation    = Quaternion.Slerp(leftThumb.localRotation,    _leftThumbBaseRot    * Quaternion.Euler(0f, 0f, -lThumbCurl), smooth);
-            if (rightThumb != null)   rightThumb.localRotation   = Quaternion.Slerp(rightThumb.localRotation,   _rightThumbBaseRot   * Quaternion.Euler(0f, 0f,  rThumbCurl), smooth);
-
-            // 5. Synchronise HandHoldPoint exactement au milieu des deux sockets de paume pour ZERO flottement !
-            if (fpsController.handHoldPoint != null && fpsController.HeldObject != null)
-            {
-                if (CurrentPosture == HandGripPosture.OneHandBlueprint)
-                {
-                    fpsController.handHoldPoint.position = (leftSocket.position + rightSocket.position) * 0.5f;
-                }
-                else if (CurrentPosture == HandGripPosture.TwoHandWood || CurrentPosture == HandGripPosture.TwoHandFurniture)
-                {
-                    Vector3 mid = (leftSocket.position + rightSocket.position) * 0.5f;
-                    fpsController.handHoldPoint.position = mid + fpsController.playerCamera.transform.forward * 0.04f;
-                }
-            }
-
-            // 6. Aligne la carte de demarrage physiquement dans Main_Droite_Socket
-            if (fpsController.HeldKeyCard != null && rightSocket != null)
-            {
-                fpsController.HeldKeyCard.transform.position = rightSocket.position;
-            }
+            if (leftFingers != null)  leftFingers.localRotation  = smooth >= 0.99f ? _leftFingersBaseRot  * Quaternion.Euler(lFingerCurl, 0f, 0f) : Quaternion.Slerp(leftFingers.localRotation,  _leftFingersBaseRot  * Quaternion.Euler(lFingerCurl, 0f, 0f), smooth);
+            if (rightFingers != null) rightFingers.localRotation = smooth >= 0.99f ? _rightFingersBaseRot * Quaternion.Euler(rFingerCurl, 0f, 0f) : Quaternion.Slerp(rightFingers.localRotation, _rightFingersBaseRot * Quaternion.Euler(rFingerCurl, 0f, 0f), smooth);
+            if (leftThumb != null)    leftThumb.localRotation    = smooth >= 0.99f ? _leftThumbBaseRot    * Quaternion.Euler(0f, 0f, -lThumbCurl) : Quaternion.Slerp(leftThumb.localRotation,    _leftThumbBaseRot    * Quaternion.Euler(0f, 0f, -lThumbCurl), smooth);
+            if (rightThumb != null)   rightThumb.localRotation   = smooth >= 0.99f ? _rightThumbBaseRot   * Quaternion.Euler(0f, 0f,  rThumbCurl) : Quaternion.Slerp(rightThumb.localRotation,   _rightThumbBaseRot   * Quaternion.Euler(0f, 0f,  rThumbCurl), smooth);
         }
 
         private HandGripPosture ResolvePosture()

@@ -53,6 +53,7 @@ namespace MenuiserieFPS
         public WoodGluingSystem gluingSystem;
         public FPSHandViewModel handViewModel;
         public FPSHandsAttachment handsAttachment;
+        public FPSHandGripController handGripController;
 
         public bool GameplayEnabled { get; private set; }
         public PowerDrillTool EquippedTool { get; private set; }
@@ -181,6 +182,7 @@ namespace MenuiserieFPS
         {
             if (!GameplayEnabled || _heldRb == null) return;
             _heldYawOffset += Mathf.Sign(direction) * rotationStepDegrees;
+            if (handGripController != null) handGripController.SetHeldYawOffset(_heldYawOffset);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, _heldRb.position, 0.25f);
         }
 
@@ -233,7 +235,11 @@ namespace MenuiserieFPS
                 return false;
             }
             HeldKeyCard = card;
-            card.PickUpToHand(toolHoldPoint != null ? toolHoldPoint : handHoldPoint);
+            Transform targetSocket = handGripController != null && handGripController.RightSocket != null
+                ? handGripController.RightSocket
+                : (toolHoldPoint != null ? toolHoldPoint : handHoldPoint);
+            card.PickUpToHand(targetSocket);
+            if (handGripController != null) handGripController.GripCard(card.transform);
             return true;
         }
 
@@ -241,7 +247,11 @@ namespace MenuiserieFPS
         {
             if (card == null) return;
             HeldKeyCard = card;
-            card.PickUpToHand(toolHoldPoint != null ? toolHoldPoint : handHoldPoint);
+            Transform targetSocket = handGripController != null && handGripController.RightSocket != null
+                ? handGripController.RightSocket
+                : (toolHoldPoint != null ? toolHoldPoint : handHoldPoint);
+            card.PickUpToHand(targetSocket);
+            if (handGripController != null) handGripController.GripCard(card.transform);
         }
 
         public TraficKeyCardItem ReleaseKeyCardForSlot()
@@ -518,7 +528,12 @@ namespace MenuiserieFPS
 
             EquippedTool = target;
             EquippedTool.gameObject.SetActive(true);
-            EquippedTool.EquipTo(toolHoldPoint);
+            Transform targetSocket = handGripController != null && handGripController.RightSocket != null
+                ? handGripController.RightSocket
+                : toolHoldPoint;
+            EquippedTool.EquipTo(targetSocket);
+            if (handGripController != null)
+                handGripController.GripTool(EquippedTool);
             return true;
         }
 
@@ -1034,30 +1049,47 @@ namespace MenuiserieFPS
             _heldPreviousDamping = rb.linearDamping;
             _heldPreviousAngularDamping = rb.angularDamping;
 
-            rb.isKinematic = false;
-            rb.useGravity = false;
-            rb.linearDamping = 10f;
-            rb.angularDamping = 10f;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-
             _heldYawOffset = Mathf.Round((rb.rotation.eulerAngles.y - transform.eulerAngles.y) / rotationStepDegrees) * rotationStepDegrees;
             _heldTargetRot = Quaternion.Euler(0f, transform.eulerAngles.y + _heldYawOffset, 0f);
 
-            // Evite que l'objet tenu en main (planche longue, machine, pot) ne bloque ou ne pousse le joueur!
-            CharacterController playerCc = GetComponent<CharacterController>();
-            if (playerCc != null)
-            {
-                Collider[] heldCols = rb.GetComponentsInChildren<Collider>(true);
-                for (int i = 0; i < heldCols.Length; i++)
-                    if (heldCols[i] != null) Physics.IgnoreCollision(heldCols[i], playerCc, true);
-            }
+            // PRISE PHYSIQUE REELLE DANS MAIN_DROITE_SOCKET (ZERO OBJET FLOTTANT DEVANT LA CAMERA !)
+            if (handGripController == null) handGripController = GetComponent<FPSHandGripController>();
+            bool grippedPhysically = handGripController != null && handGripController.GripRigidbody(rb, wood, _heldYawOffset);
 
-            // Place immediatement dans la prise physique des mains 3D (fini les objets qui volent!)
-            if (handHoldPoint != null)
-                rb.position = Vector3.Lerp(rb.position, handHoldPoint.position, 0.55f);
+            if (!grippedPhysically)
+            {
+                rb.isKinematic = false;
+                rb.useGravity = false;
+                rb.linearDamping = 10f;
+                rb.angularDamping = 10f;
+                rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                CharacterController playerCc = GetComponent<CharacterController>();
+                if (playerCc != null)
+                {
+                    Collider[] heldCols = rb.GetComponentsInChildren<Collider>(true);
+                    for (int i = 0; i < heldCols.Length; i++)
+                        if (heldCols[i] != null) Physics.IgnoreCollision(heldCols[i], playerCc, true);
+                }
+                if (handHoldPoint != null)
+                    rb.position = Vector3.Lerp(rb.position, handHoldPoint.position, 0.55f);
+            }
 
             BlueprintGuidanceSystem.Instance?.NotifyHeldWoodChanged(wood);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, rb.position, 0.45f);
+        }
+
+        /// <summary>
+        /// Vide uniquement les references de prise quand un support (pupitre / table de montage / machine)
+        /// prend directement possession de l'objet sans le relacher au sol.
+        /// </summary>
+        public void ClearHeldReferenceOnly(GameObject target)
+        {
+            if (_heldRb != null && _heldRb.gameObject == target)
+            {
+                _heldRb = null;
+                _heldWood = null;
+                BlueprintGuidanceSystem.Instance?.NotifyHeldWoodChanged(null);
+            }
         }
 
         public void ReleaseHeldObject()
@@ -1067,16 +1099,23 @@ namespace MenuiserieFPS
             WoodCraftPiece wood = _heldWood;
             Rigidbody rb = _heldRb;
 
-            rb.useGravity = _heldPreviousUseGravity;
-            rb.linearDamping = _heldPreviousDamping;
-            rb.angularDamping = _heldPreviousAngularDamping;
-
-            CharacterController playerCc = GetComponent<CharacterController>();
-            if (playerCc != null)
+            if (handGripController != null && handGripController.GrippedRigidbody == rb)
             {
-                Collider[] heldCols = rb.GetComponentsInChildren<Collider>(true);
-                for (int i = 0; i < heldCols.Length; i++)
-                    if (heldCols[i] != null) Physics.IgnoreCollision(heldCols[i], playerCc, false);
+                handGripController.ReleaseRigidbody(rb, dropInFront: true);
+            }
+            else
+            {
+                rb.useGravity = _heldPreviousUseGravity;
+                rb.linearDamping = _heldPreviousDamping;
+                rb.angularDamping = _heldPreviousAngularDamping;
+
+                CharacterController playerCc = GetComponent<CharacterController>();
+                if (playerCc != null)
+                {
+                    Collider[] heldCols = rb.GetComponentsInChildren<Collider>(true);
+                    for (int i = 0; i < heldCols.Length; i++)
+                        if (heldCols[i] != null) Physics.IgnoreCollision(heldCols[i], playerCc, false);
+                }
             }
 
             _heldRb = null;
@@ -1100,12 +1139,25 @@ namespace MenuiserieFPS
         public void ReleaseIfHolding(GameObject target)
         {
             if (_heldRb != null && _heldRb.gameObject == target)
-                ReleaseHeldObject();
+            {
+                if (handGripController != null && handGripController.GrippedRigidbody == _heldRb)
+                {
+                    handGripController.DetachForPlacement(target);
+                    ClearHeldReferenceOnly(target);
+                }
+                else
+                {
+                    ReleaseHeldObject();
+                }
+            }
         }
 
         private void UpdateHeldObjectPhysics()
         {
             if (_heldRb == null || playerCamera == null) return;
+            // Lorsque FPSHandGripController parente directement l'objet a Main_Droite_Socket, AUCUNE physique flottante !
+            if (handGripController != null && handGripController.GrippedRigidbody == _heldRb)
+                return;
 
             Vector3 origin = playerCamera.transform.position;
             Vector3 forward = playerCamera.transform.forward;

@@ -121,6 +121,7 @@ namespace MenuiserieFPS
             StopOperating();
             IsEquipped = false;
             gameObject.SetActive(true);
+            FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(null, true);
             if (homeShadowSlot != null && homeShadowSlot.mountPoint != null)
             {
@@ -143,6 +144,7 @@ namespace MenuiserieFPS
             StopOperating();
             IsEquipped = false;
             gameObject.SetActive(true);
+            FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(null, true);
             transform.SetPositionAndRotation(worldPos, worldRot);
             SetCollidersEnabled(true);
@@ -162,6 +164,7 @@ namespace MenuiserieFPS
             StopOperating();
             IsEquipped = false;
             gameObject.SetActive(true);
+            FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(null, true);
             transform.SetPositionAndRotation(slot.mountPoint.position, slot.mountPoint.rotation);
             slot.SetOccupied(true, gameObject);
@@ -179,6 +182,7 @@ namespace MenuiserieFPS
             StopOperating();
             IsEquipped = false;
             gameObject.SetActive(true);
+            FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(pocket, false);
             transform.localPosition = new Vector3(0f, 0.03f, 0f);
             transform.localRotation = Quaternion.Euler(0f, 90f, 0f);

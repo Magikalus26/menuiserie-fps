@@ -1,0 +1,449 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace MenuiserieFPS
+{
+    /// <summary>
+    /// Controleur de prise physique reelle dans les mains 3D de Personnage_Artisan_FPS :
+    /// - Attache DIRECTEMENT chaque objet ramasse (Plan_Meuble_Physique, outils a main, morceaux de bois,
+    ///   pieces decoupees, seau, produits, cartes, meubles) comme enfant exact de Main_Droite_Socket !
+    /// - Active la pose a deux mains (avec Main_Gauche_Socket) pour les planches, grandes pieces et meubles.
+    /// - Desactive la gravite (isKinematic = true) et les colliders genants pendant la prise en main
+    ///   afin qu'AUCUN objet ne flotte devant l'ecran ni ne pousse le joueur.
+    /// - Optimisation 60 FPS iPhone 16e : zero allocation par frame.
+    /// </summary>
+    [DefaultExecutionOrder(60)]
+    public class FPSHandGripController : MonoBehaviour
+    {
+        public static FPSHandGripController Instance { get; private set; }
+
+        [Header("References")]
+        public FPSInteractionController fpsController;
+        public FPSHandsAttachment handsAttachment;
+
+        public Transform RightSocket => handsAttachment != null ? handsAttachment.rightSocket : null;
+        public Transform LeftSocket => handsAttachment != null ? handsAttachment.leftSocket : null;
+
+        public GameObject GrippedObject { get; private set; }
+        public Rigidbody GrippedRigidbody { get; private set; }
+        public PowerDrillTool GrippedTool { get; private set; }
+        public bool IsTwoHandedGrip { get; private set; }
+        public bool IsParentedToRightSocket =>
+            GrippedObject != null && RightSocket != null && GrippedObject.transform.parent == RightSocket;
+
+        private readonly List<Collider> _disabledColliders = new List<Collider>(8);
+        private Vector3 _savedObjectScale = Vector3.one;
+        private Vector3 _savedToolScale = Vector3.one;
+        private float _heldYawOffset;
+        private bool _isBlueprintGrip;
+        private bool _isFurnitureGrip;
+        private bool _isCardGrip;
+        private Vector3 _objectVisualCenterOffset = Vector3.zero;
+
+        private void Awake()
+        {
+            Instance = this;
+            if (fpsController == null) fpsController = GetComponent<FPSInteractionController>();
+            if (handsAttachment == null) handsAttachment = GetComponent<FPSHandsAttachment>();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        public void SetHeldYawOffset(float yawDegrees)
+        {
+            _heldYawOffset = yawDegrees;
+        }
+
+        public float GetHeldYawOffset() => _heldYawOffset;
+
+        /// <summary>
+        /// Saisit physiquement un objet Rigidbody en le parentant directement a Main_Droite_Socket.
+        /// Desactive gravite & colliders genants pendant la prise en main.
+        /// </summary>
+        public bool GripRigidbody(Rigidbody rb, WoodCraftPiece wood = null, float initialYawOffset = 0f)
+        {
+            if (rb == null) return false;
+            EnsureRigReady();
+
+            Transform rSock = RightSocket;
+            if (rSock == null) return false;
+
+            if (GrippedRigidbody != null && GrippedRigidbody != rb)
+                ReleaseRigidbody(GrippedRigidbody, dropInFront: false);
+
+            GrippedRigidbody = rb;
+            GrippedObject = rb.gameObject;
+            _savedObjectScale = rb.transform.localScale;
+            _heldYawOffset = initialYawOffset;
+
+            _isBlueprintGrip = rb.GetComponent<BlueprintSheetItem>() != null;
+            _isFurnitureGrip = rb.GetComponent<FinishedFurniture>() != null;
+            _isCardGrip = rb.GetComponent<TraficKeyCardItem>() != null || rb.GetComponent<BankCardItem>() != null;
+            IsTwoHandedGrip = !_isCardGrip && (wood != null || _isFurnitureGrip || _isBlueprintGrip || IsLargeItem(rb.gameObject));
+
+            // Calcule le decalage local du centre visuel avant de desactiver les colliders
+            _objectVisualCenterOffset = ComputeLocalBoundsCenterOffset(rb.gameObject);
+
+            // Desactive strictement la gravite et les mouvements physiques pour ZERO flottement
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.useGravity = false;
+            rb.isKinematic = true;
+
+            // Desactive tous les colliders genants pendant que l'objet est dans la main
+            _disabledColliders.Clear();
+            Collider[] cols = rb.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null && cols[i].enabled)
+                {
+                    cols[i].enabled = false;
+                    _disabledColliders.Add(cols[i]);
+                }
+            }
+
+            // Attache DIRECTEMENT l'objet comme enfant exact de Main_Droite_Socket !
+            if (handsAttachment != null) handsAttachment.SnapPoseNow();
+            rb.transform.SetParent(rSock, false);
+            rb.transform.localScale = ComputeCompensatedLocalScale(rSock, _savedObjectScale);
+            ApplyHeldObjectPoseInSocket();
+            return true;
+        }
+
+        /// <summary>
+        /// Attache directement un outil a main (scie, rabot, ciseau, visseuse, perceuse, marteau...)
+        /// comme enfant exact de Main_Droite_Socket avec sa poignee alignee dans la paume fermee.
+        /// </summary>
+        public bool GripTool(PowerDrillTool tool)
+        {
+            if (tool == null) return false;
+            EnsureRigReady();
+
+            Transform rSock = RightSocket;
+            if (rSock == null) return false;
+
+            GrippedTool = tool;
+            GrippedObject = tool.gameObject;
+            _savedToolScale = tool.transform.localScale;
+            IsTwoHandedGrip = false;
+
+            if (handsAttachment != null) handsAttachment.SnapPoseNow();
+            tool.transform.SetParent(rSock, false);
+            tool.transform.localScale = ComputeCompensatedLocalScale(rSock, _savedToolScale);
+            ApplyToolPoseInSocket(tool);
+            return true;
+        }
+
+        public void ReleaseTool(PowerDrillTool tool)
+        {
+            if (tool == null) return;
+            if (GrippedTool == tool)
+            {
+                tool.transform.SetParent(null, true);
+                tool.transform.localScale = _savedToolScale;
+                GrippedTool = null;
+                if (GrippedObject == tool.gameObject) GrippedObject = null;
+            }
+        }
+
+        /// <summary>
+        /// Attache directement une carte physique (Trafic ou Banque) dans Main_Droite_Socket.
+        /// </summary>
+        public bool GripCard(Transform cardT)
+        {
+            if (cardT == null) return false;
+            EnsureRigReady();
+            Transform rSock = RightSocket;
+            if (rSock == null) return false;
+
+            Vector3 savedScale = cardT.localScale;
+            cardT.SetParent(rSock, false);
+            cardT.localScale = ComputeCompensatedLocalScale(rSock, savedScale);
+            AlignWorldPoseInSocket(cardT, rSock, rSock.position,
+                fpsController != null && fpsController.playerCamera != null
+                    ? fpsController.playerCamera.transform.rotation * Quaternion.Euler(22f, 0f, 0f)
+                    : rSock.rotation);
+            return true;
+        }
+
+        /// <summary>
+        /// Relache proprement l'objet tenu en main, le deparente de Main_Droite_Socket,
+        /// reactive ses colliders et sa gravite, et le pose a un endroit sur sans traverser le sol.
+        /// </summary>
+        public void ReleaseRigidbody(Rigidbody rb, bool dropInFront = true, Vector3? customWorldPos = null, Quaternion? customWorldRot = null)
+        {
+            if (rb == null) return;
+
+            bool wasMine = (GrippedRigidbody == rb);
+            Transform t = rb.transform;
+
+            t.SetParent(null, true);
+            if (wasMine)
+                t.localScale = _savedObjectScale;
+
+            if (customWorldPos.HasValue)
+            {
+                t.SetPositionAndRotation(customWorldPos.Value, customWorldRot ?? t.rotation);
+            }
+            else if (dropInFront && fpsController != null && fpsController.playerCamera != null)
+            {
+                Vector3 dropPos = ComputeSafeDropPosition(rb.gameObject);
+                Quaternion dropRot = Quaternion.Euler(0f, fpsController.transform.eulerAngles.y + _heldYawOffset, 0f);
+                t.SetPositionAndRotation(dropPos, dropRot);
+            }
+
+            // Reactive exactement les colliders qui etaient actifs avant la prise en main
+            if (wasMine)
+            {
+                for (int i = 0; i < _disabledColliders.Count; i++)
+                {
+                    if (_disabledColliders[i] != null)
+                        _disabledColliders[i].enabled = true;
+                }
+                _disabledColliders.Clear();
+            }
+            else
+            {
+                Collider[] cols = rb.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < cols.Length; i++)
+                    if (cols[i] != null) cols[i].enabled = true;
+            }
+
+            rb.isKinematic = false;
+            rb.useGravity = true;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+
+            if (wasMine)
+            {
+                GrippedRigidbody = null;
+                if (GrippedObject == rb.gameObject) GrippedObject = null;
+                IsTwoHandedGrip = false;
+                _isBlueprintGrip = false;
+                _isFurnitureGrip = false;
+                _isCardGrip = false;
+            }
+        }
+
+        /// <summary>
+        /// Libere un objet tenu directement vers un support (pupitre, etabli, machine, chariot)
+        /// sans le faire tomber au sol : reactive ses colliders et le deparente proprement.
+        /// </summary>
+        public void DetachForPlacement(GameObject obj)
+        {
+            if (obj == null) return;
+            Rigidbody rb = obj.GetComponent<Rigidbody>();
+            if (GrippedRigidbody != null && GrippedRigidbody.gameObject == obj)
+            {
+                obj.transform.SetParent(null, true);
+                obj.transform.localScale = _savedObjectScale;
+                for (int i = 0; i < _disabledColliders.Count; i++)
+                    if (_disabledColliders[i] != null) _disabledColliders[i].enabled = true;
+                _disabledColliders.Clear();
+
+                GrippedRigidbody = null;
+                if (GrippedObject == obj) GrippedObject = null;
+                IsTwoHandedGrip = false;
+                _isBlueprintGrip = false;
+                _isFurnitureGrip = false;
+                _isCardGrip = false;
+            }
+            else if (rb != null)
+            {
+                obj.transform.SetParent(null, true);
+                Collider[] cols = obj.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < cols.Length; i++)
+                    if (cols[i] != null) cols[i].enabled = true;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (RightSocket == null) return;
+
+            if (GrippedRigidbody != null && GrippedRigidbody.transform.parent == RightSocket)
+            {
+                ApplyHeldObjectPoseInSocket();
+            }
+            else if (GrippedTool != null && GrippedTool.IsEquipped && GrippedTool.transform.parent == RightSocket)
+            {
+                ApplyToolPoseInSocket(GrippedTool);
+            }
+        }
+
+        private void ApplyHeldObjectPoseInSocket()
+        {
+            if (GrippedRigidbody == null || RightSocket == null || fpsController == null || fpsController.playerCamera == null)
+                return;
+
+            Transform camT = fpsController.playerCamera.transform;
+            Transform rSock = RightSocket;
+            Transform lSock = LeftSocket;
+
+            Vector3 palmPos;
+            Quaternion targetRot;
+
+            if (_isBlueprintGrip && lSock != null)
+            {
+                // Plan tenu physiquement entre les deux paumes, incline vers les yeux pour etre lisible!
+                palmPos = (lSock.position + rSock.position) * 0.5f + camT.up * 0.03f;
+                targetRot = camT.rotation * Quaternion.Euler(-58f, 180f, 0f);
+            }
+            else if (_isCardGrip)
+            {
+                palmPos = rSock.position;
+                targetRot = camT.rotation * Quaternion.Euler(20f, 0f, 0f);
+            }
+            else if (IsTwoHandedGrip && lSock != null)
+            {
+                // Planche, bloc decoupe ou meuble tenu fermement par les deux paumes (bords gauche & droit)
+                Vector3 midPalms = (lSock.position + rSock.position) * 0.5f;
+                float forwardBias = _isFurnitureGrip ? 0.14f : 0.02f;
+                palmPos = midPalms + camT.forward * forwardBias;
+                targetRot = Quaternion.Euler(0f, fpsController.transform.eulerAngles.y + _heldYawOffset, 0f);
+            }
+            else
+            {
+                // Petit objet (seau, pot, produit magasin, boite vis) serre exactement dans la paume droite
+                palmPos = rSock.position;
+                targetRot = Quaternion.Euler(0f, fpsController.transform.eulerAngles.y + _heldYawOffset, 0f);
+            }
+
+            // Compense le centre visuel pour que l'objet repose vraiment dans la paume
+            Vector3 worldPos = palmPos - (targetRot * _objectVisualCenterOffset);
+            AlignWorldPoseInSocket(GrippedRigidbody.transform, rSock, worldPos, targetRot);
+        }
+
+        private void ApplyToolPoseInSocket(PowerDrillTool tool)
+        {
+            if (tool == null || RightSocket == null || fpsController == null || fpsController.playerCamera == null)
+                return;
+
+            Transform camT = fpsController.playerCamera.transform;
+            Transform rSock = RightSocket;
+
+            GetToolPalmOffsets(tool.toolType, out Vector3 camOffset, out Vector3 eulerOffset);
+            // Positionne la poignee de l'outil EXACTEMENT dans la paume fermee de Main_Droite_Socket !
+            Vector3 worldPos = rSock.position
+                + camT.right * camOffset.x
+                + camT.up * camOffset.y
+                + camT.forward * camOffset.z;
+            Quaternion worldRot = camT.rotation * Quaternion.Euler(eulerOffset);
+
+            AlignWorldPoseInSocket(tool.transform, rSock, worldPos, worldRot);
+        }
+
+        private static void AlignWorldPoseInSocket(Transform child, Transform socket, Vector3 worldPos, Quaternion worldRot)
+        {
+            child.localPosition = socket.InverseTransformPoint(worldPos);
+            child.localRotation = Quaternion.Inverse(socket.rotation) * worldRot;
+        }
+
+        private static void GetToolPalmOffsets(WorkshopToolType type, out Vector3 posOffset, out Vector3 eulerOffset)
+        {
+            switch (type)
+            {
+                case WorkshopToolType.ScieAMain:
+                    posOffset = new Vector3(0.00f, 0.02f, 0.09f);
+                    eulerOffset = new Vector3(10f, 180f, -6f);
+                    break;
+                case WorkshopToolType.RabotBois:
+                    posOffset = new Vector3(0.00f, 0.01f, 0.04f);
+                    eulerOffset = new Vector3(6f, 180f, 0f);
+                    break;
+                case WorkshopToolType.CiseauBois:
+                    posOffset = new Vector3(0.00f, 0.01f, 0.06f);
+                    eulerOffset = new Vector3(14f, 180f, 0f);
+                    break;
+                case WorkshopToolType.Marteau:
+                    posOffset = new Vector3(0.00f, 0.05f, 0.03f);
+                    eulerOffset = new Vector3(12f, 180f, -8f);
+                    break;
+                case WorkshopToolType.Visseuse:
+                case WorkshopToolType.Perceuse:
+                    posOffset = new Vector3(0.00f, 0.03f, 0.04f);
+                    eulerOffset = new Vector3(4f, 180f, 0f);
+                    break;
+                case WorkshopToolType.Tournevis:
+                case WorkshopToolType.Pinceau:
+                    posOffset = new Vector3(0.00f, 0.01f, 0.05f);
+                    eulerOffset = new Vector3(16f, 180f, 0f);
+                    break;
+                default:
+                    posOffset = new Vector3(0.00f, 0.01f, 0.04f);
+                    eulerOffset = new Vector3(6f, 180f, 0f);
+                    break;
+            }
+        }
+
+        private Vector3 ComputeSafeDropPosition(GameObject go)
+        {
+            Transform camT = fpsController.playerCamera.transform;
+            Vector3 origin = camT.position;
+            Vector3 dir = camT.forward;
+
+            // Calcule la demi-hauteur de l'objet pour qu'il se pose proprement sur une table ou le sol
+            float halfH = 0.08f;
+            Renderer[] rends = go.GetComponentsInChildren<Renderer>(true);
+            if (rends.Length > 0)
+            {
+                Bounds b = rends[0].bounds;
+                for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+                halfH = Mathf.Clamp(b.extents.y, 0.02f, 0.65f);
+            }
+
+            if (Physics.Raycast(origin, dir, out RaycastHit hit, 2.6f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                return hit.point + hit.normal * (halfH + 0.02f);
+            }
+
+            Vector3 fwdPt = origin + dir * 1.15f;
+            if (Physics.Raycast(fwdPt + Vector3.up * 0.4f, Vector3.down, out RaycastHit floorHit, 3.0f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                return floorHit.point + Vector3.up * (halfH + 0.02f);
+            }
+            return new Vector3(fwdPt.x, Mathf.Max(0.15f + halfH, fwdPt.y), fwdPt.z);
+        }
+
+        private static Vector3 ComputeLocalBoundsCenterOffset(GameObject go)
+        {
+            MeshFilter mf = go.GetComponentInChildren<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null)
+            {
+                Vector3 c = mf.sharedMesh.bounds.center;
+                return Vector3.Scale(c, go.transform.localScale);
+            }
+            return Vector3.zero;
+        }
+
+        private static bool IsLargeItem(GameObject go)
+        {
+            Renderer r = go.GetComponentInChildren<Renderer>();
+            if (r == null) return false;
+            Vector3 sz = r.bounds.size;
+            return Mathf.Max(sz.x, Mathf.Max(sz.y, sz.z)) > 0.34f;
+        }
+
+        private static Vector3 ComputeCompensatedLocalScale(Transform parentSocket, Vector3 desiredWorldScale)
+        {
+            Vector3 ps = parentSocket.lossyScale;
+            return new Vector3(
+                Mathf.Abs(ps.x) > 0.0001f ? desiredWorldScale.x / ps.x : desiredWorldScale.x,
+                Mathf.Abs(ps.y) > 0.0001f ? desiredWorldScale.y / ps.y : desiredWorldScale.y,
+                Mathf.Abs(ps.z) > 0.0001f ? desiredWorldScale.z / ps.z : desiredWorldScale.z);
+        }
+
+        private void EnsureRigReady()
+        {
+            if (handsAttachment == null) handsAttachment = GetComponent<FPSHandsAttachment>();
+            if (handsAttachment != null)
+            {
+                if (!handsAttachment.IsRigReady) handsAttachment.AutoDiscoverRig();
+                handsAttachment.EnsureMountedNow();
+            }
+        }
+    }
+}
