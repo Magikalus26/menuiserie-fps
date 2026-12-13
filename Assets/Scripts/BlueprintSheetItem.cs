@@ -99,11 +99,12 @@ namespace MenuiserieFPS
 
         public void SetMountedVisualMode(bool mounted)
         {
-            // Lorsqu'il est pose a plat sur le pupitre sous les pinces, la feuille 3D reste 100 % VISIBLE!
-            if (_sheetText != null) _sheetText.gameObject.SetActive(true);
+            // Lorsqu'il est pose a plat sur le pupitre sous les pinces, la feuille 3D reste 100 % VISIBLE
+            // et PupitreStepGuideUI affiche proprement les consignes par-dessus sans chevaucher _sheetText!
+            if (_sheetText != null) _sheetText.gameObject.SetActive(!mounted);
             Renderer[] rends = GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < rends.Length; i++)
-                if (rends[i] != null)
+                if (rends[i] != null && rends[i].gameObject.name != "Label_Plan_Feuille")
                     rends[i].enabled = true;
         }
     }

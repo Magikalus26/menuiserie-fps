@@ -53,7 +53,19 @@ namespace MenuiserieFPS
 
         private void CreateMaterials()
         {
-            Shader sh = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance ?? FindAnyObjectByType<ProgressiveFurnitureBuilder>();
+            if (prog != null && prog.dashWhiteMaterial != null && prog.dashGreenMaterial != null)
+            {
+                _matWhite = prog.dashWhiteMaterial;
+                _matGreen = prog.dashGreenMaterial;
+                _matOrange = new Material(_matWhite) { name = "Mat_CutDash_Orange", enableInstancing = true };
+                _matOrange.SetColor("_BaseColor", new Color(1.0f, 0.48f, 0.08f, 0.96f));
+                return;
+            }
+
+            Shader sh = Shader.Find("MenuiserieFPS/BlueprintHaloMobile")
+                     ?? Shader.Find("Universal Render Pipeline/Unlit")
+                     ?? Shader.Find("Universal Render Pipeline/Lit");
 
             _matWhite = new Material(sh) { name = "Mat_CutDash_White", enableInstancing = true };
             _matWhite.SetColor("_BaseColor", new Color(1.0f, 1.0f, 1.0f, 0.96f));

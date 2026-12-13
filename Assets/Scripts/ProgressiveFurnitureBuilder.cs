@@ -6,21 +6,24 @@ namespace MenuiserieFPS
     public enum ProgressiveStepState
     {
         FreeModeNoPlan = 0,     // Aucun plan sur le pupitre : plateau 100 % vide & libre!
-        AwaitingPiece = 1,      // Seul le fantome 3D translucide de l'etape en cours est affiche sur la table
+        AwaitingPiece = 1,      // Seule la vraie forme 3D fantome de l'etape en cours est affichee sur la table
         AwaitingFastening = 2   // Piece posee & aimantee -> attendre action Colle a bois ou Visseuse [E]
     }
 
     /// <summary>
     /// Montage progressif etape par etape 100 % diegetique sur Atelier_Table_Montage_Etabli :
-    /// 1) N'instancie QU'UN SEUL mesh fantome actif a la fois sur la table (zero surcharge de draw calls -> 60 FPS iPhone 16e!).
-    /// 2) Le fantome de l'etape en cours reprend la teinte + veinage translucide du type de bois exact demande
-    ///    (Pin, Chene, Hetre, Noyer, Bouleau, Contreplaque ou Verre) ET projette une surbrillance doree douce
-    ///    sur le rack/stock correspondant dans l'atelier.
-    /// 3) Affiche les lignes en pointilles exactes de coupe/rabotage/tournage directement sur le fantome
-    ///    et fait clignoter doucement en vert la machine recommandee (Scie Table, Tour, CNC, Raboteuse, Ruban).
-    /// 4) Boucle fluide par etape : Taille -> Pose sur le fantome [E] -> Fixation a la Colle ou Visseuse [E]
-    ///    -> piece definitivement solide + apparition immediate du fantome de l'etape suivante!
-    /// 5) Mode Libre Total intact quand aucun plan n'est pose sur le pupitre.
+    /// 1) VRAIE FORME 3D DU FANTOME (fini le rectangle violet generique!) :
+    ///    Utilise directement les MeshFilter.sharedMesh des vraies sous-pieces Blender deja en memoire
+    ///    (pieds tournes cylindriques, poutres chanfreinees, traverses, plateaux, tiroirs de commode/bureau,
+    ///    portes d'armoire, vitres) avec un materiau holographique bleu-vert translucide serialise (0 % magenta WebGL!).
+    /// 2) PROJECTION CIBLE SUR LE BOIS BRUT :
+    ///    Lorsqu'un morceau de bois brut est approche ou pose sur la machine de faconnage, projette la
+    ///    vraie forme 3D cible directement sur le bois brut avec les pointilles de taille.
+    /// 3) VERIFICATION D'EQUIPEMENT (AtelierEquipmentChecker) :
+    ///    - Si la machine/outil est installe dans l'atelier -> halo vert sur la vraie machine.
+    ///    - Si MANQUANT -> AUCUN halo vert fantome dans le vide + alerte ROUGE sur PupitreStepGuideUI!
+    /// 4) Optimisation 60 FPS iPhone 16e : reutilisation directe de sharedMesh (zero duplication),
+    ///    1 a 2 draw calls max pour le fantome actif, rafraichissement UI uniquement au changement d'etape!
     /// </summary>
     public class ProgressiveFurnitureBuilder : MonoBehaviour, IWorkshopMachineInteractable
     {
@@ -32,6 +35,26 @@ namespace MenuiserieFPS
         public Transform outputSpawnPoint;
         public TextMesh tableStatusLabel;
 
+        [Header("Materiaux Holographiques Serialises (Garanti inclus WebGL — Zero Violet!)")]
+        public Material holoGhostMaterial;
+        public Material dashGreenMaterial;
+        public Material dashWhiteMaterial;
+        public Material fastenGoldMaterial;
+
+        [Header("Vrais Meshes 3D Blender (sharedMesh en memoire — Zero duplication!)")]
+        public Mesh meshPiedTourne;
+        public Mesh meshBarreauTourne;
+        public Mesh meshPoutreCarree;
+        public Mesh meshTraverse;
+        public Mesh meshTasseau;
+        public Mesh meshTablette;
+        public Mesh meshPanneauLarge;
+        public Mesh meshPlaqueVerre;
+        public Mesh meshCommodeTiroir;
+        public Mesh meshBureauTiroir;
+        public Mesh meshArmoirePorteG;
+        public Mesh meshArmoirePorteD;
+
         [Header("Parametres Surbrillance Atelier")]
         public Vector3 workshopCenter = new Vector3(0f, 0.5f, 0.5f);
         public float workshopScanRadius = 9.5f;
@@ -41,10 +64,13 @@ namespace MenuiserieFPS
         public int CurrentStepIndex { get; private set; } = -1;
         public int TotalSteps => ActiveBlueprint != null && ActiveBlueprint.Parts != null ? ActiveBlueprint.Parts.Length : 0;
         public bool IsGuidedActive => ActiveBlueprint != null && CurrentState != ProgressiveStepState.FreeModeNoPlan;
-        public int ActiveGhostMeshCount => _activeStepGhostMesh != null && _activeStepGhostMesh.activeSelf ? 1 : 0;
+        public int ActiveGhostMeshCount { get; private set; }
+        public string ActiveGhostMeshName { get; private set; } = "";
         public int SolidCompletedStepCount => _solidFixedPieces.Count;
         public int HighlightedRackStockCount { get; private set; }
         public string ActiveBlinkingMachineName { get; private set; } = "";
+        public EquipmentCheckResult CurrentEquipmentCheck { get; private set; }
+        public bool IsRawWoodOverlayActive => _rawWoodOverlayNode != null && _rawWoodOverlayNode.activeSelf;
         public int FreePlacedPieceCount { get { PruneFreePieces(); return _freeTablePieces.Count; } }
 
         public FurniturePartRequirement? CurrentStepRequirement
@@ -57,32 +83,40 @@ namespace MenuiserieFPS
             }
         }
 
-        // Un SEUL fantome 3D actif a la fois sur la table (optimisation draw calls 60 FPS iPhone 16e)
-        private GameObject _activeStepGhostMesh;
-        private MeshRenderer _activeStepGhostRenderer;
+        // Pool minimal de 2 sous-meshes reels 3D reutilises (ex: 2 pieds tournes / 1 tiroir / 1 porte / 1 plateau)
+        private const int MaxActiveGhostParts = 2;
+        private readonly GameObject[] _ghostPartGos = new GameObject[MaxActiveGhostParts];
+        private readonly MeshFilter[] _ghostPartMfs = new MeshFilter[MaxActiveGhostParts];
+        private readonly MeshRenderer[] _ghostPartMrs = new MeshRenderer[MaxActiveGhostParts];
+
+        // Fantome de la forme cible superpose sur le bois brut tenu ou pose sur machine
+        private GameObject _rawWoodOverlayNode;
+        private MeshFilter _rawWoodOverlayMf;
+        private MeshRenderer _rawWoodOverlayMr;
+
         private GameObject _fastenJunctionMarker;
         private Renderer _fastenJunctionRenderer;
         private WoodCraftPiece _pendingUnfastenedPiece;
         private readonly List<WoodCraftPiece> _solidFixedPieces = new List<WoodCraftPiece>();
         private readonly List<WoodCraftPiece> _freeTablePieces = new List<WoodCraftPiece>();
 
-        // Pool pre-alloue de 16 tirets pointilles directement sur le fantome de l'etape active (ZERO GC par frame!)
+        // Pool pre-alloue de 16 pointilles autour du fantome d'etape (ZERO GC par frame!)
         private const int GhostDashPoolSize = 16;
         private readonly GameObject[] _ghostDashPool = new GameObject[GhostDashPoolSize];
-        private Material _dashWhiteMat;
-        private Material _dashGreenMat;
-        private Material _fastenGoldMat;
 
-        // Cache des materiaux translucides par essence de bois (teinte + veinage PBR reel!)
-        private readonly Dictionary<WoodSpecies, Material> _speciesGhostMats = new Dictionary<WoodSpecies, Material>();
+        private Material _runtimeHoloMat;
+        private Material _runtimeDashGreenMat;
+        private Material _runtimeDashWhiteMat;
+        private Material _runtimeFastenGoldMat;
+        private readonly Dictionary<WoodSpecies, Material> _speciesHoloMats = new Dictionary<WoodSpecies, Material>();
         private readonly Dictionary<WoodSpecies, Texture> _speciesWoodTextures = new Dictionary<WoodSpecies, Texture>();
 
-        // Surbrillance doree sur les pieces/racks correspondants & clignotement vert sur la machine recommandee
         private readonly List<Renderer> _goldHighlightedRackRenderers = new List<Renderer>(16);
         private readonly List<Renderer> _greenBlinkingMachineRenderers = new List<Renderer>(12);
         private MaterialPropertyBlock _mpb;
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private float _pulseTimer;
+        private FPSInteractionController _cachedFps;
 
         private void Awake()
         {
@@ -115,14 +149,52 @@ namespace MenuiserieFPS
                 }
             }
 
+            EnsureSafeMaterials();
+            AutoDiscoverFurnitureSubMeshesIfMissing();
             BuildReusableGhostAndDashPool();
             ClearToFreeMode();
+        }
+
+        private bool _subscribedCareer;
+
+        private void OnEnable()
+        {
+            TrySubscribeCareer();
+        }
+
+        private void Start()
+        {
+            TrySubscribeCareer();
+        }
+
+        private void TrySubscribeCareer()
+        {
+            if (!_subscribedCareer && CareerProgressionManager.Instance != null)
+            {
+                CareerProgressionManager.Instance.OnCareerChanged += OnEquipmentAvailabilityChanged;
+                _subscribedCareer = true;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_subscribedCareer && CareerProgressionManager.Instance != null)
+                CareerProgressionManager.Instance.OnCareerChanged -= OnEquipmentAvailabilityChanged;
+            _subscribedCareer = false;
         }
 
         private void OnDestroy()
         {
             ClearRackAndMachineHighlights();
             if (Instance == this) Instance = null;
+        }
+
+        private void OnEquipmentAvailabilityChanged()
+        {
+            if (!IsGuidedActive) return;
+            RefreshRackAndMachineGuides();
+            PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            RefreshTableLabel();
         }
 
         public bool IsStepCompleted(int idx)
@@ -132,7 +204,7 @@ namespace MenuiserieFPS
 
         /// <summary>
         /// Demarre le montage progressif etape par etape quand un plan est pose sur Atelier_Pupitre_Plan.
-        /// N'affiche QUE l'etape 1 en fantome translucide (jamais le meuble entier d'un coup!).
+        /// N'affiche QUE la vraie forme 3D de l'etape 1 (jamais de rectangle violet generique!).
         /// </summary>
         public void StartBlueprintSequence(FurnitureBlueprintDef blueprint)
         {
@@ -151,14 +223,12 @@ namespace MenuiserieFPS
             CurrentState = ProgressiveStepState.AwaitingPiece;
 
             CacheWorkshopWoodTextures();
-            ShowCurrentStepGhost();
+            ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
+            PupitreStepGuideUI.Instance?.RefreshStepGuide();
             RefreshTableLabel();
         }
 
-        /// <summary>
-        /// Efface le fantome actif et les surbrillances : retour en Mode Libre Total (plateau 100 % vide & libre).
-        /// </summary>
         public void ClearToFreeMode()
         {
             ReturnAllGuidedPiecesToTable();
@@ -166,17 +236,20 @@ namespace MenuiserieFPS
             CurrentStepIndex = -1;
             CurrentState = ProgressiveStepState.FreeModeNoPlan;
             _pendingUnfastenedPiece = null;
+            CurrentEquipmentCheck = default;
 
             HideActiveGhostAndDashes();
+            if (_rawWoodOverlayNode != null) _rawWoodOverlayNode.SetActive(false);
             if (_fastenJunctionMarker != null) _fastenJunctionMarker.SetActive(false);
             ClearRackAndMachineHighlights();
+            PupitreStepGuideUI.Instance?.RefreshStepGuide();
             RefreshTableLabel();
         }
 
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
         {
-            FPSInteractionController fps = FindAnyObjectByType<FPSInteractionController>();
-            WorkshopToolType tool = fps != null && fps.EquippedTool != null ? fps.EquippedTool.toolType : WorkshopToolType.None;
+            if (_cachedFps == null) _cachedFps = FindAnyObjectByType<FPSInteractionController>();
+            WorkshopToolType tool = _cachedFps != null && _cachedFps.EquippedTool != null ? _cachedFps.EquippedTool.toolType : WorkshopToolType.None;
 
             if (IsGuidedActive && CurrentStepRequirement.HasValue)
             {
@@ -197,10 +270,12 @@ namespace MenuiserieFPS
                     return $"POSER BOIS SUR L'ETABLI [E] (ATTENDU : {step.Label.ToUpperInvariant()} EN {spName.ToUpperInvariant()})";
                 }
 
-                return $"ETAPE {CurrentStepIndex + 1}/{TotalSteps} : {step.Label.ToUpperInvariant()} ({spName.ToUpperInvariant()}) — {step.CutHint.ToUpperInvariant()}";
+                if (!CurrentEquipmentCheck.IsAvailable && CurrentEquipmentCheck.IsMachine)
+                    return $"ALERTE : {CurrentEquipmentCheck.DisplayName.ToUpperInvariant()} MANQUANT (MAGASIN BRICO OU OUTILS A MAIN)";
+
+                return $"ETAPE {CurrentStepIndex + 1}/{TotalSteps} : {step.Label.ToUpperInvariant()} ({spName.ToUpperInvariant()}) -> {CurrentEquipmentCheck.DisplayName.ToUpperInvariant()}";
             }
 
-            // MODE LIBRE TOTAL (aucun plan sur le pupitre)
             if (heldWood != null && !heldWood.IsSnapped)
                 return $"POSER {heldWood.GetDisplayLabel().ToUpperInvariant()} SUR L'ETABLI (MODE LIBRE) [E]";
 
@@ -213,30 +288,25 @@ namespace MenuiserieFPS
 
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
         {
-            // 1. ETAPE EN ATTENTE DE FIXATION (Colle a bois ou Visseuse / Tournevis / Marteau!)
             if (IsGuidedActive && CurrentState == ProgressiveStepState.AwaitingFastening)
             {
                 WorkshopToolType tool = player != null && player.EquippedTool != null ? player.EquippedTool.toolType : WorkshopToolType.None;
                 if (IsFasteningTool(tool))
-                {
                     return TryFastenCurrentPiece(player, tool);
-                }
+
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.6f);
                 return true;
             }
 
-            // 2. ETAPE EN ATTENTE DE PIECE TAILLEE
             if (IsGuidedActive && CurrentState == ProgressiveStepState.AwaitingPiece && heldWood != null && !heldWood.IsSnapped)
             {
                 if (TryPlacePieceIntoCurrentStep(heldWood, player))
                     return true;
 
-                // Si la piece ne correspond pas encore (ex: verre vs bois), pose librement sur le bord de l'etabli
                 PlaceWoodFreeOnTabletop(heldWood, player);
                 return true;
             }
 
-            // 3. MODE LIBRE TOTAL (aucun plan sur le pupitre)
             if (!IsGuidedActive)
             {
                 if (heldWood != null && !heldWood.IsSnapped)
@@ -255,9 +325,6 @@ namespace MenuiserieFPS
             return true;
         }
 
-        /// <summary>
-        /// Pose et aimante la piece taillee dans le fantome de l'etape actuelle -> passe en AwaitingFastening!
-        /// </summary>
         public bool TryPlacePieceIntoCurrentStep(WoodCraftPiece piece, FPSInteractionController player = null)
         {
             if (!IsGuidedActive || CurrentState != ProgressiveStepState.AwaitingPiece || piece == null || piece.IsSnapped)
@@ -283,27 +350,24 @@ namespace MenuiserieFPS
             piece.transform.localPosition = step.GhostLocalPos + new Vector3(0f, 0.015f, 0f);
             piece.transform.localRotation = Quaternion.identity;
 
-            // Masque le fantome de cette etape et affiche le repere dore de jonction a visser/coller!
             HideActiveGhostAndDashes();
+            if (_rawWoodOverlayNode != null) _rawWoodOverlayNode.SetActive(false);
             ShowFastenJunctionMarker(step);
 
-            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, piece.transform.position, 0.82f);
+            RefreshRackAndMachineGuides();
+            PupitreStepGuideUI.Instance?.RefreshStepGuide();
             BlueprintGuidanceSystem.Instance?.RefreshNow();
             RefreshTableLabel();
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, piece.transform.position, 0.82f);
             return true;
         }
 
-        /// <summary>
-        /// Fixe definitivement la piece de l'etape actuelle avec la Colle a bois ou la Visseuse [E],
-        /// la rend solide sur la table et fait apparaitre aussitot le fantome de l'etape suivante!
-        /// </summary>
         public bool TryFastenCurrentPiece(FPSInteractionController player, WorkshopToolType toolUsed)
         {
             if (!IsGuidedActive || CurrentState != ProgressiveStepState.AwaitingFastening || _pendingUnfastenedPiece == null)
                 return false;
             if (!IsFasteningTool(toolUsed)) return false;
 
-            // Animation d'outil dans les mains 3D + vrai son de vissage / collage!
             if (player != null)
             {
                 player.handsAttachment?.TriggerToolAction(toolUsed);
@@ -315,30 +379,26 @@ namespace MenuiserieFPS
                 : WorkshopAudioSynthesizer.WoodSnapClip;
             AudioSource.PlayClipAtPoint(clip, _pendingUnfastenedPiece.transform.position, 0.85f);
 
-            // Verrouille definitivement la piece solide sur la table (visible pendant toutes les etapes suivantes!)
             WoodCraftPiece fixedPiece = _pendingUnfastenedPiece;
             _pendingUnfastenedPiece = null;
             _solidFixedPieces.Add(fixedPiece);
 
             if (_fastenJunctionMarker != null) _fastenJunctionMarker.SetActive(false);
 
-            // Passe immediatement a l'etape suivante!
             CurrentStepIndex++;
-
             if (CurrentStepIndex >= TotalSteps)
             {
-                // Toutes les etapes sont fixees -> finalise le vrai meuble 3D complet transportable!
                 FinalizeCompletedFurniture();
             }
             else
             {
                 CurrentState = ProgressiveStepState.AwaitingPiece;
-                ShowCurrentStepGhost();
+                ShowCurrentStepReal3DGhost();
                 RefreshRackAndMachineGuides();
+                PupitreStepGuideUI.Instance?.RefreshStepGuide();
                 BlueprintGuidanceSystem.Instance?.RefreshNow();
                 RefreshTableLabel();
             }
-
             return true;
         }
 
@@ -412,11 +472,11 @@ namespace MenuiserieFPS
             if (go.GetComponent<DiegeticHighlight>() == null)
                 go.AddComponent<DiegeticHighlight>();
 
-            // Reinitialise sur l'Etape 1 (si le plan reste pose sur le pupitre, pret pour un autre meuble!)
             CurrentStepIndex = 0;
             CurrentState = ProgressiveStepState.AwaitingPiece;
-            ShowCurrentStepGhost();
+            ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
+            PupitreStepGuideUI.Instance?.RefreshStepGuide();
             BlueprintGuidanceSystem.Instance?.RefreshNow();
             RefreshTableLabel();
 
@@ -556,13 +616,12 @@ namespace MenuiserieFPS
         }
 
         // =========================================================================
-        // VISUEL : 1 SEUL FANTOME D'ETAPE + POINTILLES + SURBRILLANCE RACK & MACHINE
+        // VRAIS MESHES 3D BLENDER (ZERO RECTANGLE VIOLET!) + OVERLAY BOIS BRUT
         // =========================================================================
         private void Update()
         {
             if (!IsGuidedActive) return;
 
-            // Animation ultra-legere (MPB uniquement, ZERO GC) : dorure douce sur le rack + clignotement vert sur la machine
             _pulseTimer += Time.deltaTime;
             float goldPulse = 0.28f + 0.22f * Mathf.Sin(_pulseTimer * 3.2f);
             Color goldCol = new Color(1.00f, 0.78f, 0.16f) * goldPulse;
@@ -587,22 +646,145 @@ namespace MenuiserieFPS
                 _mpb.SetColor(EmissionColorId, greenCol);
                 r.SetPropertyBlock(_mpb);
             }
+
+            UpdateRawWoodTargetOverlay();
+        }
+
+        /// <summary>
+        /// Si un morceau de bois brut est tenu/approche pres de la machine ou pose sur une machine active,
+        /// superpose la vraie forme 3D cible directement sur ce bois brut!
+        /// </summary>
+        private void UpdateRawWoodTargetOverlay()
+        {
+            if (_rawWoodOverlayNode == null || CurrentState != ProgressiveStepState.AwaitingPiece || !CurrentStepRequirement.HasValue)
+            {
+                if (_rawWoodOverlayNode != null && _rawWoodOverlayNode.activeSelf)
+                    _rawWoodOverlayNode.SetActive(false);
+                return;
+            }
+
+            WoodCraftPiece rawWood = null;
+            if (_cachedFps == null) _cachedFps = FindAnyObjectByType<FPSInteractionController>();
+            if (_cachedFps != null && _cachedFps.HeldObject != null)
+            {
+                WoodCraftPiece held = _cachedFps.HeldObject.GetComponent<WoodCraftPiece>();
+                if (held != null && !held.IsSnapped) rawWood = held;
+            }
+            if (rawWood == null && WoodLatheMachine.Instance != null && WoodLatheMachine.Instance.MountedBeam != null)
+                rawWood = WoodLatheMachine.Instance.MountedBeam;
+            if (rawWood == null && CNCMachine.Instance != null && CNCMachine.Instance.MountedPiece != null)
+                rawWood = CNCMachine.Instance.MountedPiece;
+
+            if (rawWood == null)
+            {
+                if (_rawWoodOverlayNode.activeSelf) _rawWoodOverlayNode.SetActive(false);
+                return;
+            }
+
+            FurniturePartRequirement step = CurrentStepRequirement.Value;
+            ResolveStepRealMesh(step, out Mesh realMesh, out Quaternion meshLocalRot, out bool isPairedLegs);
+            if (realMesh == null)
+            {
+                _rawWoodOverlayNode.SetActive(false);
+                return;
+            }
+
+            _rawWoodOverlayNode.SetActive(true);
+            _rawWoodOverlayMf.sharedMesh = realMesh;
+            _rawWoodOverlayMr.sharedMaterial = GetOrCreateSpeciesHoloMaterial(step.RequiredSpecies);
+
+            // Aligne la forme cible directement au centre du bois brut tenu/monte
+            BoxCollider bc = rawWood.GetComponent<BoxCollider>();
+            Vector3 woodSize = bc != null ? Vector3.Scale(bc.size, rawWood.transform.lossyScale) : new Vector3(0.70f, 0.08f, 0.14f);
+            Vector3 targetFit = new Vector3(
+                Mathf.Clamp(woodSize.x * 0.78f, 0.06f, 0.90f),
+                Mathf.Clamp(woodSize.y * 0.96f, 0.04f, 0.45f),
+                Mathf.Clamp(woodSize.z * 0.96f, 0.04f, 0.45f));
+
+            _rawWoodOverlayNode.transform.SetPositionAndRotation(rawWood.transform.position, rawWood.transform.rotation * meshLocalRot);
+            _rawWoodOverlayNode.transform.localScale = ComputeFitScaleForMesh(realMesh, targetFit);
+        }
+
+        private void EnsureSafeMaterials()
+        {
+            // Utilise en priorite les materiaux serialises dans la scene (garantis inclus dans le build WebGL — ZERO VIOLET!)
+            if (holoGhostMaterial != null)
+            {
+                _runtimeHoloMat = holoGhostMaterial;
+            }
+            else
+            {
+                Shader sh = Shader.Find("MenuiserieFPS/BlueprintHaloMobile")
+                         ?? Shader.Find("Universal Render Pipeline/Unlit")
+                         ?? Shader.Find("Universal Render Pipeline/Lit");
+                _runtimeHoloMat = new Material(sh) { name = "Mat_StepGhost_HoloFallback", enableInstancing = true };
+                _runtimeHoloMat.SetColor("_BaseColor", new Color(0.14f, 0.88f, 0.84f, 0.62f));
+            }
+
+            _runtimeDashGreenMat = dashGreenMaterial != null ? dashGreenMaterial : MakeCloneColor(_runtimeHoloMat, "Mat_DashGreen", new Color(0.18f, 1.0f, 0.48f, 0.96f));
+            _runtimeDashWhiteMat = dashWhiteMaterial != null ? dashWhiteMaterial : MakeCloneColor(_runtimeHoloMat, "Mat_DashWhite", new Color(1.0f, 1.0f, 1.0f, 0.96f));
+            _runtimeFastenGoldMat = fastenGoldMaterial != null ? fastenGoldMaterial : MakeCloneColor(_runtimeHoloMat, "Mat_FastenGold", new Color(1.0f, 0.78f, 0.16f, 0.86f));
+        }
+
+        private static Material MakeCloneColor(Material src, string name, Color col)
+        {
+            Material m = new Material(src) { name = name, enableInstancing = true };
+            m.SetColor("_BaseColor", col);
+            return m;
+        }
+
+        private void AutoDiscoverFurnitureSubMeshesIfMissing()
+        {
+            if (furniturePrefabs == null) return;
+            // Extrait automatiquement les sous-meshes de tiroirs & portes des prefabs deja charges en memoire si non assignes!
+            if (meshCommodeTiroir == null && furniturePrefabs.Length > 5 && furniturePrefabs[5] != null)
+                meshCommodeTiroir = FindSubMeshByName(furniturePrefabs[5], "Commode_Tiroir_1");
+            if (meshBureauTiroir == null && furniturePrefabs.Length > 6 && furniturePrefabs[6] != null)
+                meshBureauTiroir = FindSubMeshByName(furniturePrefabs[6], "Bureau_Tiroir_1");
+            if (meshArmoirePorteG == null && furniturePrefabs.Length > 8 && furniturePrefabs[8] != null)
+                meshArmoirePorteG = FindSubMeshByName(furniturePrefabs[8], "Meuble_09_Porte_G");
+            if (meshArmoirePorteD == null && furniturePrefabs.Length > 8 && furniturePrefabs[8] != null)
+                meshArmoirePorteD = FindSubMeshByName(furniturePrefabs[8], "Meuble_09_Porte_D");
+        }
+
+        private static Mesh FindSubMeshByName(GameObject root, string childName)
+        {
+            if (root == null) return null;
+            foreach (MeshFilter mf in root.GetComponentsInChildren<MeshFilter>(true))
+                if (mf.gameObject.name == childName && mf.sharedMesh != null)
+                    return mf.sharedMesh;
+            return null;
         }
 
         private void BuildReusableGhostAndDashPool()
         {
             Transform anchor = tabletopAnchor != null ? tabletopAnchor : transform;
-            Shader halo = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
 
-            // 1 seul GameObject fantome reutilise d'une etape a l'autre (ZERO surcharge draw calls!)
-            _activeStepGhostMesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            _activeStepGhostMesh.name = "ProgressiveStep_ActiveGhost";
-            Destroy(_activeStepGhostMesh.GetComponent<Collider>());
-            _activeStepGhostMesh.transform.SetParent(anchor, false);
-            _activeStepGhostRenderer = _activeStepGhostMesh.GetComponent<MeshRenderer>();
-            _activeStepGhostRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _activeStepGhostRenderer.receiveShadows = false;
-            _activeStepGhostMesh.SetActive(false);
+            for (int i = 0; i < MaxActiveGhostParts; i++)
+            {
+                GameObject go = new GameObject($"ProgressiveStep_Real3DGhost_{i}");
+                go.transform.SetParent(anchor, false);
+                MeshFilter mf = go.AddComponent<MeshFilter>();
+                MeshRenderer mr = go.AddComponent<MeshRenderer>();
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.sharedMaterial = _runtimeHoloMat;
+                go.SetActive(false);
+
+                _ghostPartGos[i] = go;
+                _ghostPartMfs[i] = mf;
+                _ghostPartMrs[i] = mr;
+            }
+
+            // Overlay de la vraie forme cible sur le bois brut tenu ou sur machine
+            _rawWoodOverlayNode = new GameObject("ProgressiveStep_RawWoodTargetGhost");
+            _rawWoodOverlayNode.transform.SetParent(transform, false);
+            _rawWoodOverlayMf = _rawWoodOverlayNode.AddComponent<MeshFilter>();
+            _rawWoodOverlayMr = _rawWoodOverlayNode.AddComponent<MeshRenderer>();
+            _rawWoodOverlayMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _rawWoodOverlayMr.receiveShadows = false;
+            _rawWoodOverlayMr.sharedMaterial = _runtimeHoloMat;
+            _rawWoodOverlayNode.SetActive(false);
 
             // Repere lumineux dore de jonction pour Visseuse / Colle a bois
             _fastenJunctionMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -612,21 +794,10 @@ namespace MenuiserieFPS
             _fastenJunctionRenderer = _fastenJunctionMarker.GetComponent<Renderer>();
             _fastenJunctionRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _fastenJunctionRenderer.receiveShadows = false;
-            if (halo != null)
-            {
-                _fastenGoldMat = new Material(halo) { name = "Mat_FastenGold", enableInstancing = true };
-                _fastenGoldMat.SetColor("_BaseColor", new Color(1.0f, 0.76f, 0.14f, 0.78f));
-                _fastenJunctionRenderer.sharedMaterial = _fastenGoldMat;
-
-                _dashWhiteMat = new Material(halo) { name = "Mat_GhostDashWhite", enableInstancing = true };
-                _dashWhiteMat.SetColor("_BaseColor", new Color(1.0f, 1.0f, 1.0f, 0.95f));
-
-                _dashGreenMat = new Material(halo) { name = "Mat_GhostDashGreen", enableInstancing = true };
-                _dashGreenMat.SetColor("_BaseColor", new Color(0.20f, 1.0f, 0.48f, 0.95f));
-            }
+            _fastenJunctionRenderer.sharedMaterial = _runtimeFastenGoldMat;
             _fastenJunctionMarker.SetActive(false);
 
-            // Pool pre-alloue de 16 pointilles autour du fantome d'etape
+            // Pool pre-alloue de 16 pointilles autour du fantome 3D actif
             GameObject dashRoot = new GameObject("ProgressiveStep_GhostDashes");
             dashRoot.transform.SetParent(anchor, false);
             for (int i = 0; i < GhostDashPoolSize; i++)
@@ -638,31 +809,158 @@ namespace MenuiserieFPS
                 Renderer r = seg.GetComponent<Renderer>();
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
-                r.sharedMaterial = (i % 2 == 0) ? _dashGreenMat : _dashWhiteMat;
+                r.sharedMaterial = (i % 2 == 0) ? _runtimeDashGreenMat : _runtimeDashWhiteMat;
                 seg.SetActive(false);
                 _ghostDashPool[i] = seg;
             }
         }
 
-        private void ShowCurrentStepGhost()
+        private void ShowCurrentStepReal3DGhost()
         {
-            if (!CurrentStepRequirement.HasValue || _activeStepGhostMesh == null)
+            if (!CurrentStepRequirement.HasValue)
             {
                 HideActiveGhostAndDashes();
                 return;
             }
 
             FurniturePartRequirement step = CurrentStepRequirement.Value;
-            _activeStepGhostMesh.SetActive(true);
-            _activeStepGhostMesh.transform.localPosition = step.GhostLocalPos + new Vector3(0f, 0.015f, 0f);
-            _activeStepGhostMesh.transform.localRotation = Quaternion.identity;
-            _activeStepGhostMesh.transform.localScale = step.GhostLocalSize;
+            ResolveStepRealMesh(step, out Mesh realMesh, out Quaternion meshLocalRot, out bool isPairedLegs);
+            Material ghostMat = GetOrCreateSpeciesHoloMaterial(step.RequiredSpecies);
 
-            // Applique la teinte + texture veinage translucide de l'essence exacte requise (Pin, Chene, Hetre, Noyer, Bouleau, Verre...)
-            _activeStepGhostRenderer.sharedMaterial = GetOrCreateSpeciesGhostMaterial(step.RequiredSpecies);
+            Vector3 baseCenter = step.GhostLocalPos + new Vector3(0f, 0.015f, 0f);
+            ActiveGhostMeshName = realMesh != null ? realMesh.name : "FallbackPart";
 
-            // Affiche les lignes en pointilles de coupe/taille directement sur les aretes du fantome!
+            if (isPairedLegs && realMesh != null)
+            {
+                // Affiche 2 VRAIS pieds 3D (tournes cylindriques ou poutres chanfreinees) a gauche & droite (JAMAIS un gros pave!)
+                bool spreadAlongX = step.GhostLocalSize.x >= step.GhostLocalSize.z;
+                float halfSpan = Mathf.Max(0.10f, (spreadAlongX ? step.GhostLocalSize.x : step.GhostLocalSize.z) * 0.44f);
+                float legThick = Mathf.Clamp(Mathf.Min(step.GhostLocalSize.x, step.GhostLocalSize.z), 0.045f, 0.085f);
+                Vector3 singleLegSize = new Vector3(legThick, step.GhostLocalSize.y, legThick);
+                Vector3 fitScale = ComputeFitScaleForMesh(realMesh, singleLegSize);
+
+                for (int i = 0; i < 2; i++)
+                {
+                    float sign = i == 0 ? -1f : 1f;
+                    Vector3 offset = spreadAlongX ? new Vector3(sign * halfSpan, 0f, 0f) : new Vector3(0f, 0f, sign * halfSpan);
+                    _ghostPartGos[i].SetActive(true);
+                    _ghostPartMfs[i].sharedMesh = realMesh;
+                    _ghostPartMrs[i].sharedMaterial = ghostMat;
+                    _ghostPartGos[i].transform.localRotation = meshLocalRot;
+                    _ghostPartGos[i].transform.localScale = fitScale;
+                    Vector3 centerComp = meshLocalRot * Vector3.Scale(realMesh.bounds.center, fitScale);
+                    _ghostPartGos[i].transform.localPosition = baseCenter + offset - centerComp;
+                }
+                ActiveGhostMeshCount = 2;
+            }
+            else if (realMesh != null)
+            {
+                Vector3 fitScale = ComputeFitScaleForMesh(realMesh, step.GhostLocalSize);
+                _ghostPartGos[0].SetActive(true);
+                _ghostPartMfs[0].sharedMesh = realMesh;
+                _ghostPartMrs[0].sharedMaterial = ghostMat;
+                _ghostPartGos[0].transform.localRotation = meshLocalRot;
+                _ghostPartGos[0].transform.localScale = fitScale;
+                Vector3 centerComp = meshLocalRot * Vector3.Scale(realMesh.bounds.center, fitScale);
+                _ghostPartGos[0].transform.localPosition = baseCenter - centerComp;
+
+                _ghostPartGos[1].SetActive(false);
+                ActiveGhostMeshCount = 1;
+            }
+            else
+            {
+                HideActiveGhostAndDashes();
+                return;
+            }
+
             RenderStepCutDashesOnGhost(step);
+        }
+
+        private void ResolveStepRealMesh(FurniturePartRequirement step, out Mesh mesh, out Quaternion localRot, out bool isPairedLegs)
+        {
+            mesh = null;
+            localRot = Quaternion.identity;
+            isPairedLegs = false;
+            string lbl = step.Label ?? "";
+
+            // 1. Vrais sous-meshes de tiroirs & portes issus directement des meubles Blender!
+            if (lbl.Contains("Tiroir"))
+            {
+                mesh = ActiveBlueprint != null && ActiveBlueprint.Index == 6 && meshBureauTiroir != null
+                    ? meshBureauTiroir
+                    : (meshCommodeTiroir != null ? meshCommodeTiroir : meshPanneauLarge);
+                return;
+            }
+            if (lbl.Contains("Porte Gauche") && meshArmoirePorteG != null) { mesh = meshArmoirePorteG; return; }
+            if (lbl.Contains("Porte Droite") && meshArmoirePorteD != null) { mesh = meshArmoirePorteD; return; }
+
+            // 2. Plaque de verre reelle
+            if (step.Category == CraftPartCategory.PlaqueDeVerre || step.RequiredSpecies == WoodSpecies.Verre)
+            {
+                mesh = meshPlaqueVerre != null ? meshPlaqueVerre : meshPanneauLarge;
+                return;
+            }
+
+            // 3. Pieds / Poteaux / Pietements -> VRAIS pieds tournes cylindriques (Tour) ou poutres chanfreinees (2 pieds!)
+            if (step.Category == CraftPartCategory.PoutreOuPied && (lbl.Contains("Pied") || lbl.Contains("Poteau") || lbl.Contains("Pietement")))
+            {
+                bool turned = step.RecommendedMachine == "TourABois" || lbl.Contains("Tourne") || lbl.Contains("Poteau");
+                mesh = (turned && meshPiedTourne != null) ? meshPiedTourne : (meshPoutreCarree != null ? meshPoutreCarree : meshPiedTourne);
+                isPairedLegs = true;
+                // Aligne l'axe le plus long du mesh sur Y (vertical) si le FBX de poutre/pied est couche sur X ou Z
+                if (mesh != null) localRot = ComputeAlignLongestAxisTo(mesh.bounds.size, Vector3.up);
+                return;
+            }
+
+            // 4. Dossier / Barreaux tournes -> Vrai Barreau_Tourne
+            if (lbl.Contains("Barreau") || lbl.Contains("Dossier"))
+            {
+                mesh = meshBarreauTourne != null ? meshBarreauTourne : (meshTraverse != null ? meshTraverse : meshTasseau);
+                if (mesh != null) localRot = ComputeAlignLongestAxisTo(mesh.bounds.size, Vector3.up);
+                isPairedLegs = true;
+                return;
+            }
+
+            // 5. Traverses / Lattes / Ceinture / Longerons / Cadre -> Vraie Traverse_Bois ou Tasseau_Bois chanfreine
+            if (step.Category == CraftPartCategory.TraverseOuLatte)
+            {
+                mesh = meshTraverse != null ? meshTraverse : (meshTasseau != null ? meshTasseau : meshTablette);
+                if (mesh != null)
+                {
+                    Vector3 targetAxis = step.GhostLocalSize.x >= step.GhostLocalSize.z ? Vector3.right : Vector3.forward;
+                    localRot = ComputeAlignLongestAxisTo(mesh.bounds.size, targetAxis);
+                }
+                return;
+            }
+
+            // 6. Panneaux / Plateaux / Assises / Tablettes / Etageres / Montants / Caissons -> Vrai Panneau_Large ou Tablette_Bois
+            mesh = step.Category == CraftPartCategory.PanneauLargeOuCP
+                ? (meshPanneauLarge != null ? meshPanneauLarge : meshTablette)
+                : (meshTablette != null ? meshTablette : meshPanneauLarge);
+
+            if (mesh != null && step.GhostLocalSize.y > Mathf.Max(step.GhostLocalSize.x, step.GhostLocalSize.z) * 1.15f)
+            {
+                // Montants verticaux (ex: Bibliotheque) : redresse le panneau verticalement!
+                localRot = ComputeAlignLongestAxisTo(mesh.bounds.size, Vector3.up);
+            }
+        }
+
+        private static Quaternion ComputeAlignLongestAxisTo(Vector3 meshSize, Vector3 desiredAxis)
+        {
+            Vector3 srcAxis = Vector3.right;
+            if (meshSize.y >= meshSize.x && meshSize.y >= meshSize.z) srcAxis = Vector3.up;
+            else if (meshSize.z >= meshSize.x && meshSize.z >= meshSize.y) srcAxis = Vector3.forward;
+            return Quaternion.FromToRotation(srcAxis, desiredAxis.normalized);
+        }
+
+        private static Vector3 ComputeFitScaleForMesh(Mesh mesh, Vector3 targetSize)
+        {
+            if (mesh == null) return targetSize;
+            Vector3 sz = mesh.bounds.size;
+            return new Vector3(
+                sz.x > 0.001f ? targetSize.x / sz.x : 1f,
+                sz.y > 0.001f ? targetSize.y / sz.y : 1f,
+                sz.z > 0.001f ? targetSize.z / sz.z : 1f);
         }
 
         private void RenderStepCutDashesOnGhost(FurniturePartRequirement step)
@@ -671,7 +969,6 @@ namespace MenuiserieFPS
             Vector3 half = step.GhostLocalSize * 0.5f + new Vector3(0.006f, 0.006f, 0.006f);
             int idx = 0;
 
-            // Trace 4 segments en pointilles lumineux sur le contour de coupe superieur & frontal du fantome
             Vector3[] corners = new Vector3[]
             {
                 c + new Vector3(-half.x,  half.y, -half.z),
@@ -719,7 +1016,9 @@ namespace MenuiserieFPS
 
         private void HideActiveGhostAndDashes()
         {
-            if (_activeStepGhostMesh != null) _activeStepGhostMesh.SetActive(false);
+            ActiveGhostMeshCount = 0;
+            for (int i = 0; i < MaxActiveGhostParts; i++)
+                if (_ghostPartGos[i] != null) _ghostPartGos[i].SetActive(false);
             for (int i = 0; i < GhostDashPoolSize; i++)
                 if (_ghostDashPool[i] != null) _ghostDashPool[i].SetActive(false);
         }
@@ -731,7 +1030,7 @@ namespace MenuiserieFPS
 
             FurniturePartRequirement step = CurrentStepRequirement.Value;
 
-            // 1. Surbrillance doree douce sur le rack de stockage correspondant & les bois de cette essence dans l'atelier!
+            // 1. Surbrillance doree douce sur le rack / stock de l'essence requise dans l'atelier
             WoodCraftPiece[] allWood = FindObjectsByType<WoodCraftPiece>(FindObjectsInactive.Exclude);
             bool hitRack1 = false;
             bool hitRack2 = false;
@@ -751,7 +1050,6 @@ namespace MenuiserieFPS
                 }
             }
 
-            // Met aussi en surbrillance doree le plateau du ratelier correspondant (Ratelier_Bois ou Ratelier_Essences_Nobles)
             GameObject r1 = GameObject.Find("Ratelier_Bois");
             GameObject r2 = GameObject.Find("Ratelier_Essences_Nobles");
             if (hitRack1 && r1 != null) AddRackRenderers(r1);
@@ -759,27 +1057,35 @@ namespace MenuiserieFPS
             if (!hitRack1 && !hitRack2 && r1 != null) AddRackRenderers(r1);
             HighlightedRackStockCount = _goldHighlightedRackRenderers.Count;
 
-            // 2. Fait clignoter doucement en vert la machine recommandee pour l'etape en cours!
-            ActiveBlinkingMachineName = step.RecommendedMachine ?? "ScieTable";
-            MonoBehaviour machineComp = null;
-            switch (ActiveBlinkingMachineName)
+            // 2. Controle REEL de presence de la machine/outil dans l'atelier (AtelierEquipmentChecker)!
+            //    - Si installe -> halo vert sur la machine reelle!
+            //    - Si MANQUANT -> ZERO halo vert fantome dans le vide (alerte ROUGE affichee sur PupitreStepGuideUI)!
+            CurrentEquipmentCheck = AtelierEquipmentChecker.CheckStepEquipment(step, CurrentState);
+            if (CurrentEquipmentCheck.IsAvailable && CurrentEquipmentCheck.InstalledObject != null)
             {
-                case "ScieTable":    machineComp = TableSawMachine.Instance; break;
-                case "TourABois":    machineComp = WoodLatheMachine.Instance; break;
-                case "FraiseuseCNC": machineComp = CNCMachine.Instance; break;
-                case "Raboteuse":    machineComp = PlanerMachine.Instance; break;
-                case "ScieRuban":    machineComp = BandSawMachine.Instance; break;
-                default:             machineComp = this; break;
-            }
-
-            if (machineComp != null)
-            {
-                Renderer[] mRends = machineComp.GetComponentsInChildren<Renderer>(false);
+                ActiveBlinkingMachineName = CurrentEquipmentCheck.EquipmentKey;
+                Renderer[] mRends = CurrentEquipmentCheck.InstalledObject.GetComponentsInChildren<Renderer>(false);
                 int maxCount = Mathf.Min(mRends.Length, 8);
                 for (int i = 0; i < maxCount; i++)
-                    if (mRends[i] != null && mRends[i].gameObject != _activeStepGhostMesh && mRends[i] != _fastenJunctionRenderer)
-                        _greenBlinkingMachineRenderers.Add(mRends[i]);
+                {
+                    Renderer mr = mRends[i];
+                    if (mr != null && !IsGhostOrMarkerRenderer(mr))
+                        _greenBlinkingMachineRenderers.Add(mr);
+                }
             }
+            else
+            {
+                ActiveBlinkingMachineName = "";
+            }
+        }
+
+        private bool IsGhostOrMarkerRenderer(Renderer r)
+        {
+            if (r == null) return true;
+            if (r == _fastenJunctionRenderer || r == _rawWoodOverlayMr) return true;
+            for (int i = 0; i < MaxActiveGhostParts; i++)
+                if (r == _ghostPartMrs[i]) return true;
+            return false;
         }
 
         private void AddRackRenderers(GameObject rackGo)
@@ -831,36 +1137,33 @@ namespace MenuiserieFPS
             }
         }
 
-        private Material GetOrCreateSpeciesGhostMaterial(WoodSpecies species)
+        private Material GetOrCreateSpeciesHoloMaterial(WoodSpecies species)
         {
-            if (_speciesGhostMats.TryGetValue(species, out Material cached) && cached != null)
+            if (_speciesHoloMats.TryGetValue(species, out Material cached) && cached != null)
                 return cached;
 
-            Shader sh = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
-            Material m = new Material(sh) { name = $"Mat_StepGhost_{species}", enableInstancing = true };
-
-            Color tint = GetSpeciesTranslucentTint(species);
-            m.SetColor("_BaseColor", tint);
+            // Clone a partir de _runtimeHoloMat (shader serialise garanti sur WebGL — JAMAIS de violet!)
+            Material m = new Material(_runtimeHoloMat) { name = $"Mat_Real3DGhost_{species}", enableInstancing = true };
+            m.SetColor("_BaseColor", GetSpeciesHologramTint(species));
             if (_speciesWoodTextures.TryGetValue(species, out Texture grainTex) && grainTex != null && m.HasProperty("_BaseMap"))
                 m.SetTexture("_BaseMap", grainTex);
 
-            _speciesGhostMats[species] = m;
+            _speciesHoloMats[species] = m;
             return m;
         }
 
-        public static Color GetSpeciesTranslucentTint(WoodSpecies species)
+        public static Color GetSpeciesHologramTint(WoodSpecies species)
         {
+            // Hologramme bleu-vert translucide propre nuance selon l'essence (relief + veinage bien lisibles, ZERO violet!)
             switch (species)
             {
-                case WoodSpecies.Pin:          return new Color(1.00f, 0.86f, 0.52f, 0.72f); // Pin clair dore
-                case WoodSpecies.Chene:        return new Color(0.84f, 0.58f, 0.28f, 0.74f); // Chene moyen chaud
-                case WoodSpecies.Hetre:        return new Color(0.94f, 0.68f, 0.44f, 0.72f); // Hetre rose-blond
-                case WoodSpecies.Noyer:        return new Color(0.54f, 0.32f, 0.18f, 0.78f); // Noyer fonce noble
-                case WoodSpecies.Bouleau:      return new Color(0.96f, 0.90f, 0.72f, 0.72f); // Bouleau creme clair
-                case WoodSpecies.Contreplaque: return new Color(0.88f, 0.74f, 0.50f, 0.72f); // Contreplaque
-                case WoodSpecies.BoisExotique: return new Color(0.84f, 0.36f, 0.20f, 0.76f); // Bois exotique rouge
-                case WoodSpecies.Verre:        return new Color(0.36f, 0.92f, 1.00f, 0.58f); // Verre translucide cyan
-                default:                       return new Color(0.90f, 0.72f, 0.44f, 0.72f);
+                case WoodSpecies.Pin:          return new Color(0.32f, 0.94f, 0.76f, 0.66f); // Turquoise clair Pin
+                case WoodSpecies.Chene:        return new Color(0.20f, 0.88f, 0.82f, 0.68f); // Bleu-vert Chene
+                case WoodSpecies.Hetre:        return new Color(0.26f, 0.92f, 0.78f, 0.66f); // Vert d'eau Hetre
+                case WoodSpecies.Noyer:        return new Color(0.14f, 0.78f, 0.76f, 0.72f); // Sarcelle profond Noyer
+                case WoodSpecies.Bouleau:      return new Color(0.36f, 0.96f, 0.86f, 0.64f); // Menthe clair Bouleau
+                case WoodSpecies.Verre:        return new Color(0.38f, 0.95f, 1.00f, 0.56f); // Cyan cristal Verre
+                default:                       return new Color(0.20f, 0.90f, 0.82f, 0.66f);
             }
         }
 
@@ -878,7 +1181,6 @@ namespace MenuiserieFPS
             bool isGlassPiece = piece.Data != null && piece.Data.species == WoodSpecies.Verre;
             if (step.Category == CraftPartCategory.PlaqueDeVerre) return isGlassPiece;
             if (isGlassPiece) return false;
-            // Accepte toute piece bois decoupee/faconnee pour l'etape bois en cours (recompense la bonne essence en bonus prix!)
             return true;
         }
 
@@ -932,14 +1234,23 @@ namespace MenuiserieFPS
             {
                 FurniturePartRequirement step = CurrentStepRequirement.Value;
                 string sp = WoodData.GetDisplayName(step.RequiredSpecies);
-                string line3 = CurrentState == ProgressiveStepState.AwaitingFastening
-                    ? "FIXER AVEC COLLE OU VISSEUSE [E]"
-                    : $"BOIS : {sp.ToUpperInvariant()} | {step.CutHint}";
+                string line3;
+                if (CurrentState == ProgressiveStepState.AwaitingFastening)
+                    line3 = "FIXER AVEC COLLE OU VISSEUSE [E]";
+                else if (!CurrentEquipmentCheck.IsAvailable && CurrentEquipmentCheck.IsMachine)
+                    line3 = $"[!] {CurrentEquipmentCheck.DisplayName.ToUpperInvariant()} MANQUANT (BRICO / OUTILS MAIN)";
+                else
+                    line3 = $"BOIS : {sp.ToUpperInvariant()} | {CurrentEquipmentCheck.DisplayName}";
+
+                tableStatusLabel.color = (!CurrentEquipmentCheck.IsAvailable && CurrentEquipmentCheck.IsMachine)
+                    ? new Color(0.88f, 0.14f, 0.12f)
+                    : new Color(0.18f, 0.11f, 0.06f);
                 tableStatusLabel.text = $"{ActiveBlueprint.DisplayName}\nETAPE {CurrentStepIndex + 1}/{TotalSteps} : {step.Label}\n{line3}";
             }
             else
             {
                 int fc = FreePlacedPieceCount;
+                tableStatusLabel.color = new Color(0.18f, 0.11f, 0.06f);
                 tableStatusLabel.text = fc >= 2
                     ? $"TABLE DE MONTAGE (MODE LIBRE)\n{fc} PIECES POSEES — [E] ASSEMBLER"
                     : "TABLE DE MONTAGE & ETABLI\nMODE LIBRE (AUCUN PLAN SUR PUPITRE)";

@@ -40,9 +40,9 @@ namespace MenuiserieFPS
                 {
                     GameObject anchor = new GameObject("Pupitre_Plan_SurfaceAnchor");
                     anchor.transform.SetParent(transform, false);
-                    // Surface inclinee du pupitre juste sous les pinces papier (visible en 3D!)
-                    anchor.transform.localPosition = new Vector3(0f, 1.055f, 0.012f);
-                    anchor.transform.localRotation = Quaternion.Euler(-22f, 0f, 0f);
+                    // Surface inclinee du pupitre juste sous les pinces papier (pose bien a plat!)
+                    anchor.transform.localPosition = new Vector3(0f, 1.052f, 0.010f);
+                    anchor.transform.localRotation = Quaternion.Euler(22f, 0f, 0f);
                     planDeskAnchor = anchor.transform;
                 }
             }

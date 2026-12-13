@@ -180,7 +180,7 @@ namespace MenuiserieFPS.Editor
 
             PlayerSettings.productName = "Atelier Menuiserie FPS";
             PlayerSettings.companyName = "Magikalus26";
-            PlayerSettings.bundleVersion = "0.2.25";
+            PlayerSettings.bundleVersion = "0.2.26";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = true;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;

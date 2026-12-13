@@ -74,7 +74,11 @@ namespace MenuiserieFPS
                 return $"POSER PLAN {heldSheet.Definition.DisplayName.ToUpperInvariant()} SUR PUPITRE [E]";
 
             if (MountedSheet != null)
+            {
+                if (PupitreStepGuideUI.Instance != null)
+                    return PupitreStepGuideUI.Instance.GetDiegeticTooltipSummary();
                 return $"RETIRER PLAN ({MountedSheet.Definition.DisplayName.ToUpperInvariant()}) / MODE LIBRE [E]";
+            }
 
             return "PUPITRE DE PLAN (IMPRIMEZ UN PLAN OU MODE LIBRE)";
         }
@@ -409,6 +413,9 @@ namespace MenuiserieFPS
 
         private void BuildLecternUI()
         {
+            // Si PupitreStepGuideUI est present sur le pupitre, il gere l'affichage dynamique complet (zero doublon!)
+            if (GetComponent<PupitreStepGuideUI>() != null) return;
+
             GameObject canvasGo = new GameObject("Pupitre_Guidage_Canvas");
             canvasGo.transform.SetParent(transform, false);
             // Aligne juste au-dessus de la feuille physique posee sur le pupitre incline a 22 deg
