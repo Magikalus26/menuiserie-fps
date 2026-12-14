@@ -44,6 +44,7 @@ namespace MenuiserieFPS
         public Quaternion benchRestRotation;
         public ShadowBoardSlot homeShadowSlot;
 
+        public Vector3 InitialWorldScale { get; private set; } = Vector3.one;
         public bool IsEquipped { get; private set; }
         public bool IsOperating { get; private set; }
 
@@ -58,6 +59,11 @@ namespace MenuiserieFPS
         {
             benchRestPosition = transform.position;
             benchRestRotation = transform.rotation;
+            Vector3 ls = transform.lossyScale;
+            InitialWorldScale = new Vector3(
+                Mathf.Max(0.05f, Mathf.Abs(ls.x)),
+                Mathf.Max(0.05f, Mathf.Abs(ls.y)),
+                Mathf.Max(0.05f, Mathf.Abs(ls.z)));
             _colliders = GetComponentsInChildren<Collider>(true);
 
             // Auto-decouverte des sous-pieces nommees depuis Blender
@@ -123,6 +129,7 @@ namespace MenuiserieFPS
             gameObject.SetActive(true);
             FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(null, true);
+            transform.localScale = InitialWorldScale;
             if (homeShadowSlot != null && homeShadowSlot.mountPoint != null)
             {
                 transform.SetPositionAndRotation(homeShadowSlot.mountPoint.position, homeShadowSlot.mountPoint.rotation);
@@ -132,12 +139,13 @@ namespace MenuiserieFPS
             {
                 transform.SetPositionAndRotation(benchRestPosition, benchRestRotation);
             }
-            SetCollidersEnabled(true);
+            EnsureVisibleAndInteractable();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, transform.position, 0.4f);
         }
 
         /// <summary>
-        /// Pose physiquement l'outil devant le joueur (sur l'etabli, une table ou le sol).
+        /// Pose physiquement l'outil devant le joueur (sur l'etabli, une table ou le sol)
+        /// en garantissant son echelle d'origine, sa visibilite et ses colliders actifs.
         /// </summary>
         public void PlaceAtWorldPose(Vector3 worldPos, Quaternion worldRot)
         {
@@ -146,9 +154,32 @@ namespace MenuiserieFPS
             gameObject.SetActive(true);
             FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(null, true);
+            transform.localScale = InitialWorldScale;
             transform.SetPositionAndRotation(worldPos, worldRot);
-            SetCollidersEnabled(true);
+            EnsureVisibleAndInteractable();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, worldPos, 0.45f);
+        }
+
+        /// <summary>
+        /// Garantit que l'outil est 100 % actif, visible (Renderers actives), a son echelle d'origine
+        /// et possede au moins un Collider actif pour etre repris immediatement avec [E].
+        /// </summary>
+        public void EnsureVisibleAndInteractable()
+        {
+            gameObject.SetActive(true);
+            if (transform.parent == null)
+                transform.localScale = InitialWorldScale;
+
+            Renderer[] rends = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rends.Length; i++)
+                if (rends[i] != null) rends[i].enabled = true;
+
+            SetCollidersEnabled(true);
+            if (GetComponentInChildren<Collider>(false) == null)
+            {
+                BoxCollider fallback = gameObject.AddComponent<BoxCollider>();
+                fallback.size = new Vector3(0.24f, 0.14f, 0.24f);
+            }
         }
 
         /// <summary>
@@ -166,10 +197,11 @@ namespace MenuiserieFPS
             gameObject.SetActive(true);
             FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(null, true);
+            transform.localScale = InitialWorldScale;
             transform.SetPositionAndRotation(slot.mountPoint.position, slot.mountPoint.rotation);
             slot.SetOccupied(true, gameObject);
             homeShadowSlot = slot;
-            SetCollidersEnabled(true);
+            EnsureVisibleAndInteractable();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, slot.mountPoint.position, 0.55f);
         }
 

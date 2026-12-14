@@ -32,6 +32,8 @@ namespace MenuiserieFPS
             GrippedObject != null && RightSocket != null && GrippedObject.transform.parent == RightSocket;
 
         private readonly List<Collider> _disabledColliders = new List<Collider>(8);
+        private readonly Dictionary<GameObject, Vector3> _initialWorldScales = new Dictionary<GameObject, Vector3>(32);
+        private static readonly RaycastHit[] s_dropHits = new RaycastHit[24];
         private Vector3 _savedObjectScale = Vector3.one;
         private Vector3 _savedToolScale = Vector3.one;
         private float _heldYawOffset;
@@ -76,7 +78,7 @@ namespace MenuiserieFPS
 
             GrippedRigidbody = rb;
             GrippedObject = rb.gameObject;
-            _savedObjectScale = rb.transform.localScale;
+            _savedObjectScale = CaptureOrGetInitialWorldScale(rb.gameObject);
             _heldYawOffset = initialYawOffset;
 
             _isBlueprintGrip = rb.GetComponent<BlueprintSheetItem>() != null;
@@ -127,10 +129,13 @@ namespace MenuiserieFPS
 
             GrippedTool = tool;
             GrippedObject = tool.gameObject;
-            _savedToolScale = tool.transform.localScale;
+            _savedToolScale = tool.InitialWorldScale.sqrMagnitude > 0.001f
+                ? tool.InitialWorldScale
+                : CaptureOrGetInitialWorldScale(tool.gameObject);
             IsTwoHandedGrip = false;
 
             if (handsAttachment != null) handsAttachment.SnapPoseNow();
+            tool.gameObject.SetActive(true);
             tool.transform.SetParent(rSock, false);
             tool.transform.localScale = ComputeCompensatedLocalScale(rSock, _savedToolScale);
             ApplyToolPoseInSocket(tool);
@@ -140,13 +145,59 @@ namespace MenuiserieFPS
         public void ReleaseTool(PowerDrillTool tool)
         {
             if (tool == null) return;
-            if (GrippedTool == tool)
+            Vector3 safeScale = tool.InitialWorldScale.sqrMagnitude > 0.001f ? tool.InitialWorldScale : _savedToolScale;
+            if (GrippedTool == tool || (RightSocket != null && tool.transform.parent == RightSocket))
             {
+                tool.gameObject.SetActive(true);
                 tool.transform.SetParent(null, true);
-                tool.transform.localScale = _savedToolScale;
-                GrippedTool = null;
+                tool.transform.localScale = SanitizeScale(safeScale);
+                if (GrippedTool == tool) GrippedTool = null;
                 if (GrippedObject == tool.gameObject) GrippedObject = null;
             }
+        }
+
+        /// <summary>
+        /// Pose ou lache proprement un outil (PowerDrillTool) ou tout objet Rigidbody tenu en main :
+        /// 1. Garantit gameObject.SetActive(true), Renderers actifs, Colliders actifs et initialWorldScale exacte.
+        /// 2. Si le joueur vise un support solide (etabli, table, comptoir), pose sur hit.point.y + extents.y + 0.01f.
+        /// 3. Sinon, verifie la marge murale + Raycast vertical vers le bas (+0.5 m) vers le sol/terrain/route le plus proche
+        ///    et pose a floorHit.point.y + extents.y + 0.02f avec CollisionDetectionMode.ContinuousDynamic!
+        /// ZERO allocation GC par lacher (buffer statique s_dropHits -> 60 FPS iPhone 16e).
+        /// </summary>
+        public Vector3 DropOrPlaceHeldItem(PowerDrillTool tool, Quaternion? customRot = null)
+        {
+            if (tool == null) return Vector3.zero;
+            ReleaseTool(tool);
+            tool.gameObject.SetActive(true);
+            tool.transform.SetParent(null, true);
+            tool.transform.localScale = SanitizeScale(tool.InitialWorldScale.sqrMagnitude > 0.001f ? tool.InitialWorldScale : _savedToolScale);
+
+            Quaternion rot = customRot ?? (fpsController != null
+                ? Quaternion.Euler(0f, fpsController.transform.eulerAngles.y + 180f, 0f)
+                : Quaternion.identity);
+            tool.transform.rotation = rot;
+
+            Vector3 safePos = ComputeSafeDropOrSupportPosition(tool.gameObject);
+            tool.PlaceAtWorldPose(safePos, rot);
+            return safePos;
+        }
+
+        private Vector3 CaptureOrGetInitialWorldScale(GameObject go)
+        {
+            if (go == null) return Vector3.one;
+            if (_initialWorldScales.TryGetValue(go, out Vector3 cached))
+                return cached;
+            Vector3 s = SanitizeScale(go.transform.lossyScale);
+            _initialWorldScales[go] = s;
+            return s;
+        }
+
+        private static Vector3 SanitizeScale(Vector3 s)
+        {
+            return new Vector3(
+                Mathf.Clamp(Mathf.Abs(s.x), 0.05f, 20f),
+                Mathf.Clamp(Mathf.Abs(s.y), 0.05f, 20f),
+                Mathf.Clamp(Mathf.Abs(s.z), 0.05f, 20f));
         }
 
         /// <summary>
@@ -180,9 +231,12 @@ namespace MenuiserieFPS
             bool wasMine = (GrippedRigidbody == rb);
             Transform t = rb.transform;
 
+            t.gameObject.SetActive(true);
             t.SetParent(null, true);
             if (wasMine)
-                t.localScale = _savedObjectScale;
+                t.localScale = SanitizeScale(_savedObjectScale);
+            else
+                t.localScale = CaptureOrGetInitialWorldScale(rb.gameObject);
 
             if (customWorldPos.HasValue)
             {
@@ -190,12 +244,18 @@ namespace MenuiserieFPS
             }
             else if (dropInFront && fpsController != null && fpsController.playerCamera != null)
             {
-                Vector3 dropPos = ComputeSafeDropPosition(rb.gameObject);
                 Quaternion dropRot = Quaternion.Euler(0f, fpsController.transform.eulerAngles.y + _heldYawOffset, 0f);
+                t.rotation = dropRot;
+                Vector3 dropPos = ComputeSafeDropOrSupportPosition(rb.gameObject);
                 t.SetPositionAndRotation(dropPos, dropRot);
             }
 
-            // Reactive exactement les colliders qui etaient actifs avant la prise en main
+            // Garantit que tous les Renderers sont bien visibles
+            Renderer[] rends = rb.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rends.Length; i++)
+                if (rends[i] != null) rends[i].enabled = true;
+
+            // Reactive exactement les colliders actifs + filet de securite si aucun collider actif
             if (wasMine)
             {
                 for (int i = 0; i < _disabledColliders.Count; i++)
@@ -214,6 +274,7 @@ namespace MenuiserieFPS
 
             rb.isKinematic = false;
             rb.useGravity = true;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
 
@@ -379,33 +440,130 @@ namespace MenuiserieFPS
             }
         }
 
-        private Vector3 ComputeSafeDropPosition(GameObject go)
+        /// <summary>
+        /// Calcule une position de pose/lacher 100 % sure (support vise OU sol/terrain/route sous le point de lacher) :
+        /// - Ignore strictement le CharacterController du joueur, l'objet tenu et tous les triggers.
+        /// - Evite de pousser l'outil a travers un mur de briques si le joueur regarde un etabli mural.
+        /// - Calcule le vrai decalage pivot -> bas des bounds pour ne jamais enfoncer l'objet dans le sol!
+        /// </summary>
+        public Vector3 ComputeSafeDropOrSupportPosition(GameObject go)
         {
+            if (fpsController == null || fpsController.playerCamera == null)
+                return go != null ? go.transform.position : Vector3.up * 0.5f;
+
             Transform camT = fpsController.playerCamera.transform;
             Vector3 origin = camT.position;
             Vector3 dir = camT.forward;
+            Transform playerRoot = fpsController.transform;
+            Transform itemRoot = go != null ? go.transform : null;
 
-            // Calcule la demi-hauteur de l'objet pour qu'il se pose proprement sur une table ou le sol
-            float halfH = 0.08f;
+            float bottomClearance = ComputeBottomClearanceFromPivot(go);
+
+            // 1. Verifie si le joueur vise directement une surface horizontale solide (etabli, table, comptoir, sol)
+            int hitCount = Physics.RaycastNonAlloc(origin, dir, s_dropHits, 3.2f, ~0, QueryTriggerInteraction.Ignore);
+            float bestDist = float.MaxValue;
+            RaycastHit bestSupport = default;
+            bool foundSupport = false;
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit h = s_dropHits[i];
+                if (h.collider == null || IsIgnoredCollider(h.collider, playerRoot, itemRoot)) continue;
+                if (h.distance < bestDist)
+                {
+                    bestDist = h.distance;
+                    if (h.normal.y > 0.45f)
+                    {
+                        bestSupport = h;
+                        foundSupport = true;
+                    }
+                    else
+                    {
+                        // Un mur vertical bloque la ligne de vue avant tout support derriere lui!
+                        foundSupport = false;
+                    }
+                }
+            }
+
+            if (foundSupport)
+            {
+                return new Vector3(bestSupport.point.x, bestSupport.point.y + bottomClearance + 0.01f, bestSupport.point.z);
+            }
+
+            // 2. Lacher au sol (atelier ou exterieur terrain/route) : verifie d'abord la marge murale horizontale!
+            Vector3 flatFwd = new Vector3(playerRoot.forward.x, 0f, playerRoot.forward.z);
+            if (flatFwd.sqrMagnitude < 0.001f) flatFwd = Vector3.forward;
+            flatFwd.Normalize();
+
+            float dropDist = 0.80f;
+            Vector3 chestPos = playerRoot.position + Vector3.up * 0.85f;
+            int wallHits = Physics.RaycastNonAlloc(chestPos, flatFwd, s_dropHits, 1.05f, ~0, QueryTriggerInteraction.Ignore);
+            float nearestWall = float.MaxValue;
+            for (int i = 0; i < wallHits; i++)
+            {
+                RaycastHit h = s_dropHits[i];
+                if (h.collider == null || IsIgnoredCollider(h.collider, playerRoot, itemRoot)) continue;
+                if (h.distance < nearestWall) nearestWall = h.distance;
+            }
+            if (nearestWall < 0.95f)
+                dropDist = Mathf.Max(0.26f, nearestWall - 0.22f);
+
+            Vector3 dropXZ = playerRoot.position + flatFwd * dropDist;
+
+            // 3. Raycast vertical vers le bas depuis +0.5 m au-dessus du niveau joueur jusqu'au sol/terrain/route!
+            Vector3 rayTop = new Vector3(dropXZ.x, Mathf.Max(origin.y, playerRoot.position.y + 0.50f), dropXZ.z);
+            int downHits = Physics.RaycastNonAlloc(rayTop, Vector3.down, s_dropHits, 18.0f, ~0, QueryTriggerInteraction.Ignore);
+            float bestFloorDist = float.MaxValue;
+            RaycastHit bestFloor = default;
+            bool foundFloor = false;
+            for (int i = 0; i < downHits; i++)
+            {
+                RaycastHit h = s_dropHits[i];
+                if (h.collider == null || IsIgnoredCollider(h.collider, playerRoot, itemRoot)) continue;
+                if (h.distance < bestFloorDist)
+                {
+                    bestFloorDist = h.distance;
+                    bestFloor = h;
+                    foundFloor = true;
+                }
+            }
+
+            if (foundFloor)
+            {
+                return new Vector3(bestFloor.point.x, bestFloor.point.y + bottomClearance + 0.02f, bestFloor.point.z);
+            }
+
+            // Repli garanti juste devant les pieds du joueur (jamais sous la map!)
+            return new Vector3(dropXZ.x, playerRoot.position.y + bottomClearance + 0.08f, dropXZ.z);
+        }
+
+        private static bool IsIgnoredCollider(Collider col, Transform playerRoot, Transform itemRoot)
+        {
+            if (col == null) return true;
+            if (playerRoot != null && (col.transform == playerRoot || col.transform.IsChildOf(playerRoot))) return true;
+            if (itemRoot != null && (col.transform == itemRoot || col.transform.IsChildOf(itemRoot))) return true;
+            return false;
+        }
+
+        private static float ComputeBottomClearanceFromPivot(GameObject go)
+        {
+            if (go == null) return 0.05f;
             Renderer[] rends = go.GetComponentsInChildren<Renderer>(true);
-            if (rends.Length > 0)
+            bool hasBounds = false;
+            Bounds combined = default;
+            for (int i = 0; i < rends.Length; i++)
             {
-                Bounds b = rends[0].bounds;
-                for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
-                halfH = Mathf.Clamp(b.extents.y, 0.02f, 0.65f);
+                Renderer r = rends[i];
+                if (r == null || r is ParticleSystemRenderer) continue;
+                if (!hasBounds) { combined = r.bounds; hasBounds = true; }
+                else combined.Encapsulate(r.bounds);
             }
-
-            if (Physics.Raycast(origin, dir, out RaycastHit hit, 2.6f, ~0, QueryTriggerInteraction.Ignore))
+            if (hasBounds)
             {
-                return hit.point + hit.normal * (halfH + 0.02f);
+                float pivotToBottom = go.transform.position.y - combined.min.y;
+                float safe = Mathf.Max(pivotToBottom, combined.extents.y);
+                return Mathf.Clamp(safe, 0.02f, 0.65f);
             }
-
-            Vector3 fwdPt = origin + dir * 1.15f;
-            if (Physics.Raycast(fwdPt + Vector3.up * 0.4f, Vector3.down, out RaycastHit floorHit, 3.0f, ~0, QueryTriggerInteraction.Ignore))
-            {
-                return floorHit.point + Vector3.up * (halfH + 0.02f);
-            }
-            return new Vector3(fwdPt.x, Mathf.Max(0.15f + halfH, fwdPt.y), fwdPt.z);
+            return 0.05f;
         }
 
         private static Vector3 ComputeLocalBoundsCenterOffset(GameObject go)

@@ -112,6 +112,8 @@ namespace MenuiserieFPS
         {
             _cc = GetComponent<CharacterController>();
             if (handsAttachment == null) handsAttachment = GetComponent<FPSHandsAttachment>();
+            if (GetComponent<OutOfBoundsSafety>() == null && FindAnyObjectByType<OutOfBoundsSafety>() == null)
+                gameObject.AddComponent<OutOfBoundsSafety>();
         }
 
         public void SetGameplayEnabled(bool enabled)
@@ -341,31 +343,22 @@ namespace MenuiserieFPS
                 ToolChestDrawer drawer = _lastHit.collider.GetComponentInParent<ToolChestDrawer>();
                 if (drawer != null && drawer.IsOpen && drawer.TryStoreTool(this, tool))
                     return;
-
-                // Priorite 3 : Surface solide visee (etabli, table, etagere, sol)
-                if (!_lastHit.collider.isTrigger && _lastHit.normal.y > 0.45f)
-                {
-                    EquippedTool = null;
-                    Vector3 placePos = _lastHit.point + Vector3.up * 0.045f;
-                    Quaternion placeRot = Quaternion.Euler(0f, transform.eulerAngles.y + 180f, 0f);
-                    tool.PlaceAtWorldPose(placePos, placeRot);
-                    return;
-                }
             }
 
-            // Priorite 4 : Pose proprement sur la surface directement devant le joueur
+            // Priorite 3 & 4 : Pose securisee par Raycast sur support (etabli/table/comptoir) OU sol/terrain exterieur
+            // via FPSHandGripController.DropOrPlaceHeldItem (echelle d'origine, SetActive(true), anti-mur & anti-chute)!
             EquippedTool = null;
-            Vector3 dropOrigin = playerCamera != null
-                ? playerCamera.transform.position + transform.forward * 0.85f
-                : transform.position + transform.forward * 0.85f + Vector3.up * 1.1f;
-
-            Vector3 finalPos = dropOrigin;
-            if (Physics.Raycast(dropOrigin + Vector3.up * 0.25f, Vector3.down, out RaycastHit downHit, 2.5f, ~0, QueryTriggerInteraction.Ignore))
-                finalPos = downHit.point + Vector3.up * 0.045f;
+            if (handGripController != null)
+            {
+                handGripController.DropOrPlaceHeldItem(tool);
+            }
             else
-                finalPos.y = Mathf.Max(transform.position.y + 0.05f, 0.12f);
-
-            tool.PlaceAtWorldPose(finalPos, Quaternion.Euler(0f, transform.eulerAngles.y + 180f, 0f));
+            {
+                Vector3 fallbackPos = transform.position + transform.forward * 0.75f + Vector3.up * 0.25f;
+                if (Physics.Raycast(fallbackPos + Vector3.up * 0.5f, Vector3.down, out RaycastHit downHit, 12f, ~0, QueryTriggerInteraction.Ignore))
+                    fallbackPos = downHit.point + Vector3.up * 0.05f;
+                tool.PlaceAtWorldPose(fallbackPos, Quaternion.Euler(0f, transform.eulerAngles.y + 180f, 0f));
+            }
         }
 
         /// <summary>
