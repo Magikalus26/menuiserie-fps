@@ -96,6 +96,9 @@ namespace MenuiserieFPS
             for (int i = 0; i < cols.Length; i++)
                 if (cols[i] != null) cols[i].enabled = true;
 
+            // Synchronise le selecteur de methode [ MODE MACHINE ] / [ MODE OUTILS MANUELS ] sur le pupitre
+            PupitreMethodSelector.Instance?.SetButtonsVisible(true);
+
             // Synchronise le guidage materiaux + le montage progressif etape par etape sur Atelier_Table_Montage_Etabli !
             if (guidanceSystem != null)
                 guidanceSystem.SyncMountedPlanFromSlot(sheet);
@@ -122,6 +125,9 @@ namespace MenuiserieFPS
             sheet.SetMountedVisualMode(false);
             sheet.transform.SetParent(null, true);
             sheet.transform.localScale = Vector3.one;
+
+            // Masque le selecteur de methode sur le pupitre en Mode Libre
+            PupitreMethodSelector.Instance?.SetButtonsVisible(false);
 
             // Efface immediatement le fantome sur Atelier_Table_Montage_Etabli -> Mode Libre Total!
             if (ProgressiveFurnitureBuilder.Instance != null)

@@ -224,6 +224,8 @@ namespace MenuiserieFPS
                     if (srcData != null) dstData.CopyMetadataFrom(srcData);
                     dstData.isTurned = true;
                     dstData.AdvanceState(WoodState.Usine);
+                    wcp.MarkAsCraftedForCurrentStep();
+                    RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(wcp);
                 }
 
                 Destroy(MountedBeam.gameObject);
@@ -245,6 +247,8 @@ namespace MenuiserieFPS
                 dstData.isTurned = true;
                 dstData.isMoldedEdge = true;
                 dstData.AdvanceState(WoodState.Usine);
+                MountedBeam.MarkAsCraftedForCurrentStep();
+                RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(MountedBeam);
                 if (MountedBeam.Rb != null) MountedBeam.Rb.isKinematic = false;
                 MountedBeam = null;
                 BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("TourABois", WoodPieceType.PiedTourneRond);

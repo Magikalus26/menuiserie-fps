@@ -49,6 +49,8 @@ namespace MenuiserieFPS
 
         public WoodPieceType pieceType = WoodPieceType.PlancheBrute;
         public string shapedProfileTag = "";
+        public bool isCraftedPiece;
+        public string piecePartId = "";
         public bool isHeld;
         public StoolAssembly CurrentAssembly { get; set; }
         public WoodStorageRack CurrentRack { get; set; }
@@ -72,12 +74,35 @@ namespace MenuiserieFPS
             if (Data == null) Data = gameObject.AddComponent<WoodData>();
             if (GetComponent<DiegeticHighlight>() == null)
                 gameObject.AddComponent<DiegeticHighlight>();
-            if (pieceType != WoodPieceType.PlaqueVerre && Data.species != WoodSpecies.Verre)
+            if (pieceType == WoodPieceType.PlaqueVerre || Data.species == WoodSpecies.Verre)
+            {
+                // Le verre trempe est deja pret a etre pose dans son cadre
+                isCraftedPiece = true;
+            }
+            else
             {
                 if (GetComponent<RealWoodCarvingMesh>() == null)
                     gameObject.AddComponent<RealWoodCarvingMesh>();
                 if (GetComponent<WoodCarvingGuideOverlay>() == null)
                     gameObject.AddComponent<WoodCarvingGuideOverlay>();
+            }
+        }
+
+        /// <summary>
+        /// Marque ce morceau de bois comme reellement decoupe/faconne pour l'etape active du plan
+        /// (obligatoire avant de pouvoir le poser sur le fantome de la Table de Montage!).
+        /// </summary>
+        public void MarkAsCraftedForCurrentStep()
+        {
+            isCraftedPiece = true;
+            ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
+            if (prog != null && prog.IsGuidedActive && prog.CurrentStepIndex >= 0)
+            {
+                piecePartId = prog.GetExpectedPartIdForCurrentStep();
+            }
+            else if (string.IsNullOrEmpty(piecePartId))
+            {
+                piecePartId = "free_crafted";
             }
         }
 

@@ -36,6 +36,15 @@ namespace MenuiserieFPS
 
         public static EquipmentCheckResult CheckStepEquipment(FurniturePartRequirement step, ProgressiveStepState state)
         {
+            CraftMethodMode method = PupitreMethodSelector.Instance != null
+                ? PupitreMethodSelector.Instance.CurrentMode
+                : CraftMethodMode.MachineAtelier;
+            return CheckStepEquipment(step, state, method);
+        }
+
+        public static EquipmentCheckResult CheckStepEquipment(
+            FurniturePartRequirement step, ProgressiveStepState state, CraftMethodMode method)
+        {
             if (state == ProgressiveStepState.AwaitingFastening)
             {
                 // Pour fixer la piece : Visseuse ou Colle a bois sur l'etabli
@@ -44,6 +53,14 @@ namespace MenuiserieFPS
                 EquipmentCheckResult col = CheckTool(WorkshopToolType.Colle);
                 if (col.IsAvailable) return col;
                 return vis;
+            }
+
+            if (method == CraftMethodMode.OutilsManuels)
+            {
+                if (step.Category == CraftPartCategory.PlaqueDeVerre)
+                    return CheckMachine("Etabli");
+                WorkshopToolType manualTool = PupitreMethodSelector.GetRecommendedManualToolForStep(step);
+                return CheckTool(manualTool);
             }
 
             return CheckMachine(step.RecommendedMachine);

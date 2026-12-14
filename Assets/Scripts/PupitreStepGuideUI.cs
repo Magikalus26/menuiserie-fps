@@ -107,15 +107,19 @@ namespace MenuiserieFPS
 
             FurnitureBlueprintDef def = prog.ActiveBlueprint;
             FurniturePartRequirement step = prog.CurrentStepRequirement.Value;
-            EquipmentCheckResult eqCheck = AtelierEquipmentChecker.CheckStepEquipment(step, prog.CurrentState);
+            CraftMethodMode method = PupitreMethodSelector.Instance != null
+                ? PupitreMethodSelector.Instance.CurrentMode
+                : CraftMethodMode.MachineAtelier;
+            EquipmentCheckResult eqCheck = AtelierEquipmentChecker.CheckStepEquipment(step, prog.CurrentState, method);
+            string methodTag = method == CraftMethodMode.OutilsManuels ? "OUTILS MANUELS" : "MACHINE ATELIER";
 
             string speciesName = WoodData.GetDisplayName(step.RequiredSpecies);
             string formatLabel = GetRecommendedFormatName(step.Category, speciesName);
 
             if (_sheetBackdrop != null) _sheetBackdrop.color = new Color(0.05f, 0.18f, 0.36f, 0.48f);
 
-            // 1. Etape X / Y — Nom exact de la piece
-            CurrentStepHeaderText = $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} — {step.Label.ToUpperInvariant()} ({def.DisplayName})";
+            // 1. Etape X / Y — Nom exact de la piece + Methode choisie
+            CurrentStepHeaderText = $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} — {step.Label.ToUpperInvariant()} [{methodTag}]";
             _titleText.text = CurrentStepHeaderText;
 
             // 2. Bois a prendre (essence + format + rappel rack dore)
@@ -146,7 +150,10 @@ namespace MenuiserieFPS
                     LastMissingAlertText = "";
                     if (_redAlertBox != null) _redAlertBox.SetActive(false);
                     _machineLineText.color = new Color(0.28f, 1.0f, 0.52f);
-                    _machineLineText.text = $"2) FACONNER SUR : {eqCheck.DisplayName} (halo vert) — {step.CutHint}";
+                    string actionPrefix = method == CraftMethodMode.OutilsManuels
+                        ? $"2) OUTIL MANUEL ({eqCheck.DisplayName}) — Suivez les pointilles ROUGES sur le bois !"
+                        : $"2) FACONNER SUR : {eqCheck.DisplayName} (halo vert) — Suivez les pointilles ROUGES !";
+                    _machineLineText.text = actionPrefix;
                 }
                 else
                 {

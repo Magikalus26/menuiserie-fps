@@ -231,6 +231,12 @@ namespace MenuiserieFPS
                         if (dstData == null) dstData = result.AddComponent<WoodData>();
                         if (srcData != null) dstData.CopyMetadataFrom(srcData);
                         dstData.AdvanceState(WoodState.Rabote);
+                        WoodCraftPiece outWcp = result.GetComponent<WoodCraftPiece>();
+                        if (outWcp != null)
+                        {
+                            outWcp.MarkAsCraftedForCurrentStep();
+                            RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(outWcp);
+                        }
 
                         if (freeMode)
                         {
@@ -258,6 +264,8 @@ namespace MenuiserieFPS
                     WoodCarveToolAction.HandPlaneShave);
                 WoodData wd = srcData != null ? srcData : _activeRawPiece.gameObject.AddComponent<WoodData>();
                 wd.AdvanceState(WoodState.Rabote);
+                _activeRawPiece.MarkAsCraftedForCurrentStep();
+                RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(_activeRawPiece);
                 if (freeMode)
                 {
                     wd.isCustomSized = true;

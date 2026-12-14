@@ -655,6 +655,13 @@ namespace MenuiserieFPS
 
         private bool TryPrimaryPressAction(bool hasHit, RaycastHit hit)
         {
+            // -1. Priorite absolue : clic/E exact sur un bouton individuel DiegeticUI de l'imprimante a plans!
+            if (BlueprintPrinterRaycast.Instance != null && BlueprintPrinterRaycast.Instance.HoveredButton != null)
+            {
+                if (BlueprintPrinterRaycast.Instance.TryActivateHoveredButton())
+                    return true;
+            }
+
             // 0. Interaction avec les machines / caisses / rayons (mains libres OU avec objet/panier en main!)
             if (hasHit && TryInteractWithMachine(hit.collider))
                 return true;
@@ -847,6 +854,15 @@ namespace MenuiserieFPS
                 CanGrabOrInteract = false,
                 PrimaryActionLabel = ""
             };
+
+            // Priorite absolue sur le bouton individuel DiegeticUI survole de l'imprimante a plans!
+            if (BlueprintPrinterRaycast.Instance != null && BlueprintPrinterRaycast.Instance.HoveredButton != null)
+            {
+                info.CanGrabOrInteract = true;
+                info.PrimaryActionLabel = BlueprintPrinterRaycast.Instance.GetHoveredLabel();
+                CurrentContext = info;
+                return;
+            }
 
             if (col != null)
             {

@@ -70,8 +70,13 @@ namespace MenuiserieFPS
         public int HighlightedRackStockCount { get; private set; }
         public string ActiveBlinkingMachineName { get; private set; } = "";
         public EquipmentCheckResult CurrentEquipmentCheck { get; private set; }
+        public CraftMethodMode CurrentCraftMethod { get; private set; } = CraftMethodMode.MachineAtelier;
+        public string LastRejectionMessage { get; private set; } = "";
         public bool IsRawWoodOverlayActive => _rawWoodOverlayNode != null && _rawWoodOverlayNode.activeSelf;
         public int FreePlacedPieceCount { get { PruneFreePieces(); return _freeTablePieces.Count; } }
+
+        private bool[] _stepCompleted = System.Array.Empty<bool>();
+        private float _rejectionDisplayTimer;
 
         public FurniturePartRequirement? CurrentStepRequirement
         {
@@ -199,7 +204,32 @@ namespace MenuiserieFPS
 
         public bool IsStepCompleted(int idx)
         {
-            return IsGuidedActive && idx >= 0 && idx < CurrentStepIndex;
+            return IsGuidedActive && _stepCompleted != null && idx >= 0 && idx < _stepCompleted.Length && _stepCompleted[idx];
+        }
+
+        public string GetExpectedPartId(int stepIdx)
+        {
+            if (ActiveBlueprint == null || stepIdx < 0 || stepIdx >= TotalSteps) return "";
+            return $"{ActiveBlueprint.Id}_step_{stepIdx}";
+        }
+
+        public string GetExpectedPartIdForCurrentStep() => GetExpectedPartId(CurrentStepIndex);
+
+        public void OnCraftMethodChanged(CraftMethodMode mode)
+        {
+            CurrentCraftMethod = mode;
+            if (!IsGuidedActive) return;
+            RefreshRackAndMachineGuides();
+            RefreshTableLabel();
+        }
+
+        public WoodCraftPiece GetFirstRawWoodOnWorkbench()
+        {
+            PruneFreePieces();
+            for (int i = 0; i < _freeTablePieces.Count; i++)
+                if (_freeTablePieces[i] != null && !_freeTablePieces[i].IsSnapped)
+                    return _freeTablePieces[i];
+            return null;
         }
 
         /// <summary>
@@ -220,12 +250,18 @@ namespace MenuiserieFPS
             ReturnAllGuidedPiecesToTable();
             ActiveBlueprint = blueprint;
             CurrentStepIndex = 0;
+            _stepCompleted = new bool[blueprint.Parts.Length];
             CurrentState = ProgressiveStepState.AwaitingPiece;
+            LastRejectionMessage = "";
+            _rejectionDisplayTimer = 0f;
+            if (PupitreMethodSelector.Instance != null)
+                CurrentCraftMethod = PupitreMethodSelector.Instance.CurrentMode;
 
             CacheWorkshopWoodTextures();
             ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            RedCutGuideVisualizer.Instance?.RefreshGuideNow();
             RefreshTableLabel();
         }
 
@@ -234,15 +270,19 @@ namespace MenuiserieFPS
             ReturnAllGuidedPiecesToTable();
             ActiveBlueprint = null;
             CurrentStepIndex = -1;
+            _stepCompleted = System.Array.Empty<bool>();
             CurrentState = ProgressiveStepState.FreeModeNoPlan;
             _pendingUnfastenedPiece = null;
             CurrentEquipmentCheck = default;
+            LastRejectionMessage = "";
+            _rejectionDisplayTimer = 0f;
 
             HideActiveGhostAndDashes();
             if (_rawWoodOverlayNode != null) _rawWoodOverlayNode.SetActive(false);
             if (_fastenJunctionMarker != null) _fastenJunctionMarker.SetActive(false);
             ClearRackAndMachineHighlights();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            RedCutGuideVisualizer.Instance?.RefreshGuideNow();
             RefreshTableLabel();
         }
 
@@ -265,9 +305,9 @@ namespace MenuiserieFPS
 
                 if (heldWood != null && !heldWood.IsSnapped)
                 {
-                    if (DoesPieceMatchStep(heldWood, step))
+                    if (DoesPieceMatchStepStrict(heldWood, step, out string reason))
                         return $"POSER {step.Label.ToUpperInvariant()} (ETAPE {CurrentStepIndex + 1}/{TotalSteps} — {spName.ToUpperInvariant()}) [E]";
-                    return $"POSER BOIS SUR L'ETABLI [E] (ATTENDU : {step.Label.ToUpperInvariant()} EN {spName.ToUpperInvariant()})";
+                    return $"{reason.ToUpperInvariant()}";
                 }
 
                 if (!CurrentEquipmentCheck.IsAvailable && CurrentEquipmentCheck.IsMachine)
@@ -300,10 +340,12 @@ namespace MenuiserieFPS
 
             if (IsGuidedActive && CurrentState == ProgressiveStepState.AwaitingPiece && heldWood != null && !heldWood.IsSnapped)
             {
+                // Verrou strict #1 : refuse toute planche brute non taillee (impossible d'empiler du bois brut sur le fantome!)
                 if (TryPlacePieceIntoCurrentStep(heldWood, player))
                     return true;
 
-                PlaceWoodFreeOnTabletop(heldWood, player);
+                // Message diegetique clair + son d'avertissement (le joueur peut poser avec [A] sur l'etabli pour couper!)
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.7f);
                 return true;
             }
 
@@ -327,13 +369,25 @@ namespace MenuiserieFPS
 
         public bool TryPlacePieceIntoCurrentStep(WoodCraftPiece piece, FPSInteractionController player = null)
         {
+            // Verrou #2 : 1 seule piece par etape (refuse si deja en attente de fixation ou etape deja verrouillee!)
             if (!IsGuidedActive || CurrentState != ProgressiveStepState.AwaitingPiece || piece == null || piece.IsSnapped)
                 return false;
             if (!CurrentStepRequirement.HasValue) return false;
+            if (_stepCompleted != null && CurrentStepIndex < _stepCompleted.Length && _stepCompleted[CurrentStepIndex])
+                return false;
 
+            // Verrou #1 : verification stricte de conformite (bois taille selon pointilles rouges + bon piecePartId!)
             FurniturePartRequirement step = CurrentStepRequirement.Value;
-            if (!DoesPieceMatchStep(piece, step)) return false;
+            if (!DoesPieceMatchStepStrict(piece, step, out string rejectReason))
+            {
+                LastRejectionMessage = rejectReason;
+                _rejectionDisplayTimer = 3.5f;
+                RefreshTableLabel();
+                return false;
+            }
 
+            LastRejectionMessage = "";
+            _rejectionDisplayTimer = 0f;
             DetachPieceFromPlayer(piece, player);
             _pendingUnfastenedPiece = piece;
             CurrentState = ProgressiveStepState.AwaitingFastening;
@@ -379,6 +433,10 @@ namespace MenuiserieFPS
                 : WorkshopAudioSynthesizer.WoodSnapClip;
             AudioSource.PlayClipAtPoint(clip, _pendingUnfastenedPiece.transform.position, 0.85f);
 
+            // Verrou #2 : marque definitivement cette etape comme verrouillee (impossible d'empiler d'autres planches!)
+            if (_stepCompleted != null && CurrentStepIndex >= 0 && CurrentStepIndex < _stepCompleted.Length)
+                _stepCompleted[CurrentStepIndex] = true;
+
             WoodCraftPiece fixedPiece = _pendingUnfastenedPiece;
             _pendingUnfastenedPiece = null;
             _solidFixedPieces.Add(fixedPiece);
@@ -386,6 +444,7 @@ namespace MenuiserieFPS
             if (_fastenJunctionMarker != null) _fastenJunctionMarker.SetActive(false);
 
             CurrentStepIndex++;
+            // Verrou #3 : finalisation automatique des que la derniere etape est fixee!
             if (CurrentStepIndex >= TotalSteps)
             {
                 FinalizeCompletedFurniture();
@@ -396,6 +455,7 @@ namespace MenuiserieFPS
                 ShowCurrentStepReal3DGhost();
                 RefreshRackAndMachineGuides();
                 PupitreStepGuideUI.Instance?.RefreshStepGuide();
+                RedCutGuideVisualizer.Instance?.RefreshGuideNow();
                 BlueprintGuidanceSystem.Instance?.RefreshNow();
                 RefreshTableLabel();
             }
@@ -473,10 +533,12 @@ namespace MenuiserieFPS
                 go.AddComponent<DiegeticHighlight>();
 
             CurrentStepIndex = 0;
+            _stepCompleted = new bool[def.Parts.Length];
             CurrentState = ProgressiveStepState.AwaitingPiece;
             ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            RedCutGuideVisualizer.Instance?.RefreshGuideNow();
             BlueprintGuidanceSystem.Instance?.RefreshNow();
             RefreshTableLabel();
 
@@ -621,6 +683,16 @@ namespace MenuiserieFPS
         private void Update()
         {
             if (!IsGuidedActive) return;
+
+            if (_rejectionDisplayTimer > 0f)
+            {
+                _rejectionDisplayTimer -= Time.deltaTime;
+                if (_rejectionDisplayTimer <= 0f)
+                {
+                    LastRejectionMessage = "";
+                    RefreshTableLabel();
+                }
+            }
 
             _pulseTimer += Time.deltaTime;
             float goldPulse = 0.28f + 0.22f * Mathf.Sin(_pulseTimer * 3.2f);
@@ -837,7 +909,8 @@ namespace MenuiserieFPS
                 float halfSpan = Mathf.Max(0.10f, (spreadAlongX ? step.GhostLocalSize.x : step.GhostLocalSize.z) * 0.44f);
                 float legThick = Mathf.Clamp(Mathf.Min(step.GhostLocalSize.x, step.GhostLocalSize.z), 0.045f, 0.085f);
                 Vector3 singleLegSize = new Vector3(legThick, step.GhostLocalSize.y, legThick);
-                Vector3 fitScale = ComputeFitScaleForMesh(realMesh, singleLegSize);
+                Vector3 meshAxisTarget = AbsVec(Quaternion.Inverse(meshLocalRot) * singleLegSize);
+                Vector3 fitScale = ComputeFitScaleForMesh(realMesh, meshAxisTarget);
 
                 for (int i = 0; i < 2; i++)
                 {
@@ -855,7 +928,8 @@ namespace MenuiserieFPS
             }
             else if (realMesh != null)
             {
-                Vector3 fitScale = ComputeFitScaleForMesh(realMesh, step.GhostLocalSize);
+                Vector3 meshAxisTarget = AbsVec(Quaternion.Inverse(meshLocalRot) * step.GhostLocalSize);
+                Vector3 fitScale = ComputeFitScaleForMesh(realMesh, meshAxisTarget);
                 _ghostPartGos[0].SetActive(true);
                 _ghostPartMfs[0].sharedMesh = realMesh;
                 _ghostPartMrs[0].sharedMaterial = ghostMat;
@@ -952,6 +1026,8 @@ namespace MenuiserieFPS
             else if (meshSize.z >= meshSize.x && meshSize.z >= meshSize.y) srcAxis = Vector3.forward;
             return Quaternion.FromToRotation(srcAxis, desiredAxis.normalized);
         }
+
+        private static Vector3 AbsVec(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
         private static Vector3 ComputeFitScaleForMesh(Mesh mesh, Vector3 targetSize)
         {
@@ -1057,10 +1133,11 @@ namespace MenuiserieFPS
             if (!hitRack1 && !hitRack2 && r1 != null) AddRackRenderers(r1);
             HighlightedRackStockCount = _goldHighlightedRackRenderers.Count;
 
-            // 2. Controle REEL de presence de la machine/outil dans l'atelier (AtelierEquipmentChecker)!
-            //    - Si installe -> halo vert sur la machine reelle!
-            //    - Si MANQUANT -> ZERO halo vert fantome dans le vide (alerte ROUGE affichee sur PupitreStepGuideUI)!
-            CurrentEquipmentCheck = AtelierEquipmentChecker.CheckStepEquipment(step, CurrentState);
+            // 2. Controle REEL de presence selon la methode choisie au pupitre (MODE MACHINE vs MODE OUTILS MANUELS)!
+            CurrentCraftMethod = PupitreMethodSelector.Instance != null
+                ? PupitreMethodSelector.Instance.CurrentMode
+                : CraftMethodMode.MachineAtelier;
+            CurrentEquipmentCheck = AtelierEquipmentChecker.CheckStepEquipment(step, CurrentState, CurrentCraftMethod);
             if (CurrentEquipmentCheck.IsAvailable && CurrentEquipmentCheck.InstalledObject != null)
             {
                 ActiveBlinkingMachineName = CurrentEquipmentCheck.EquipmentKey;
@@ -1175,12 +1252,39 @@ namespace MenuiserieFPS
                 || tool == WorkshopToolType.Marteau;
         }
 
-        private static bool DoesPieceMatchStep(WoodCraftPiece piece, FurniturePartRequirement step)
+        private bool DoesPieceMatchStepStrict(WoodCraftPiece piece, FurniturePartRequirement step, out string rejectReason)
         {
-            if (piece == null) return false;
+            rejectReason = "";
+            if (piece == null) { rejectReason = "Piece invalide"; return false; }
+
             bool isGlassPiece = piece.Data != null && piece.Data.species == WoodSpecies.Verre;
-            if (step.Category == CraftPartCategory.PlaqueDeVerre) return isGlassPiece;
-            if (isGlassPiece) return false;
+            if (step.Category == CraftPartCategory.PlaqueDeVerre)
+            {
+                if (isGlassPiece) return true;
+                rejectReason = "Cette etape requiert une Plaque de Verre";
+                return false;
+            }
+            if (isGlassPiece)
+            {
+                rejectReason = "Cette etape requiert du bois taille (pas du verre)";
+                return false;
+            }
+
+            // Verrou strict #1 : une planche brute (isCraftedPiece == false) ne peut JAMAIS valider une etape!
+            if (!piece.isCraftedPiece)
+            {
+                rejectReason = "Ce bois n'est pas encore taille selon les pointilles rouges";
+                return false;
+            }
+
+            // Verifie que la piece correspond exactement a l'etape active (piecePartId)!
+            string expectedId = GetExpectedPartIdForCurrentStep();
+            if (!string.IsNullOrEmpty(expectedId) && !string.IsNullOrEmpty(piece.piecePartId) && piece.piecePartId != expectedId)
+            {
+                rejectReason = $"Piece taillee pour une autre etape — taillez le bois selon les pointilles rouges ({step.Label})";
+                return false;
+            }
+
             return true;
         }
 
@@ -1234,11 +1338,18 @@ namespace MenuiserieFPS
             {
                 FurniturePartRequirement step = CurrentStepRequirement.Value;
                 string sp = WoodData.GetDisplayName(step.RequiredSpecies);
+                if (!string.IsNullOrEmpty(LastRejectionMessage))
+                {
+                    tableStatusLabel.color = new Color(0.92f, 0.12f, 0.10f);
+                    tableStatusLabel.text = $"{ActiveBlueprint.DisplayName}\nETAPE {CurrentStepIndex + 1}/{TotalSteps} : {step.Label}\n[!] {LastRejectionMessage}";
+                    return;
+                }
+
                 string line3;
                 if (CurrentState == ProgressiveStepState.AwaitingFastening)
                     line3 = "FIXER AVEC COLLE OU VISSEUSE [E]";
                 else if (!CurrentEquipmentCheck.IsAvailable && CurrentEquipmentCheck.IsMachine)
-                    line3 = $"[!] {CurrentEquipmentCheck.DisplayName.ToUpperInvariant()} MANQUANT (BRICO / OUTILS MAIN)";
+                    line3 = $"[!] {CurrentEquipmentCheck.DisplayName.ToUpperInvariant()} MANQUANT (BRICO / MODE MANUEL)";
                 else
                     line3 = $"BOIS : {sp.ToUpperInvariant()} | {CurrentEquipmentCheck.DisplayName}";
 

@@ -83,6 +83,13 @@ namespace MenuiserieFPS
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCutClip, worldPoint, 0.85f);
             QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
 
+            // Valide la decoupe reelle : flash vert sur les pointilles rouges + tampon isCraftedPiece & piecePartId!
+            WoodCraftPiece wA = GetComponent<WoodCraftPiece>();
+            WoodCraftPiece wB = pieceB.GetComponent<WoodCraftPiece>();
+            if (wA != null) wA.MarkAsCraftedForCurrentStep();
+            if (wB != null) wB.MarkAsCraftedForCurrentStep();
+            RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(wA);
+
             RefreshGuideAndConformance();
             carvB.RefreshGuideAndConformance();
             return carvB;
@@ -116,6 +123,9 @@ namespace MenuiserieFPS
             {
                 IsCarvedOrSliced = true;
                 CarveOperationCount++;
+                WoodCraftPiece wSelf = GetComponent<WoodCraftPiece>();
+                if (wSelf != null) wSelf.MarkAsCraftedForCurrentStep();
+                RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(wSelf);
                 SpawnWoodChipsBurst(worldHit);
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, worldHit, 0.72f);
                 RefreshGuideAndConformance();

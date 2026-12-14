@@ -32,6 +32,8 @@ namespace MenuiserieFPS
         private Text _uiTitle;
         private Text _uiSpecs;
         private Text _uiStatus;
+        private readonly Image[] _furnitureButtonImages = new Image[10];
+        private BlueprintPrinterRaycast _printerRaycast;
         private float _printTimer;
         private BlueprintSheetItem _emergingSheet;
         private Vector3 _emergeStartPos;
@@ -43,22 +45,25 @@ namespace MenuiserieFPS
             Instance = this;
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            if (screenQuad == null) screenQuad = FindDeep(transform, "Imprimante_Ecran_UI");
+            if (screenQuad == null) screenQuad = FindDeep(transform, "Imprimante_Ecran_UI") ?? FindDeep(transform, "Imprimante_Ecran") ?? FindDeep(transform, "Ecran_UI");
             if (outputSlot == null) outputSlot = FindDeep(transform, "Imprimante_Fente_Sortie");
             if (paperRoll == null)  paperRoll  = FindDeep(transform, "Imprimante_Rouleau_Papier");
             if (btnPrev == null)    btnPrev    = FindDeep(transform, "Imprimante_Btn_Prev");
             if (btnNext == null)    btnNext    = FindDeep(transform, "Imprimante_Btn_Next");
             if (btnPrint == null)   btnPrint   = FindDeep(transform, "Imprimante_Btn_Imprimer");
 
-            BindButton(btnPrev,  "prev");
-            BindButton(btnNext,  "next");
-            BindButton(btnPrint, "print");
-            BindButton(screenQuad, "next");
-
             BuildScreenUI();
+
+            _printerRaycast = GetComponent<BlueprintPrinterRaycast>();
+            if (_printerRaycast == null) _printerRaycast = gameObject.AddComponent<BlueprintPrinterRaycast>();
+            _printerRaycast.printerMachine = this;
+            _printerRaycast.ConfigureAllIndividualButtons(btnPrev, btnNext, btnPrint, _screenCanvasRoot, _furnitureButtonImages);
+
             RefreshScreenUI("Pret — Choisissez un meuble");
             enabled = false; // Zero Update tant qu'on n'imprime pas!
         }
+
+        private Transform _screenCanvasRoot;
 
         private void OnDestroy()
         {
@@ -90,6 +95,15 @@ namespace MenuiserieFPS
                 return true;
             }
 
+            if (actionTag != null && actionTag.StartsWith("select_"))
+            {
+                if (int.TryParse(actionTag.Substring(7), out int idx))
+                {
+                    SelectIndex(idx);
+                    return true;
+                }
+            }
+
             // Par defaut ou bouton vert : imprime le plan physique!
             PrintCurrentPlan();
             return true;
@@ -100,6 +114,7 @@ namespace MenuiserieFPS
             int len = FurnitureCatalog.All.Length;
             SelectedIndex = ((newIdx % len) + len) % len;
             RefreshScreenUI("Plan selectionne — Appuyez IMPRIMER");
+            if (_printerRaycast != null) _printerRaycast.RefreshSelectionVisuals(SelectedIndex);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.65f);
         }
 
@@ -230,43 +245,59 @@ namespace MenuiserieFPS
 
         private void BuildScreenUI()
         {
-            if (screenQuad == null) return;
+            Transform parentT = screenQuad != null ? screenQuad : transform;
             GameObject canvasGo = new GameObject("Imprimante_OS_Canvas");
-            canvasGo.transform.SetParent(screenQuad, false);
+            canvasGo.transform.SetParent(parentT, false);
             Vector3 center = new Vector3(0.43f, 0.96f, 0.27f);
-            MeshFilter mf = screenQuad.GetComponent<MeshFilter>();
+            MeshFilter mf = screenQuad != null ? screenQuad.GetComponent<MeshFilter>() : null;
             if (mf != null && mf.sharedMesh != null)
                 center = mf.sharedMesh.bounds.center + new Vector3(0f, 0.005f, 0.015f);
             canvasGo.transform.localPosition = center;
             canvasGo.transform.localRotation = Quaternion.Euler(22f, 180f, 0f);
-
             Canvas c = canvasGo.AddComponent<Canvas>();
             c.renderMode = RenderMode.WorldSpace;
             RectTransform rt = canvasGo.GetComponent<RectTransform>();
             rt.sizeDelta = new Vector2(460f, 290f);
             rt.localScale = Vector3.one * 0.00058f;
+            _screenCanvasRoot = rt;
 
             Image bg = canvasGo.AddComponent<Image>();
             bg.color = new Color(0.05f, 0.14f, 0.28f, 0.96f);
 
-            _uiTitle = AddUiText(canvasGo.transform, "Title", new Vector2(0, 96), new Vector2(430, 56), 24, FontStyle.Bold, new Color(0.38f, 0.88f, 1.0f));
-            _uiSpecs = AddUiText(canvasGo.transform, "Specs", new Vector2(0, 4), new Vector2(430, 128), 18, FontStyle.Normal, Color.white);
-            _uiStatus = AddUiText(canvasGo.transform, "Status", new Vector2(0, -104), new Vector2(430, 54), 19, FontStyle.Bold, new Color(0.42f, 0.98f, 0.56f));
+            _uiTitle = AddUiText(canvasGo.transform, "Title", new Vector2(0, 114), new Vector2(438, 42), 19, FontStyle.Bold, new Color(0.38f, 0.88f, 1.0f));
+
+            // Grille tactile precise des 10 boutons de meubles (2 colonnes x 5 lignes), chacun avec son propre BoxCollider DiegeticUI!
+            for (int i = 0; i < 10; i++)
+            {
+                int col = i % 2;
+                int row = i / 2;
+                float px = col == 0 ? -108f : 108f;
+                float py = 66f - row * 34f;
+
+                GameObject cellGo = new GameObject($"Btn_Select_Meuble_{i + 1:00}");
+                cellGo.transform.SetParent(canvasGo.transform, false);
+                RectTransform cellRt = cellGo.AddComponent<RectTransform>();
+                cellRt.anchoredPosition = new Vector2(px, py);
+                cellRt.sizeDelta = new Vector2(204f, 29f);
+                Image cellImg = cellGo.AddComponent<Image>();
+                cellImg.color = new Color(0.10f, 0.24f, 0.44f, 0.94f);
+                _furnitureButtonImages[i] = cellImg;
+
+                FurnitureBlueprintDef def = FurnitureCatalog.GetByIndex(i);
+                AddUiText(cellGo.transform, "Lbl", Vector2.zero, new Vector2(196f, 26f), 13, FontStyle.Bold, Color.white).text = def.DisplayName;
+            }
+
+            _uiSpecs = null;
+            _uiStatus = AddUiText(canvasGo.transform, "Status", new Vector2(0, -118), new Vector2(438, 38), 16, FontStyle.Bold, new Color(0.42f, 0.98f, 0.56f));
         }
 
         private void RefreshScreenUI(string statusMsg)
         {
             if (_uiTitle == null) return;
             FurnitureBlueprintDef def = FurnitureCatalog.GetByIndex(SelectedIndex);
-            _uiTitle.text = $"TRACEUR PLANS ({SelectedIndex + 1}/10)\n{def.DisplayName}";
-
-            var sb = new StringBuilder();
-            sb.Append($"Dim: {def.DimensionsLabel}  |  Base: {def.BasePriceEur} EUR\n");
-            sb.Append("Materiaux requis:\n");
-            for (int i = 0; i < def.Parts.Length; i++)
-                sb.Append($"- {def.Parts[i].Label}\n");
-            _uiSpecs.text = sb.ToString();
-            _uiStatus.text = statusMsg;
+            _uiTitle.text = $"TRACEUR ({SelectedIndex + 1}/10) : {def.DisplayName}";
+            if (_uiStatus != null) _uiStatus.text = $"{def.DimensionsLabel} | {def.BasePriceEur} EUR — {statusMsg}";
+            if (_printerRaycast != null) _printerRaycast.RefreshSelectionVisuals(SelectedIndex);
         }
 
         private Text AddUiText(Transform parent, string name, Vector2 pos, Vector2 size, int fontSize, FontStyle style, Color col)
