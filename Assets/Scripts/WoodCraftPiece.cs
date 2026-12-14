@@ -80,13 +80,6 @@ namespace MenuiserieFPS
                 // Le verre trempe est deja pret a etre pose dans son cadre
                 isCraftedPiece = true;
             }
-            else
-            {
-                if (GetComponent<RealWoodCarvingMesh>() == null)
-                    gameObject.AddComponent<RealWoodCarvingMesh>();
-                if (GetComponent<WoodCarvingGuideOverlay>() == null)
-                    gameObject.AddComponent<WoodCarvingGuideOverlay>();
-            }
         }
 
         /// <summary>

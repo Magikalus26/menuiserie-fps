@@ -233,20 +233,11 @@ namespace MenuiserieFPS
                         dstData.AdvanceState(WoodState.Rabote);
                         WoodCraftPiece outWcp = result.GetComponent<WoodCraftPiece>();
                         if (outWcp != null)
-                        {
                             outWcp.MarkAsCraftedForCurrentStep();
-                            RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(outWcp);
-                        }
 
                         if (freeMode)
                         {
                             float targetCm = Mathf.Clamp(settings.freePlanerThicknessCm, 1f, 10f);
-                            // Rabote les sommets sans JAMAIS ecraser transform.localScale (reste Vector3.one)
-                            TrueMeshSlicer3D.ModifyVerticesInToolVolume(
-                                result,
-                                result.transform.position + Vector3.up * 0.04f,
-                                Vector3.up,
-                                WoodCarveToolAction.HandPlaneShave);
                             dstData.isCustomSized = true;
                             dstData.customThicknessCm = targetCm;
                         }
@@ -256,16 +247,9 @@ namespace MenuiserieFPS
             }
             else
             {
-                // Toute autre planche/poutre/panneau est calibree & lissee sur ses sommets (localScale reste Vector3.one)!
-                TrueMeshSlicer3D.ModifyVerticesInToolVolume(
-                    _activeRawPiece.gameObject,
-                    _activeRawPiece.transform.position + Vector3.up * 0.04f,
-                    Vector3.up,
-                    WoodCarveToolAction.HandPlaneShave);
                 WoodData wd = srcData != null ? srcData : _activeRawPiece.gameObject.AddComponent<WoodData>();
                 wd.AdvanceState(WoodState.Rabote);
                 _activeRawPiece.MarkAsCraftedForCurrentStep();
-                RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(_activeRawPiece);
                 if (freeMode)
                 {
                     wd.isCustomSized = true;
@@ -275,7 +259,6 @@ namespace MenuiserieFPS
             }
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, transform.position, 0.8f);
-            BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("Raboteuse", OutputAsBeam ? WoodPieceType.PoutreCarree : WoodPieceType.PlancheLongue);
             _activeRawPiece = null;
         }
 

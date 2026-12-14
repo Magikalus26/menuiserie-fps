@@ -744,18 +744,7 @@ namespace MenuiserieFPS
                                 return true;
                             }
 
-                            RealWoodCarvingMesh carv = wManual.GetComponent<RealWoodCarvingMesh>();
-                            bool carved = false;
-                            if (carv != null)
-                            {
-                                WoodCarveToolAction act = EquippedTool.toolType == WorkshopToolType.ScieAMain
-                                    ? WoodCarveToolAction.HandSawSlice
-                                    : (EquippedTool.toolType == WorkshopToolType.RabotBois
-                                        ? WoodCarveToolAction.HandPlaneShave
-                                        : WoodCarveToolAction.ChiselCarve);
-                                carved = carv.CarveAtWorldPoint(hit.point, hit.normal, act);
-                            }
-                            if (carved || EquippedTool.TriggerManualWoodworkAction(wManual, demiPlanchePrefab, demiPoutrePrefab))
+                            if (EquippedTool.TriggerManualWoodworkAction(wManual, demiPlanchePrefab, demiPoutrePrefab))
                             {
                                 EquippedTool.TriggerHammerSwing();
                                 handViewModel?.TriggerActionPulse(EquippedTool.toolType);
@@ -1145,7 +1134,6 @@ namespace MenuiserieFPS
                     rb.position = Vector3.Lerp(rb.position, handHoldPoint.position, 0.55f);
             }
 
-            BlueprintGuidanceSystem.Instance?.NotifyHeldWoodChanged(wood);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, rb.position, 0.45f);
         }
 
@@ -1159,7 +1147,6 @@ namespace MenuiserieFPS
             {
                 _heldRb = null;
                 _heldWood = null;
-                BlueprintGuidanceSystem.Instance?.NotifyHeldWoodChanged(null);
             }
         }
 
@@ -1191,7 +1178,6 @@ namespace MenuiserieFPS
 
             _heldRb = null;
             _heldWood = null;
-            BlueprintGuidanceSystem.Instance?.NotifyHeldWoodChanged(null);
 
             if (wood != null && wood.TryCommitSnap(screwPrefab))
                 return;

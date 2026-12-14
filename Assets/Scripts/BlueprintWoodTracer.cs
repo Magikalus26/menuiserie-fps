@@ -71,15 +71,9 @@ namespace MenuiserieFPS
             }
             else
             {
-                RedCutGuideVisualizer rcg = RedCutGuideVisualizer.Instance ?? FindAnyObjectByType<RedCutGuideVisualizer>();
-                if (rcg != null && rcg.redDashMaterial != null)
-                    _runtimeRedMat = rcg.redDashMaterial;
-                else
-                {
-                    Shader sh = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
-                    _runtimeRedMat = new Material(sh) { name = "Mat_WoodStencil_Red", enableInstancing = true };
-                    _runtimeRedMat.SetColor("_BaseColor", new Color(1.00f, 0.08f, 0.08f, 0.98f));
-                }
+                Shader sh = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                _runtimeRedMat = new Material(sh) { name = "Mat_WoodStencil_Red", enableInstancing = true };
+                _runtimeRedMat.SetColor("_BaseColor", new Color(1.00f, 0.08f, 0.08f, 0.98f));
             }
 
             if (greenTracedMaterial != null)

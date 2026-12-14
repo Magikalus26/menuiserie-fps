@@ -288,49 +288,41 @@ namespace MenuiserieFPS
 
             if (toolType == WorkshopToolType.ScieAMain)
             {
-                // Decoupe geometrique 3D reelle (ne remplace JAMAIS un bloc/cube par une planche plate!)
-                RealWoodCarvingMesh carv = wood.GetComponent<RealWoodCarvingMesh>();
-                if (carv == null) carv = wood.gameObject.AddComponent<RealWoodCarvingMesh>();
+                // Decoupe geometrique 3D reelle via WorkstationCameraFocus (sans aplatir le bloc!)
                 Vector3 pt = wood.transform.position;
                 Vector3 nrm = wood.transform.right;
-                WoodCutPreviewLine prev = WoodCutPreviewLine.Instance;
-                if (prev != null && prev.HasActivePreview && prev.TargetWood == wood)
+                BlueprintWoodTracer tracer = BlueprintWoodTracer.Instance;
+                if (tracer != null && tracer.HasActiveTrace && tracer.TracedWood == wood)
                 {
-                    pt = prev.PreviewPlanePoint;
-                    nrm = prev.PreviewPlaneNormal;
+                    pt = tracer.TracePlanePoint;
+                    nrm = tracer.TracePlaneNormal;
                 }
-                return carv.SliceAlongPlane(pt, nrm, 0.35f) != null;
+                GameObject scrap = WorkstationCameraFocus.SliceWoodAlongPlane(wood.gameObject, pt, nrm, 0.35f, keepLargerOnSource: true);
+                if (scrap != null)
+                {
+                    wood.MarkAsCraftedForCurrentStep();
+                    WoodCraftPiece scrapWcp = scrap.GetComponent<WoodCraftPiece>();
+                    if (scrapWcp != null) scrapWcp.isWoodScrap = true;
+                    return true;
+                }
+                return false;
             }
 
             if (toolType == WorkshopToolType.RabotBois)
             {
-                RealWoodCarvingMesh carv = wood.GetComponent<RealWoodCarvingMesh>();
-                if (carv == null) carv = wood.gameObject.AddComponent<RealWoodCarvingMesh>();
-                Vector3 pt = wood.transform.position + Vector3.up * 0.02f;
-                Vector3 nrm = Vector3.up;
-                WoodCutPreviewLine prev = WoodCutPreviewLine.Instance;
-                if (prev != null && prev.HasActivePreview && prev.TargetWood == wood)
-                {
-                    pt = prev.PreviewPlanePoint;
-                    nrm = prev.PreviewPlaneNormal;
-                }
-                carv.CarveAtWorldPoint(pt, nrm, WoodCarveToolAction.HandPlaneShave);
+                WoodData wd = wood.GetComponent<WoodData>() ?? wood.gameObject.AddComponent<WoodData>();
+                wd.AdvanceState(WoodState.Rabote);
+                wood.MarkAsCraftedForCurrentStep();
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCutClip, wood.transform.position, 0.55f);
                 return true;
             }
 
             if (toolType == WorkshopToolType.CiseauBois)
             {
-                RealWoodCarvingMesh carv = wood.GetComponent<RealWoodCarvingMesh>();
-                if (carv == null) carv = wood.gameObject.AddComponent<RealWoodCarvingMesh>();
-                Vector3 pt = wood.transform.position + Vector3.up * 0.02f;
-                Vector3 nrm = Vector3.up;
-                WoodCutPreviewLine prev = WoodCutPreviewLine.Instance;
-                if (prev != null && prev.HasActivePreview && prev.TargetWood == wood)
-                {
-                    pt = prev.PreviewPlanePoint;
-                    nrm = prev.PreviewPlaneNormal;
-                }
-                carv.CarveAtWorldPoint(pt, nrm, WoodCarveToolAction.ChiselCarve);
+                WoodData wd = wood.GetComponent<WoodData>() ?? wood.gameObject.AddComponent<WoodData>();
+                wd.AdvanceState(WoodState.Usine);
+                wood.MarkAsCraftedForCurrentStep();
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, wood.transform.position, 0.65f);
                 return true;
             }
 

@@ -142,7 +142,6 @@ namespace MenuiserieFPS
                 if (_sandingPiece.Rb != null)
                     _sandingPiece.Rb.isKinematic = false;
 
-                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("Ponceuse", _sandingPiece.pieceType);
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, _sandingPiece.transform.position, 0.55f);
                 _sandingPiece = null;
             }

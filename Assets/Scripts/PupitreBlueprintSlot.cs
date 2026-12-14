@@ -7,27 +7,26 @@ namespace MenuiserieFPS
     /// - Quand le joueur tient un Plan_Meuble_Physique dans Main_Droite_Socket, vise le pupitre
     ///   et appuie sur [E], le plan quitte sa main et se POSE PHYSIQUEMENT A PLAT sur le pupitre
     ///   (maintenu sous les pinces, 100 % visible en 3D).
-    /// - Declenche immediatement l'apparition du fantome 3D transparent du meuble sur
-    ///   Atelier_Table_Montage_Etabli (AssemblyTableGhost) + surbrillance materiaux (BlueprintGuidanceSystem).
-    /// - Reprendre le plan [E] mains vides le remet dans Main_Droite_Socket et EFFACE le fantome
-    ///   pour repasser instantanement en Mode Libre Total !
+    /// - Declenche immediatement l'apparition du fantome 3D etape par etape sur Atelier_Table_Montage_Etabli
+    ///   (ProgressiveFurnitureBuilder) et des boutons du pupitre (PupitreMethodSelector / PupitreStepGuideUI).
+    /// - Reprendre le plan [E] mains vides le remet dans Main_Droite_Socket et repasse en Mode Libre Total !
     /// </summary>
-    public class PupitreBlueprintSlot : MonoBehaviour
+    public class PupitreBlueprintSlot : MonoBehaviour, IWorkshopMachineInteractable
     {
         public static PupitreBlueprintSlot Instance { get; private set; }
 
         [Header("Ancre physique sur le pupitre")]
         public Transform planDeskAnchor;
-        public BlueprintGuidanceSystem guidanceSystem;
 
         public BlueprintSheetItem MountedPlan { get; private set; }
         public bool HasMountedPlan => MountedPlan != null;
         public FurnitureBlueprintDef ActiveBlueprint => MountedPlan != null ? MountedPlan.Definition : null;
 
+        private FPSInteractionController _cachedFps;
+
         private void Awake()
         {
             Instance = this;
-            if (guidanceSystem == null) guidanceSystem = GetComponent<BlueprintGuidanceSystem>();
 
             if (planDeskAnchor == null)
             {
@@ -77,8 +76,11 @@ namespace MenuiserieFPS
 
             if (sheet.Rb != null)
             {
-                sheet.Rb.linearVelocity = Vector3.zero;
-                sheet.Rb.angularVelocity = Vector3.zero;
+                if (!sheet.Rb.isKinematic)
+                {
+                    sheet.Rb.linearVelocity = Vector3.zero;
+                    sheet.Rb.angularVelocity = Vector3.zero;
+                }
                 sheet.Rb.useGravity = false;
                 sheet.Rb.isKinematic = true;
             }
@@ -96,19 +98,41 @@ namespace MenuiserieFPS
             for (int i = 0; i < cols.Length; i++)
                 if (cols[i] != null) cols[i].enabled = true;
 
-            // Synchronise le selecteur de methode [ MODE MACHINE ] / [ MODE OUTILS MANUELS ] sur le pupitre
+            // Synchronise le selecteur de methode [ MODE MACHINE ] / [ MODE OUTILS MANUELS ] + Annuler sur le pupitre
             PupitreMethodSelector.Instance?.SetButtonsVisible(true);
 
-            // Synchronise le guidage materiaux + le montage progressif etape par etape sur Atelier_Table_Montage_Etabli !
-            if (guidanceSystem != null)
-                guidanceSystem.SyncMountedPlanFromSlot(sheet);
-
-            if (ProgressiveFurnitureBuilder.Instance != null)
-                ProgressiveFurnitureBuilder.Instance.StartBlueprintSequence(sheet.Definition);
-            else if (AssemblyTableGhost.Instance != null)
-                AssemblyTableGhost.Instance.ShowGhostForBlueprint(sheet.Definition);
+            // Synchronise le montage progressif etape par etape sur Atelier_Table_Montage_Etabli !
+            ProgressiveFurnitureBuilder.Instance?.StartBlueprintSequence(sheet.Definition);
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.72f);
+            return true;
+        }
+
+        public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
+        {
+            if (_cachedFps == null) _cachedFps = FindAnyObjectByType<FPSInteractionController>();
+            BlueprintSheetItem heldPlan = _cachedFps != null && _cachedFps.HeldObject != null
+                ? _cachedFps.HeldObject.GetComponent<BlueprintSheetItem>()
+                : null;
+            if (heldPlan != null)
+                return $"POSER PLAN ({heldPlan.Definition.DisplayName.ToUpperInvariant()}) SUR LE PUPITRE [E]";
+            if (HasMountedPlan)
+                return $"REPRENDRE PLAN ({MountedPlan.Definition.DisplayName.ToUpperInvariant()}) -> MODE LIBRE [E]";
+            return "PUPITRE A PLAN (IMPRIMER ET APPORTER UN PLAN DE MEUBLE)";
+        }
+
+        public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
+        {
+            if (player != null && player.HeldObject != null)
+            {
+                BlueprintSheetItem heldPlan = player.HeldObject.GetComponent<BlueprintSheetItem>();
+                if (heldPlan != null)
+                    return PlacePlanOnLectern(heldPlan, player);
+            }
+            if (HasMountedPlan)
+                return TakePlanFromLectern(player);
+
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.45f);
             return true;
         }
 
@@ -130,13 +154,7 @@ namespace MenuiserieFPS
             PupitreMethodSelector.Instance?.SetButtonsVisible(false);
 
             // Efface immediatement le fantome sur Atelier_Table_Montage_Etabli -> Mode Libre Total!
-            if (ProgressiveFurnitureBuilder.Instance != null)
-                ProgressiveFurnitureBuilder.Instance.ClearToFreeMode();
-            if (AssemblyTableGhost.Instance != null)
-                AssemblyTableGhost.Instance.ClearGhost();
-
-            if (guidanceSystem != null)
-                guidanceSystem.SyncMountedPlanFromSlot(null);
+            ProgressiveFurnitureBuilder.Instance?.ClearToFreeMode();
 
             if (player != null && !player.HasAnythingInHand && sheet.Rb != null)
             {

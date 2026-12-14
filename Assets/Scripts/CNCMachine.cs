@@ -264,14 +264,11 @@ namespace MenuiserieFPS
                     data.customCutAngleDeg = angleDeg;
                 }
                 AddMachinedVisualGroove(MountedPiece.transform, SelectedMotif, lengthScale, angleDeg);
-                RealWoodCarvingMesh carv = MountedPiece.GetComponent<RealWoodCarvingMesh>();
-                if (carv == null) carv = MountedPiece.gameObject.AddComponent<RealWoodCarvingMesh>();
-                carv.CarveAtWorldPoint(MountedPiece.transform.position, Vector3.up, WoodCarveToolAction.CncGroove);
+                MountedPiece.MarkAsCraftedForCurrentStep();
 
                 if (MountedPiece.Rb != null)
                     MountedPiece.Rb.isKinematic = false;
 
-                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("FraiseuseCNC", MountedPiece.pieceType);
                 MountedPiece = null;
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.65f);
             }

@@ -265,9 +265,7 @@ namespace MenuiserieFPS
             ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
-            RedCutGuideVisualizer.Instance?.RefreshGuideNow();
             ContactSurfaceAssembler.Instance?.EvaluateContactState();
-            BlueprintGuidanceSystem.Instance?.RefreshNow();
             RefreshTableLabel();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, returnedPiece.transform.position, 0.72f);
             return true;
@@ -327,7 +325,6 @@ namespace MenuiserieFPS
             ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
-            RedCutGuideVisualizer.Instance?.RefreshGuideNow();
             RefreshTableLabel();
         }
 
@@ -348,7 +345,6 @@ namespace MenuiserieFPS
             if (_fastenJunctionMarker != null) _fastenJunctionMarker.SetActive(false);
             ClearRackAndMachineHighlights();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
-            RedCutGuideVisualizer.Instance?.RefreshGuideNow();
             RefreshTableLabel();
         }
 
@@ -473,8 +469,11 @@ namespace MenuiserieFPS
             Transform anchor = tabletopAnchor != null ? tabletopAnchor : transform;
             if (piece.Rb != null)
             {
-                piece.Rb.linearVelocity = Vector3.zero;
-                piece.Rb.angularVelocity = Vector3.zero;
+                if (!piece.Rb.isKinematic)
+                {
+                    piece.Rb.linearVelocity = Vector3.zero;
+                    piece.Rb.angularVelocity = Vector3.zero;
+                }
                 piece.Rb.useGravity = false;
                 piece.Rb.isKinematic = true;
             }
@@ -488,7 +487,6 @@ namespace MenuiserieFPS
 
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
-            BlueprintGuidanceSystem.Instance?.RefreshNow();
             RefreshTableLabel();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, piece.transform.position, 0.82f);
             return true;
@@ -533,8 +531,6 @@ namespace MenuiserieFPS
                 ShowCurrentStepReal3DGhost();
                 RefreshRackAndMachineGuides();
                 PupitreStepGuideUI.Instance?.RefreshStepGuide();
-                RedCutGuideVisualizer.Instance?.RefreshGuideNow();
-                BlueprintGuidanceSystem.Instance?.RefreshNow();
                 RefreshTableLabel();
             }
             return true;
@@ -616,8 +612,6 @@ namespace MenuiserieFPS
             ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
-            RedCutGuideVisualizer.Instance?.RefreshGuideNow();
-            BlueprintGuidanceSystem.Instance?.RefreshNow();
             RefreshTableLabel();
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, spawnPos, 0.92f);

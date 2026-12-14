@@ -127,25 +127,25 @@ namespace MenuiserieFPS
                 if (srcWd == null) srcWd = _activePiece.gameObject.AddComponent<WoodData>();
                 WoodPieceType producedType = _activePiece.pieceType;
 
-                RealWoodCarvingMesh carv = _activePiece.GetComponent<RealWoodCarvingMesh>();
-                if (carv != null && srcWd.species != WoodSpecies.Verre && (CutMode == BandSawCutMode.LattesGalbeesX2 || CutMode == BandSawCutMode.RefenteX2))
+                if (srcWd.species != WoodSpecies.Verre && (CutMode == BandSawCutMode.LattesGalbeesX2 || CutMode == BandSawCutMode.RefenteX2))
                 {
                     if (_activePiece.Rb != null) _activePiece.Rb.isKinematic = false;
                     // Refente reelle sur la largeur (Z) ou epaisseur (Y) sans jamais aplatir le bloc!
                     Vector3 sliceNrm = CutMode == BandSawCutMode.RefenteX2 ? _activePiece.transform.up : _activePiece.transform.forward;
-                    carv.SliceAlongPlane(_activePiece.transform.position, sliceNrm, 0.35f);
+                    GameObject scrap = WorkstationCameraFocus.SliceWoodAlongPlane(_activePiece.gameObject, _activePiece.transform.position, sliceNrm, 0.35f, keepLargerOnSource: true);
+                    if (scrap != null && scrap.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw)) sw.isWoodScrap = true;
                     srcWd.MarkCncMachined(CNCMotif.DecoupeCourbe);
-                    producedType = _activePiece.pieceType;
+                    _activePiece.MarkAsCraftedForCurrentStep();
                 }
                 else
                 {
                     srcWd.MarkCncMachined(CNCMotif.DecoupeCourbe);
+                    _activePiece.MarkAsCraftedForCurrentStep();
                     if (_activePiece.Rb != null) _activePiece.Rb.isKinematic = false;
                 }
 
                 _activePiece = null;
                 QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
-                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("ScieRuban", producedType);
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.65f);
             }
         }

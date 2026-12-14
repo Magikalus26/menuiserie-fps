@@ -225,22 +225,14 @@ namespace MenuiserieFPS
                     dstData.isTurned = true;
                     dstData.AdvanceState(WoodState.Usine);
                     wcp.MarkAsCraftedForCurrentStep();
-                    RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(wcp);
                 }
 
                 Destroy(MountedBeam.gameObject);
                 MountedBeam = null;
-                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("TourABois", outType);
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.65f);
             }
             else
             {
-                // Tournage direct sur les sommets reels du maillage sans JAMAIS toucher localScale (reste Vector3.one)
-                TrueMeshSlicer3D.ModifyVerticesInToolVolume(
-                    MountedBeam.gameObject,
-                    MountedBeam.transform.position,
-                    MountedBeam.transform.right,
-                    WoodCarveToolAction.LatheTurn);
                 MountedBeam.pieceType = WoodPieceType.PiedTourneRond;
                 MountedBeam.shapedProfileTag = "ColonneTournee";
                 WoodData dstData = srcData != null ? srcData : MountedBeam.gameObject.AddComponent<WoodData>();
@@ -248,10 +240,8 @@ namespace MenuiserieFPS
                 dstData.isMoldedEdge = true;
                 dstData.AdvanceState(WoodState.Usine);
                 MountedBeam.MarkAsCraftedForCurrentStep();
-                RedCutGuideVisualizer.Instance?.NotifyCutValidatedOnWood(MountedBeam);
                 if (MountedBeam.Rb != null) MountedBeam.Rb.isKinematic = false;
                 MountedBeam = null;
-                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("TourABois", WoodPieceType.PiedTourneRond);
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.65f);
             }
         }

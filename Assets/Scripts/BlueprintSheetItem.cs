@@ -46,9 +46,9 @@ namespace MenuiserieFPS
             if (player == null) return false;
 
             // Si le plan est monte sur le pupitre, le retirer proprement et le donner en main
-            if (isMountedOnLectern && BlueprintGuidanceSystem.Instance != null)
+            if (isMountedOnLectern && PupitreBlueprintSlot.Instance != null)
             {
-                return BlueprintGuidanceSystem.Instance.RemovePlanToPlayer(player);
+                return PupitreBlueprintSlot.Instance.TakePlanFromLectern(player);
             }
 
             if (player.HasAnythingInHand)

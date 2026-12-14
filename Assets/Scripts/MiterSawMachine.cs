@@ -127,23 +127,23 @@ namespace MenuiserieFPS
 
                 float cutAngle = CutMode == MiterCutMode.Onglet45 ? 45f : (CutMode == MiterCutMode.Biseau30 ? 30f : 0f);
                 Vector3 planeNrm = Quaternion.AngleAxis(cutAngle, transform.up) * transform.right;
-                RealWoodCarvingMesh carv = _activePiece.GetComponent<RealWoodCarvingMesh>();
 
-                if (carv != null && srcWd.species != WoodSpecies.Verre)
+                if (srcWd.species != WoodSpecies.Verre)
                 {
                     if (_activePiece.Rb != null) _activePiece.Rb.isKinematic = false;
-                    carv.SliceAlongPlane(_activePiece.transform.position, planeNrm, 0.35f);
+                    GameObject scrap = WorkstationCameraFocus.SliceWoodAlongPlane(_activePiece.gameObject, _activePiece.transform.position, planeNrm, 0.35f, keepLargerOnSource: true);
+                    if (scrap != null && scrap.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw)) sw.isWoodScrap = true;
                 }
 
                 srcWd.hasPrecisionCut = true;
                 srcWd.isCustomSized = true;
                 srcWd.customCutAngleDeg = cutAngle;
                 srcWd.AdvanceState(WoodState.Usine);
+                _activePiece.MarkAsCraftedForCurrentStep();
                 if (_activePiece.Rb != null) _activePiece.Rb.isKinematic = false;
 
                 _activePiece = null;
                 QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
-                BlueprintGuidanceSystem.Instance?.NotifyMachineStepPerformed("ScieOnglet", WoodPieceType.Traverse);
                 AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.7f);
             }
         }

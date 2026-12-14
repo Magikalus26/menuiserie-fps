@@ -66,7 +66,6 @@ namespace MenuiserieFPS
 
             ProgressiveFurnitureBuilder.Instance?.OnCraftMethodChanged(mode);
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
-            RedCutGuideVisualizer.Instance?.RefreshGuideNow();
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.72f);
         }
