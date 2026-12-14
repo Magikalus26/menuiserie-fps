@@ -50,6 +50,7 @@ namespace MenuiserieFPS
         public WoodPieceType pieceType = WoodPieceType.PlancheBrute;
         public string shapedProfileTag = "";
         public bool isCraftedPiece;
+        public bool isWoodScrap;
         public string piecePartId = "";
         public bool isHeld;
         public StoolAssembly CurrentAssembly { get; set; }

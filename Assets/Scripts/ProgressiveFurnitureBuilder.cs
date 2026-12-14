@@ -207,6 +207,72 @@ namespace MenuiserieFPS
             return IsGuidedActive && _stepCompleted != null && idx >= 0 && idx < _stepCompleted.Length && _stepCompleted[idx];
         }
 
+        public bool DoesPieceMatchCurrentStep(WoodCraftPiece piece)
+        {
+            if (!IsGuidedActive || !CurrentStepRequirement.HasValue || piece == null) return false;
+            return DoesPieceMatchStepStrict(piece, CurrentStepRequirement.Value, out _);
+        }
+
+        /// <summary>
+        /// Bouton physique "ANNULER LA DERNIERE PIECE" sur le pupitre :
+        /// detache la derniere piece posee (en attente de fixation) ou la derniere piece fixee solide
+        /// et la repose librement sur l'etabli pour permettre au joueur de corriger une erreur!
+        /// </summary>
+        public bool UndoLastPlacedOrFixedPiece()
+        {
+            if (!IsGuidedActive) return false;
+
+            Transform anchor = tabletopAnchor != null ? tabletopAnchor : transform;
+            WoodCraftPiece returnedPiece = null;
+
+            if (_pendingUnfastenedPiece != null)
+            {
+                returnedPiece = _pendingUnfastenedPiece;
+                _pendingUnfastenedPiece = null;
+                CurrentState = ProgressiveStepState.AwaitingPiece;
+                if (_fastenJunctionMarker != null) _fastenJunctionMarker.SetActive(false);
+            }
+            else if (_solidFixedPieces.Count > 0)
+            {
+                int lastIdx = _solidFixedPieces.Count - 1;
+                returnedPiece = _solidFixedPieces[lastIdx];
+                _solidFixedPieces.RemoveAt(lastIdx);
+
+                CurrentStepIndex = Mathf.Max(0, CurrentStepIndex - 1);
+                if (_stepCompleted != null && CurrentStepIndex < _stepCompleted.Length)
+                    _stepCompleted[CurrentStepIndex] = false;
+                CurrentState = ProgressiveStepState.AwaitingPiece;
+                if (_fastenJunctionMarker != null) _fastenJunctionMarker.SetActive(false);
+            }
+
+            if (returnedPiece == null) return false;
+
+            returnedPiece.transform.SetParent(null, true);
+            returnedPiece.transform.position = anchor.TransformPoint(new Vector3(-0.78f, 0.08f, -0.34f));
+            returnedPiece.transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            if (returnedPiece.Rb != null)
+            {
+                returnedPiece.Rb.isKinematic = false;
+                returnedPiece.Rb.useGravity = true;
+                returnedPiece.Rb.linearVelocity = Vector3.zero;
+                returnedPiece.Rb.angularVelocity = Vector3.zero;
+            }
+            if (!_freeTablePieces.Contains(returnedPiece))
+                _freeTablePieces.Add(returnedPiece);
+
+            LastRejectionMessage = "";
+            _rejectionDisplayTimer = 0f;
+            ShowCurrentStepReal3DGhost();
+            RefreshRackAndMachineGuides();
+            PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            RedCutGuideVisualizer.Instance?.RefreshGuideNow();
+            ContactSurfaceAssembler.Instance?.EvaluateContactState();
+            BlueprintGuidanceSystem.Instance?.RefreshNow();
+            RefreshTableLabel();
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, returnedPiece.transform.position, 0.72f);
+            return true;
+        }
+
         public string GetExpectedPartId(int stepIdx)
         {
             if (ActiveBlueprint == null || stepIdx < 0 || stepIdx >= TotalSteps) return "";
@@ -306,7 +372,13 @@ namespace MenuiserieFPS
                 if (heldWood != null && !heldWood.IsSnapped)
                 {
                     if (DoesPieceMatchStepStrict(heldWood, step, out string reason))
-                        return $"POSER {step.Label.ToUpperInvariant()} (ETAPE {CurrentStepIndex + 1}/{TotalSteps} — {spName.ToUpperInvariant()}) [E]";
+                    {
+                        if (ContactSurfaceAssembler.Instance != null && !ContactSurfaceAssembler.Instance.IsOrientationAligned)
+                            return "PIVOTER LA PIECE (MOLETTE) POUR ILLUMINER LA SURFACE DE CONTACT EN VERT";
+                        return $"POSER {step.Label.ToUpperInvariant()} SUR SURFACE VERTE (ETAPE {CurrentStepIndex + 1}/{TotalSteps}) [E]";
+                    }
+                    if (!heldWood.isCraftedPiece)
+                        return $"POSER {heldWood.GetDisplayLabel().ToUpperInvariant()} SUR L'ETABLI POUR TRACER & FACONNER [E]";
                     return $"{reason.ToUpperInvariant()}";
                 }
 
@@ -340,12 +412,18 @@ namespace MenuiserieFPS
 
             if (IsGuidedActive && CurrentState == ProgressiveStepState.AwaitingPiece && heldWood != null && !heldWood.IsSnapped)
             {
-                // Verrou strict #1 : refuse toute planche brute non taillee (impossible d'empiler du bois brut sur le fantome!)
-                if (TryPlacePieceIntoCurrentStep(heldWood, player))
+                // Verrou strict #1 : si c'est une piece taillee conforme, on la pose sur le fantome!
+                if (heldWood.isCraftedPiece)
+                {
+                    if (TryPlacePieceIntoCurrentStep(heldWood, player))
+                        return true;
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.7f);
                     return true;
+                }
 
-                // Message diegetique clair + son d'avertissement (le joueur peut poser avec [A] sur l'etabli pour couper!)
-                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.7f);
+                // Si c'est du bois brut -> on le pose a plat sur l'etabli et on transfere aussitot le trace rouge dessus!
+                PlaceWoodFreeOnTabletop(heldWood, player);
+                BlueprintWoodTracer.Instance?.TransferTraceOntoWood(heldWood);
                 return true;
             }
 

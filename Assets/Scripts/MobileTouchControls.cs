@@ -136,6 +136,7 @@ namespace MenuiserieFPS
             VanController activeVan = VanController.ActiveDrivingVan;
             bool isDriving = (activeTrafic != null && activeTrafic.IsPlayerSeated) || (activeVan != null && activeVan.IsDriving);
             bool questBookOpen = DiegeticQuestBook.Instance != null && DiegeticQuestBook.Instance.IsOpen;
+            bool workstationFocused = WorkstationCameraFocus.Instance != null && WorkstationCameraFocus.Instance.IsFocused;
             bool gameplayActive = fpsController.GameplayEnabled || isDriving;
 
             // Bascule proprement le bouton "LIVRE" entre "LIVRE" (ouvrir) et "FERMER LIVRE" (fermer)
@@ -143,10 +144,10 @@ namespace MenuiserieFPS
             if (_btnQuestBookLabel != null)
                 _btnQuestBookLabel.text = questBookOpen ? "FERMER" : "LIVRE";
 
-            if (questBookOpen)
+            if (questBookOpen || workstationFocused)
             {
-                // Garde le HUD tactile hors-jeu desactive (la couche QuestBookSystem affiche "FERMER LE LIVRE [X]" au premier plan)
-                // tout en permettant un toggle propre sans blocage de camera !
+                // Garde le HUD tactile hors-jeu desactive pendant le Quest Book ou le Zoom Camera Machine
+                // (qui affiche son propre bouton Safe Area "QUITTER LA MACHINE [A]")!
                 SetCanvasVisible(false);
                 ResetTouchState();
                 return;
@@ -456,6 +457,9 @@ namespace MenuiserieFPS
 
             if (raw.StartsWith("MAINS PLEINES"))
                 return "MAINS PLEINES";
+
+            if (raw.StartsWith("FACONNER"))
+                return "FAÇONNER";
 
             // Garde un libelle tactile court, tres lisible et clairement identifie "PRENDRE / UTILISER"
             string detail = raw;

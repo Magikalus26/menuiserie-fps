@@ -25,13 +25,17 @@ namespace MenuiserieFPS
 
         public GameObject btnMachineGo { get; private set; }
         public GameObject btnManualGo { get; private set; }
+        public GameObject btnUndoPieceGo { get; private set; }
 
         private Renderer _btnMachineRend;
         private Renderer _btnManualRend;
+        private Renderer _btnUndoRend;
         private TextMesh _btnMachineTxt;
         private TextMesh _btnManualTxt;
+        private TextMesh _btnUndoTxt;
         private Material _activeMat;
         private Material _inactiveMat;
+        private Material _undoMat;
         private bool _buttonsVisible;
 
         private void Awake()
@@ -52,6 +56,7 @@ namespace MenuiserieFPS
             _buttonsVisible = visible;
             if (btnMachineGo != null) btnMachineGo.SetActive(visible);
             if (btnManualGo != null) btnManualGo.SetActive(visible);
+            if (btnUndoPieceGo != null) btnUndoPieceGo.SetActive(visible);
         }
 
         public void SetMethodMode(CraftMethodMode mode)
@@ -78,6 +83,9 @@ namespace MenuiserieFPS
                     ? "[ ACTIF ] MODE OUTILS MANUELS"
                     : "PASSER EN [ MODE OUTILS MANUELS ] [E]";
 
+            if (actionTag == "undo_last_piece")
+                return "ANNULER LA DERNIERE PIECE POSEE / FIXEE [E]";
+
             return "CHOISIR MODE MACHINE / OUTILS MANUELS [E]";
         }
 
@@ -91,6 +99,14 @@ namespace MenuiserieFPS
             if (actionTag == "mode_manual")
             {
                 SetMethodMode(CraftMethodMode.OutilsManuels);
+                return true;
+            }
+            if (actionTag == "undo_last_piece")
+            {
+                bool undone = ProgressiveFurnitureBuilder.Instance != null
+                    && ProgressiveFurnitureBuilder.Instance.UndoLastPlacedOrFixedPiece();
+                if (!undone)
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.55f);
                 return true;
             }
 
@@ -123,6 +139,11 @@ namespace MenuiserieFPS
             _inactiveMat = new Material(lit) { name = "Mat_MethodBtn_Inactive", enableInstancing = true };
             _inactiveMat.SetColor("_BaseColor", new Color(0.16f, 0.22f, 0.32f));
 
+            _undoMat = new Material(lit) { name = "Mat_MethodBtn_Undo", enableInstancing = true };
+            _undoMat.SetColor("_BaseColor", new Color(0.76f, 0.22f, 0.14f));
+            _undoMat.EnableKeyword("_EMISSION");
+            _undoMat.SetColor("_EmissionColor", new Color(0.45f, 0.10f, 0.06f));
+
             // Deux gros boutons physiques bien lisibles sur le rebord inferieur incline du pupitre (+Z local = face joueur)
             btnMachineGo = CreatePhysicalMethodButton(
                 "Btn_Pupitre_Mode_Machine",
@@ -139,6 +160,23 @@ namespace MenuiserieFPS
                 "MODE OUTILS MANUELS",
                 out _btnManualRend,
                 out _btnManualTxt);
+
+            // Bouton physique "ANNULER LA DERNIERE PIECE" juste sous les boutons de mode sur le rebord du pupitre
+            btnUndoPieceGo = CreatePhysicalMethodButton(
+                "Btn_Pupitre_Annuler_Piece",
+                new Vector3(0f, 0.916f, 0.375f),
+                "undo_last_piece",
+                "ANNULER DERNIERE PIECE",
+                out _btnUndoRend,
+                out _btnUndoTxt);
+            if (btnUndoPieceGo != null)
+            {
+                btnUndoPieceGo.transform.localScale = new Vector3(0.48f, 0.036f, 0.088f);
+                if (_btnUndoTxt != null)
+                    _btnUndoTxt.transform.localScale = new Vector3(1f / 0.48f, 1f / 0.088f, 1f / 0.036f);
+                if (_btnUndoRend != null)
+                    _btnUndoRend.sharedMaterial = _undoMat;
+            }
         }
 
         private GameObject CreatePhysicalMethodButton(

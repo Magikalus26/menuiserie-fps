@@ -680,9 +680,20 @@ namespace MenuiserieFPS
                     if (EquippedTool.toolType == WorkshopToolType.Tracage)
                     {
                         WoodCraftPiece wMark = hit.collider.GetComponentInParent<WoodCraftPiece>();
-                        MarkingTool mt = EquippedTool.GetComponent<MarkingTool>();
-                        if (wMark != null && mt != null && mt.MarkWoodPiece(wMark))
+                        if (wMark != null && !wMark.IsSnapped)
+                        {
+                            // Mode Libre (ou gabarit) : trace une ligne en pointilles rouge vif directement a plat sur la planche!
+                            if (BlueprintWoodTracer.Instance != null)
+                            {
+                                Vector3 cutNorm = Vector3.ProjectOnPlane(transform.right, Vector3.up);
+                                if (cutNorm.sqrMagnitude < 0.01f) cutNorm = wMark.transform.right;
+                                BlueprintWoodTracer.Instance.TraceFreeCutLine(wMark, hit.point, cutNorm.normalized);
+                            }
+                            MarkingTool mt = EquippedTool.GetComponent<MarkingTool>();
+                            if (mt != null) mt.MarkWoodPiece(wMark);
+                            handsAttachment?.TriggerToolAction(WorkshopToolType.Tracage);
                             return true;
+                        }
                     }
                     else if (EquippedTool.toolType == WorkshopToolType.Colle)
                     {
@@ -719,6 +730,20 @@ namespace MenuiserieFPS
                         WoodCraftPiece wManual = hit.collider.GetComponentInParent<WoodCraftPiece>();
                         if (wManual != null && !wManual.IsSnapped)
                         {
+                            // Si un trace rouge Made by Hand est imprime sur cette planche brute -> ouvre le Zoom Camera Machine/Etabli!
+                            if (!wManual.isCraftedPiece && !wManual.isWoodScrap
+                                && BlueprintWoodTracer.Instance != null
+                                && BlueprintWoodTracer.Instance.HasActiveTrace
+                                && BlueprintWoodTracer.Instance.TracedWood == wManual
+                                && WorkstationCameraFocus.Instance != null)
+                            {
+                                string toolTitle = EquippedTool.toolType == WorkshopToolType.ScieAMain
+                                    ? "SCIE A MAIN — COUPE GUIDEE"
+                                    : (EquippedTool.toolType == WorkshopToolType.RabotBois ? "RABOT — FACONNAGE GUIDE" : "CISEAU — SCULPTURE GUIDEE");
+                                WorkstationCameraFocus.Instance.EnterFocus(wManual, toolTitle);
+                                return true;
+                            }
+
                             RealWoodCarvingMesh carv = wManual.GetComponent<RealWoodCarvingMesh>();
                             bool carved = false;
                             if (carv != null)
@@ -787,6 +812,17 @@ namespace MenuiserieFPS
                     WoodCraftPiece wood = hit.collider.GetComponentInParent<WoodCraftPiece>();
                     if (wood != null && !wood.IsSnapped)
                     {
+                        // Si la planche brute est posee sur l'etabli/machine avec son trace rouge imprime -> lance le zoom coupe fluide!
+                        if (!wood.isCraftedPiece && !wood.isWoodScrap
+                            && BlueprintWoodTracer.Instance != null
+                            && BlueprintWoodTracer.Instance.HasActiveTrace
+                            && BlueprintWoodTracer.Instance.TracedWood == wood
+                            && WorkstationCameraFocus.Instance != null)
+                        {
+                            WorkstationCameraFocus.Instance.EnterFocus(wood, "ETABLI — COUPE GUIDEE");
+                            return true;
+                        }
+
                         GrabRigidbody(wood.Rb, wood);
                         return true;
                     }
@@ -901,10 +937,10 @@ namespace MenuiserieFPS
                     if (EquippedTool.toolType == WorkshopToolType.Tracage)
                     {
                         WoodCraftPiece w = col.GetComponentInParent<WoodCraftPiece>();
-                        if (w != null && !w.IsSnapped && (w.Data == null || !w.Data.isMarkedForCut))
+                        if (w != null && !w.IsSnapped)
                         {
                             info.CanGrabOrInteract = true;
-                            info.PrimaryActionLabel = "TRACER";
+                            info.PrimaryActionLabel = "TRACER COUPE ROUGE [E]";
                             CurrentContext = info;
                             return;
                         }
@@ -958,9 +994,15 @@ namespace MenuiserieFPS
                         if (w != null && !w.IsSnapped)
                         {
                             info.CanGrabOrInteract = true;
-                            info.PrimaryActionLabel = EquippedTool.toolType == WorkshopToolType.ScieAMain
-                                ? "SCIER A MAIN"
-                                : (EquippedTool.toolType == WorkshopToolType.RabotBois ? "RABOTER A MAIN" : "SCULPTER / CISEAU");
+                            bool hasRedTrace = !w.isCraftedPiece && !w.isWoodScrap
+                                && BlueprintWoodTracer.Instance != null
+                                && BlueprintWoodTracer.Instance.HasActiveTrace
+                                && BlueprintWoodTracer.Instance.TracedWood == w;
+                            info.PrimaryActionLabel = hasRedTrace
+                                ? "FACONNER — COUPE GUIDEE [E]"
+                                : (EquippedTool.toolType == WorkshopToolType.ScieAMain
+                                    ? "SCIER A MAIN"
+                                    : (EquippedTool.toolType == WorkshopToolType.RabotBois ? "RABOTER A MAIN" : "SCULPTER / CISEAU"));
                             CurrentContext = info;
                             return;
                         }
@@ -1000,8 +1042,21 @@ namespace MenuiserieFPS
                         info.CanGrabOrInteract = true;
                         info.PrimaryActionLabel = HasAnythingInHand ? "MAINS PLEINES (A POSER)" : "PRENDRE (E)";
                     }
-                    else if ((col.GetComponentInParent<WoodCraftPiece>() is WoodCraftPiece w && !w.IsSnapped)
-                          || col.GetComponentInParent<ScrewBoxInteractable>() != null
+                    else if (col.GetComponentInParent<WoodCraftPiece>() is WoodCraftPiece w && !w.IsSnapped)
+                    {
+                        info.CanGrabOrInteract = true;
+                        bool hasRedTrace = !w.isCraftedPiece && !w.isWoodScrap
+                            && BlueprintWoodTracer.Instance != null
+                            && BlueprintWoodTracer.Instance.HasActiveTrace
+                            && BlueprintWoodTracer.Instance.TracedWood == w;
+                        if (HasAnythingInHand)
+                            info.PrimaryActionLabel = "MAINS PLEINES (A POSER)";
+                        else if (hasRedTrace)
+                            info.PrimaryActionLabel = "FACONNER — ZOOM COUPE GUIDEE [E]";
+                        else
+                            info.PrimaryActionLabel = w.isWoodScrap ? "ATTRAPER CHUTE DE BOIS (E)" : "ATTRAPER (E)";
+                    }
+                    else if (col.GetComponentInParent<ScrewBoxInteractable>() != null
                           || (col.GetComponentInParent<FinishedFurniture>() is FinishedFurniture f && !f.isDelivered)
                           || (col.GetComponentInParent<BricoMerchandiseItem>() is BricoMerchandiseItem m && !m.IsInCart))
                     {
