@@ -49,6 +49,7 @@ namespace MenuiserieFPS
 
         // UI overlay legere (Safe Area iPhone 16e + bouton QUITTER LA MACHINE [A] + barre de precision)
         private GameObject _focusCanvasGo;
+        private GameObject _fallbackExitBtnGo;
         private RectTransform _safeAreaRt;
         private Image _progressFillImg;
         private Image _precisionBadgeImg;
@@ -125,10 +126,13 @@ namespace MenuiserieFPS
             if (_focusCanvasGo != null)
             {
                 _focusCanvasGo.SetActive(true);
+                if (_fallbackExitBtnGo != null)
+                    _fallbackExitBtnGo.SetActive(MobileWoodworkingHUD.Instance == null);
                 ApplySafeArea();
                 RefreshFocusHud();
             }
 
+            PlayerInteractionStateMachine.Instance?.TransitionTo(PlayerInteractionState.WorkstationZoom);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, focusCenter, 0.55f);
             return true;
         }
@@ -261,7 +265,7 @@ namespace MenuiserieFPS
             if (!IsFocused) return;
             if (FocusedWood == null) { ExitFocus(); return; }
 
-            // Sortie clavier PC : A ou Echap
+            // Sortie clavier PC : A (AZERTY qKey ou QWERTY aKey) ou Echap -> retour immediat en FreeFPS
             Keyboard kb = Keyboard.current;
             if (kb != null && (kb.aKey.wasPressedThisFrame || kb.qKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame))
             {
@@ -269,30 +273,40 @@ namespace MenuiserieFPS
                 return;
             }
 
-            // Avancement de coupe au clavier (Fleches / Z / D / E)
+            // 1. PC : maintenir E ou Clic gauche + deplacer la souris ou les fleches pour guider la coupe le long du trait rouge
             float cutDelta = 0f;
-            if (kb != null)
-            {
-                if (kb.upArrowKey.isPressed || kb.rightArrowKey.isPressed || kb.wKey.isPressed || kb.dKey.isPressed || kb.eKey.isPressed)
-                    cutDelta += Time.unscaledDeltaTime * 0.75f;
-            }
-
-            // Avancement de coupe a la souris PC (maintien clic gauche + mouvement)
             Mouse mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.isPressed)
+            bool pcHold = (kb != null && kb.eKey.isPressed) || (mouse != null && mouse.leftButton.isPressed);
+            if (pcHold)
             {
-                Vector2 md = mouse.delta.ReadValue();
-                float dragSpeed = md.magnitude * 0.0045f;
-                cutDelta += Mathf.Max(dragSpeed, Time.unscaledDeltaTime * 0.45f);
+                float moveBoost = 0f;
+                if (mouse != null) moveBoost += mouse.delta.ReadValue().magnitude * 0.0055f;
+                if (kb != null && (kb.upArrowKey.isPressed || kb.downArrowKey.isPressed || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed))
+                    moveBoost += Time.unscaledDeltaTime * 0.72f;
+                cutDelta += Mathf.Max(moveBoost, Time.unscaledDeltaTime * 0.42f);
+            }
+            else if (kb != null && (kb.upArrowKey.isPressed || kb.rightArrowKey.isPressed))
+            {
+                // Confort clavier pur : fleche haut/droite avance doucement meme sans souris
+                cutDelta += Time.unscaledDeltaTime * 0.55f;
             }
 
-            // Avancement de coupe au doigt tactile sur iPhone 16e!
+            // 2. Mobile iPhone 16e : glisser directement le doigt sur le trace rouge OU maintenir le bouton COUPER / ACTIONNER!
+            if (MobileWoodworkingHUD.Instance != null && MobileWoodworkingHUD.Instance.IsCutButtonHeld)
+                cutDelta += Time.unscaledDeltaTime * 0.68f;
+
             Touchscreen ts = Touchscreen.current;
             if (ts != null && ts.primaryTouch.press.isPressed)
             {
-                Vector2 td = ts.primaryTouch.delta.ReadValue();
-                float touchDrag = td.magnitude * 0.0038f;
-                cutDelta += Mathf.Max(touchDrag, Time.unscaledDeltaTime * 0.35f);
+                Vector2 touchPos = ts.primaryTouch.position.ReadValue();
+                // Ignore un tap dans le coin haut-droit reserve au bouton rouge QUITTER [A]
+                bool inExitCorner = touchPos.x > Screen.width - 230f && touchPos.y > Screen.height - 110f;
+                if (!inExitCorner)
+                {
+                    Vector2 td = ts.primaryTouch.delta.ReadValue();
+                    float touchDrag = td.magnitude * 0.0045f;
+                    cutDelta += Mathf.Max(touchDrag, Time.unscaledDeltaTime * 0.30f);
+                }
             }
 
             if (cutDelta > 0f)
@@ -315,6 +329,7 @@ namespace MenuiserieFPS
                 Cursor.visible = isMobile;
             }
             FocusedWood = null;
+            PlayerInteractionStateMachine.Instance?.SynchronizeState();
         }
 
         private void UpdateCutterCursorWorldPose()
@@ -406,27 +421,27 @@ namespace MenuiserieFPS
             _safeAreaRt.offsetMin = Vector2.zero;
             _safeAreaRt.offsetMax = Vector2.zero;
 
-            // Gros bouton tactile rouge/dore "QUITTER LA MACHINE [A]" en haut a droite (min 64x64 px)
-            GameObject exitBtnGo = new GameObject("Btn_Quitter_Machine");
-            exitBtnGo.transform.SetParent(safeGo.transform, false);
-            RectTransform eRt = exitBtnGo.AddComponent<RectTransform>();
+            // Bouton secours (masque automatiquement quand MobileWoodworkingHUD affiche son ExitZoomBtn unifie!)
+            _fallbackExitBtnGo = new GameObject("Btn_Quitter_Machine");
+            _fallbackExitBtnGo.transform.SetParent(safeGo.transform, false);
+            RectTransform eRt = _fallbackExitBtnGo.AddComponent<RectTransform>();
             eRt.anchorMin = new Vector2(1f, 1f);
             eRt.anchorMax = new Vector2(1f, 1f);
             eRt.pivot = new Vector2(1f, 1f);
             eRt.anchoredPosition = new Vector2(-18f, -18f);
-            eRt.sizeDelta = new Vector2(268f, 68f);
+            eRt.sizeDelta = new Vector2(196f, 68f);
 
-            Image exitBg = exitBtnGo.AddComponent<Image>();
+            Image exitBg = _fallbackExitBtnGo.AddComponent<Image>();
             exitBg.color = new Color(0.80f, 0.14f, 0.12f, 0.96f);
-            Outline exitOut = exitBtnGo.AddComponent<Outline>();
+            Outline exitOut = _fallbackExitBtnGo.AddComponent<Outline>();
             exitOut.effectColor = new Color(0.98f, 0.80f, 0.24f, 1f);
             exitOut.effectDistance = new Vector2(3f, -3f);
 
-            Button exitBtn = exitBtnGo.AddComponent<Button>();
+            Button exitBtn = _fallbackExitBtnGo.AddComponent<Button>();
             exitBtn.onClick.AddListener(() => ExitFocus());
-            AddUiText(exitBtnGo.transform, "Lbl", Vector2.zero, new Vector2(256f, 60f), 20, FontStyle.Bold, Color.white).text = "QUITTER LA MACHINE [A]";
+            AddUiText(_fallbackExitBtnGo.transform, "Lbl", Vector2.zero, new Vector2(186f, 60f), 20, FontStyle.Bold, Color.white).text = "QUITTER [A]";
 
-            // Barre de precision & progression de coupe en haut au centre
+            // Barre de precision & progression de coupe en haut au centre (raycastTarget = false -> zero blocage tactile!)
             GameObject topBar = new GameObject("PrecisionTopBar");
             topBar.transform.SetParent(safeGo.transform, false);
             RectTransform tRt = topBar.AddComponent<RectTransform>();
@@ -437,6 +452,7 @@ namespace MenuiserieFPS
             tRt.sizeDelta = new Vector2(540f, 82f);
             _precisionBadgeImg = topBar.AddComponent<Image>();
             _precisionBadgeImg.color = new Color(0.06f, 0.14f, 0.22f, 0.90f);
+            _precisionBadgeImg.raycastTarget = false;
 
             _titleBannerTxt = AddUiText(topBar.transform, "Title", new Vector2(0, 22), new Vector2(510, 30), 18, FontStyle.Bold, new Color(0.36f, 0.94f, 1f));
             _precisionBadgeTxt = AddUiText(topBar.transform, "Precision", new Vector2(0, -4), new Vector2(510, 26), 16, FontStyle.Bold, new Color(0.24f, 1.0f, 0.48f));
@@ -447,7 +463,9 @@ namespace MenuiserieFPS
             RectTransform bRt = barBg.AddComponent<RectTransform>();
             bRt.anchoredPosition = new Vector2(0, -28);
             bRt.sizeDelta = new Vector2(480, 14);
-            barBg.AddComponent<Image>().color = new Color(0.18f, 0.22f, 0.28f, 1f);
+            Image barBgImg = barBg.AddComponent<Image>();
+            barBgImg.color = new Color(0.18f, 0.22f, 0.28f, 1f);
+            barBgImg.raycastTarget = false;
 
             GameObject barFill = new GameObject("ProgressFill");
             barFill.transform.SetParent(barBg.transform, false);
@@ -458,6 +476,7 @@ namespace MenuiserieFPS
             fRt.offsetMax = Vector2.zero;
             _progressFillImg = barFill.AddComponent<Image>();
             _progressFillImg.color = new Color(0.18f, 0.96f, 0.44f, 1f);
+            _progressFillImg.raycastTarget = false;
             fRt.anchorMax = new Vector2(0f, 1f);
 
             _focusCanvasGo.SetActive(false);
@@ -506,6 +525,7 @@ namespace MenuiserieFPS
             t.fontStyle = style;
             t.color = col;
             t.alignment = TextAnchor.MiddleCenter;
+            t.raycastTarget = false;
             return t;
         }
 

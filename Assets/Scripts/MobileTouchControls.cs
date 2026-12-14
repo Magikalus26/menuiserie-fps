@@ -136,7 +136,8 @@ namespace MenuiserieFPS
             VanController activeVan = VanController.ActiveDrivingVan;
             bool isDriving = (activeTrafic != null && activeTrafic.IsPlayerSeated) || (activeVan != null && activeVan.IsDriving);
             bool questBookOpen = DiegeticQuestBook.Instance != null && DiegeticQuestBook.Instance.IsOpen;
-            bool workstationFocused = WorkstationCameraFocus.Instance != null && WorkstationCameraFocus.Instance.IsFocused;
+            bool workstationFocused = (WorkstationCameraFocus.Instance != null && WorkstationCameraFocus.Instance.IsFocused)
+                                   || (PlayerInteractionStateMachine.Instance != null && PlayerInteractionStateMachine.Instance.IsWorkstationZoom);
             bool gameplayActive = fpsController.GameplayEnabled || isDriving;
 
             // Bascule proprement le bouton "LIVRE" entre "LIVRE" (ouvrir) et "FERMER LIVRE" (fermer)
@@ -395,6 +396,21 @@ namespace MenuiserieFPS
             ShopPodiumSlot targetPodium = GetTargetedOccupiedPodium();
             bool hasTarget = fpsController.CurrentHitCollider != null && ctx.CanGrabOrInteract;
 
+            // Si MobileWoodworkingHUD est actif, il gere de facon exclusive ActionBtn / DropBtn / RotateBtn / ExitZoomBtn
+            // (zero bouton duplique, zero chevauchement sur iPhone 16e!)
+            if (MobileWoodworkingHUD.Instance != null)
+            {
+                if (_btnPrimaryRect != null) _btnPrimaryRect.gameObject.SetActive(false);
+                if (_btnUseToolRect != null) _btnUseToolRect.gameObject.SetActive(false);
+                if (_btnRotateRect != null) _btnRotateRect.gameObject.SetActive(false);
+                if (_btnCycleToolRect != null) _btnCycleToolRect.gameObject.SetActive(false);
+
+                bool showShopPrice = targetPodium != null && !ctx.IsHoldingObject;
+                if (_btnPriceUpRect != null) _btnPriceUpRect.gameObject.SetActive(showShopPrice);
+                if (_btnPriceDownRect != null) _btnPriceDownRect.gameObject.SetActive(showShopPrice);
+                return;
+            }
+
             if (_btnPrimaryRect != null)
             {
                 bool showPrimary = ctx.CanGrabOrInteract;
@@ -498,6 +514,9 @@ namespace MenuiserieFPS
 
                 if (began)
                 {
+                    if (MobileWoodworkingHUD.Instance != null && MobileWoodworkingHUD.Instance.IsScreenPointOverAnyActiveButton(pos))
+                        continue;
+
                     if (HitTestRect(_btnPriceUpRect, pos))
                     {
                         GetTargetedOccupiedPodium()?.AdjustPrice(10);

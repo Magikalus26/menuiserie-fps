@@ -187,6 +187,18 @@ namespace MenuiserieFPS
         }
 
         /// <summary>
+        /// Rotation exacte de +90 deg (touche R sur PC ou bouton tactile "PIVOTER 90 deg" sur iPhone 16e)
+        /// pour aligner instantanement une piece taillee sur la surface de contact verte.
+        /// </summary>
+        public void TriggerRotateHeldPiece90()
+        {
+            if (!GameplayEnabled || _heldRb == null) return;
+            _heldYawOffset = Mathf.Repeat(_heldYawOffset + 90f, 360f);
+            if (handGripController != null) handGripController.SetHeldYawOffset(_heldYawOffset);
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, _heldRb.position, 0.32f);
+        }
+
+        /// <summary>
         /// Regle Single-Hand : repose proprement l'outil ou l'objet actuellement en main
         /// (sur un panneau mural vise, dans un tiroir ouvert, ou pose sur la surface devant le joueur).
         /// </summary>
@@ -564,6 +576,8 @@ namespace MenuiserieFPS
         private void HandleRaycastAndInteractions()
         {
             if (playerCamera == null) return;
+            if (PlayerInteractionStateMachine.Instance != null && !PlayerInteractionStateMachine.Instance.IsFreeFPS)
+                return;
 
             Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
             _lastHasHit = Physics.Raycast(ray, out _lastHit, interactDistance, ~0, QueryTriggerInteraction.Collide);
@@ -740,7 +754,10 @@ namespace MenuiserieFPS
                                 string toolTitle = EquippedTool.toolType == WorkshopToolType.ScieAMain
                                     ? "SCIE A MAIN — COUPE GUIDEE"
                                     : (EquippedTool.toolType == WorkshopToolType.RabotBois ? "RABOT — FACONNAGE GUIDE" : "CISEAU — SCULPTURE GUIDEE");
-                                WorkstationCameraFocus.Instance.EnterFocus(wManual, toolTitle);
+                                if (PlayerInteractionStateMachine.Instance != null)
+                                    PlayerInteractionStateMachine.Instance.RequestEnterWorkstationZoom(wManual, toolTitle);
+                                else
+                                    WorkstationCameraFocus.Instance.EnterFocus(wManual, toolTitle);
                                 return true;
                             }
 
@@ -808,7 +825,10 @@ namespace MenuiserieFPS
                             && BlueprintWoodTracer.Instance.TracedWood == wood
                             && WorkstationCameraFocus.Instance != null)
                         {
-                            WorkstationCameraFocus.Instance.EnterFocus(wood, "ETABLI — COUPE GUIDEE");
+                            if (PlayerInteractionStateMachine.Instance != null)
+                                PlayerInteractionStateMachine.Instance.RequestEnterWorkstationZoom(wood, "ETABLI — COUPE GUIDEE");
+                            else
+                                WorkstationCameraFocus.Instance.EnterFocus(wood, "ETABLI — COUPE GUIDEE");
                             return true;
                         }
 
@@ -1061,6 +1081,9 @@ namespace MenuiserieFPS
         private void HandleHeldObjectRotationInput()
         {
             if (_heldRb == null) return;
+
+            if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+                TriggerRotateHeldPiece90();
 
             if (Mouse.current != null)
             {
