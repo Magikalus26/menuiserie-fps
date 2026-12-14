@@ -21,7 +21,8 @@ namespace MenuiserieFPS
         public TextMesh benchStatusLabel;
 
         [Header("Parametres Faconnage Continu")]
-        public float workDurationSeconds = 1.15f;
+        public float workDurationSeconds = 0.68f;
+        public float tapStrokeProgressStep = 0.35f;
 
         public WoodCraftPiece MountedWood { get; private set; }
         public float WorkProgress { get; private set; }
@@ -213,13 +214,25 @@ namespace MenuiserieFPS
                 player.ClearHeldReferenceOnly(piece.gameObject);
             }
 
+            // 1. Voxelise d'abord le bois pour connaitre la hauteur exacte de son BoxCollider micro-voxels!
+            VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(piece.gameObject);
+
             Transform anchor = workSurfaceAnchor != null ? workSurfaceAnchor : transform;
             float halfH = 0.04f;
             BoxCollider bc = piece.GetComponent<BoxCollider>();
-            if (bc != null) halfH = Mathf.Max(0.015f, bc.size.y * piece.transform.lossyScale.y * 0.5f);
+            if (bc != null)
+            {
+                bc.enabled = true;
+                halfH = Mathf.Max(0.015f, bc.size.y * piece.transform.lossyScale.y * 0.5f);
+            }
 
+            // Place le VoxelWoodBlock +0.01 m au-dessus de la surface du collider du plateau (priorite raycast garantie!)
             piece.transform.SetParent(null, true);
-            piece.transform.SetPositionAndRotation(anchor.position + Vector3.up * (halfH + 0.004f), transform.rotation);
+            piece.transform.SetPositionAndRotation(anchor.position + Vector3.up * (halfH + 0.010f), transform.rotation);
+
+            Collider[] allCols = piece.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < allCols.Length; i++)
+                if (allCols[i] != null) allCols[i].enabled = true;
 
             if (piece.Rb != null)
             {
@@ -239,8 +252,7 @@ namespace MenuiserieFPS
             ManualWorkbenchSlot slot = ManualWorkbenchSlot.Instance ?? GetComponent<ManualWorkbenchSlot>();
             if (slot != null) slot.MountWorkpiece(piece);
 
-            // Voxelise automatiquement le bois et projette le gabarit multi-axes coherent (X, Y, Z) de l'etape active!
-            VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(piece.gameObject);
+            // Projette le gabarit multi-axes coherent (X, Y, Z) de l'etape active!
             if (!UnifiedWoodworkingPipeline.ProjectActiveStepOntoWood(piece))
                 BlueprintWoodTracer.Instance?.TransferTraceOntoWood(piece);
 
@@ -249,10 +261,10 @@ namespace MenuiserieFPS
         }
 
         /// <summary>
-        /// Actionne en continu l'outil manuel tenu en main ([F] / Clic gauche PC ou bouton tactile TRAVAILLER)
-        /// sur le bois pose sur Atelier_Etabli_Faconnage_Manuel -> animation, copeaux, bruit d'outil et taille reelle!
+        /// Actionne en continu OU coup par coup (justPressed = true) l'outil manuel tenu en main
+        /// ([F] / Clic gauche PC ou bouton tactile TRAVAILLER) sur le bois pose sur Atelier_Etabli_Faconnage_Manuel!
         /// </summary>
-        public bool WorkHeldToolContinuous(FPSInteractionController player, WorkshopToolType tool, float dt)
+        public bool WorkHeldToolContinuous(FPSInteractionController player, WorkshopToolType tool, float dt, bool justPressed = false)
         {
             if (!IsManualCraftingTool(tool)) return false;
             WoodCraftPiece target = GetActiveWoodOnBench();
@@ -266,7 +278,11 @@ namespace MenuiserieFPS
 
             IsWorking = true;
             float speedMult = CareerProgressionManager.Instance != null ? CareerProgressionManager.Instance.WorkshopSpeedMultiplier : 1.0f;
-            WorkProgress = Mathf.Clamp01(WorkProgress + (dt / Mathf.Max(0.25f, workDurationSeconds)) * speedMult);
+            float holdDelta = (Mathf.Max(0.008f, dt) / Mathf.Max(0.25f, workDurationSeconds)) * speedMult;
+            // Un appui coup par coup sur F / Clic / TRAVAILLER donne aussitot une vraie passee de scie/rabot (+35 %)
+            // visible dans les micro-voxels, tandis que le maintien continu scie fluidement en ~0.68 s!
+            float stepDelta = justPressed ? Mathf.Max(tapStrokeProgressStep, holdDelta) : holdDelta;
+            WorkProgress = Mathf.Clamp01(WorkProgress + stepDelta);
 
             // Progression verte en direct + sculpture micro-voxels progressive le long des pointilles rouges!
             BlueprintWoodTracer tracer = BlueprintWoodTracer.Instance;
@@ -281,11 +297,11 @@ namespace MenuiserieFPS
                 vwb.CarveSawSegmentProgressive(tracer.TraceStartWorld, tracer.TraceEndWorld, tracer.TracePlaneNormal, WorkProgress);
             }
 
-            // Animation des mains 3D & outil + copeaux + son d'outil
+            // Animation des mains 3D & outil + copeaux + son d'outil (declenches immediatement si justPressed!)
             _animCooldown -= dt;
-            if (_animCooldown <= 0f)
+            if (justPressed || _animCooldown <= 0f)
             {
-                _animCooldown = 0.24f;
+                _animCooldown = 0.22f;
                 if (player != null)
                 {
                     player.handsAttachment?.TriggerToolAction(tool);
@@ -297,17 +313,17 @@ namespace MenuiserieFPS
             if (_chipsVfx != null)
             {
                 _chipsVfx.transform.position = target.transform.position + Vector3.up * 0.04f;
-                _chipsVfx.Emit(3);
+                _chipsVfx.Emit(justPressed ? 8 : 3);
             }
 
             _soundCooldown -= dt;
-            if (_soundCooldown <= 0f)
+            if (justPressed || _soundCooldown <= 0f)
             {
-                _soundCooldown = 0.24f;
+                _soundCooldown = 0.22f;
                 AudioClip clip = tool == WorkshopToolType.ScieAMain
                     ? WorkshopAudioSynthesizer.WoodCutClip
                     : WorkshopAudioSynthesizer.WoodSnapClip;
-                AudioSource.PlayClipAtPoint(clip, target.transform.position, 0.52f);
+                AudioSource.PlayClipAtPoint(clip, target.transform.position, 0.56f);
             }
 
             RefreshBenchLabel();

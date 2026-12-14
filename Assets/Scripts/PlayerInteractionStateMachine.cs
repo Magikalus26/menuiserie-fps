@@ -34,6 +34,7 @@ namespace MenuiserieFPS
         public bool IsDiegeticModal => CurrentState == PlayerInteractionState.DiegeticModal;
 
         public event Action<PlayerInteractionState, PlayerInteractionState> OnStateChanged;
+        private int _lastWorkRelayFrame = -1;
 
         private void Awake()
         {
@@ -50,6 +51,24 @@ namespace MenuiserieFPS
         private void Update()
         {
             SynchronizeState();
+
+            // Relai direct garanti pour [F] (appui coup par coup & maintien) + bouton tactile TRAVAILLER
+            // si un outil est en main en FreeFPS (evite tout blocage de raycast ou d'ordre d'execution!)
+            if (CurrentState == PlayerInteractionState.FreeFPS
+                && fpsController != null
+                && fpsController.GameplayEnabled
+                && fpsController.EquippedTool != null
+                && _lastWorkRelayFrame != Time.frameCount)
+            {
+                Keyboard kb = Keyboard.current;
+                bool fDown = kb != null && kb.fKey.wasPressedThisFrame;
+                bool fHeld = kb != null && kb.fKey.isPressed;
+                bool hudWork = MobileWoodworkingHUD.Instance != null && MobileWoodworkingHUD.Instance.IsWorkButtonHeld;
+                if (fDown || fHeld || hudWork)
+                {
+                    TriggerWorkToolStep(fDown, Time.deltaTime);
+                }
+            }
         }
 
         /// <summary>
@@ -159,7 +178,13 @@ namespace MenuiserieFPS
         {
             SynchronizeState();
             if (CurrentState != PlayerInteractionState.FreeFPS || fpsController == null) return false;
+            _lastWorkRelayFrame = Time.frameCount;
             return fpsController.ProcessToolWorkAction(justPressed, dt);
+        }
+
+        public void MarkWorkActionHandledThisFrame()
+        {
+            _lastWorkRelayFrame = Time.frameCount;
         }
 
         public void TriggerExitZoomOrQuestBook()

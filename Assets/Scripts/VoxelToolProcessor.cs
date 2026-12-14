@@ -79,6 +79,34 @@ namespace MenuiserieFPS
         }
 
         /// <summary>
+        /// Point d'entree direct unifie appele par ManualWorkbenchSlot / PlayerInteractionStateMachine
+        /// lors d'un appui ou maintien sur [F], Clic gauche ou bouton tactile TRAVAILLER.
+        /// </summary>
+        public static bool ApplyTool(WorkshopToolType heldTool, WoodCraftPiece workpiece, FPSInteractionController player = null, bool justPressed = true, float dt = 0.016f)
+        {
+            if (workpiece == null || workpiece.IsSnapped) return false;
+            if (!ManualCraftingBench.IsManualCraftingTool(heldTool)) return false;
+
+            if (ManualCraftingBench.Instance != null && ManualCraftingBench.Instance.GetActiveWoodOnBench() == workpiece)
+                return ManualCraftingBench.Instance.WorkHeldToolContinuous(player, heldTool, dt, justPressed);
+
+            VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(workpiece.gameObject);
+            if (vwb == null) return false;
+
+            BlueprintWoodTracer tracer = BlueprintWoodTracer.Instance;
+            Vector3 cutPt = tracer != null && tracer.HasActiveTrace ? tracer.TracePlanePoint : workpiece.transform.position;
+            Vector3 cutNrm = tracer != null && tracer.HasActiveTrace ? tracer.TracePlaneNormal : ResolveAxisWorldNormal(workpiece.transform, ActiveFreeAxis);
+            bool done = ApplyToolOperation(vwb, heldTool, cutPt, cutNrm, out GameObject scrap);
+            if (scrap != null && scrap.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw))
+            {
+                sw.isWoodScrap = true;
+                sw.isCraftedPiece = false;
+            }
+            if (done) workpiece.MarkAsCraftedForCurrentStep();
+            return true;
+        }
+
+        /// <summary>
         /// Execute une operation d'outil manuel ou machine sur un VoxelWoodBlock sur l'axe concerne :
         /// - Mode Guide (plan au pupitre) : suit automatiquement le prochain axe en exces (X -> Z -> Y ou cylindre tourne)
         ///   et separe la chute par Flood Fill. Retourne true si TOUS les voxels rouges de l'etape sont retires!

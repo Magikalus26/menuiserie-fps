@@ -94,8 +94,25 @@ namespace MenuiserieFPS
                 ReleaseSlot(CurrentWorkpiece);
 
             CurrentWorkpiece = piece;
+            piece.isHeld = false;
+            Collider[] pieceCols = piece.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < pieceCols.Length; i++)
+                if (pieceCols[i] != null) pieceCols[i].enabled = true;
             EnsureBenchCollidersEnabled();
             SyncToActiveBlueprintStep();
+        }
+
+        /// <summary>
+        /// Relai automatique de l'etabli : redirige toute action [F] / Clic gauche / TRAVAILLER
+        /// visant le plateau de Atelier_Etabli_Faconnage_Manuel OU le VoxelWoodBlock vers CurrentWorkpiece!
+        /// </summary>
+        public bool TryRelayWorkAction(FPSInteractionController player, WorkshopToolType heldTool, bool justPressed, float dt)
+        {
+            if (!ManualCraftingBench.IsManualCraftingTool(heldTool)) return false;
+            WoodCraftPiece piece = CurrentWorkpiece;
+            if (piece == null && _bench != null) piece = _bench.GetActiveWoodOnBench();
+            if (piece == null || piece.IsSnapped || piece.isHeld) return false;
+            return VoxelToolProcessor.ApplyTool(heldTool, piece, player, justPressed, dt);
         }
 
         /// <summary>

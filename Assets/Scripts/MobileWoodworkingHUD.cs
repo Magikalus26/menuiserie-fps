@@ -424,7 +424,19 @@ namespace MenuiserieFPS
 
             EventTrigger et = go.AddComponent<EventTrigger>();
             var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-            down.callback.AddListener(_ => { if (isWorkBtn) IsWorkButtonHeld = true; else IsCutButtonHeld = true; });
+            down.callback.AddListener(_ =>
+            {
+                if (isWorkBtn)
+                {
+                    IsWorkButtonHeld = true;
+                    // Declenche aussitot une frappe/passee immediate meme sur un tap rapide du doigt sur iPhone 16e!
+                    PlayerInteractionStateMachine.Instance?.TriggerWorkToolStep(justPressed: true, dt: 0.016f);
+                }
+                else
+                {
+                    IsCutButtonHeld = true;
+                }
+            });
             et.triggers.Add(down);
 
             var up = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };

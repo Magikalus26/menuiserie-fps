@@ -604,8 +604,12 @@ namespace MenuiserieFPS
             // - E = PRENDRE / POSER / INTERAGIR
             // - A = LACHER / QUITTER
             // - F ou Clic gauche (PC) / Bouton tactile TRAVAILLER (iPhone 16e) = ACTIONNER L'OUTIL EN MAIN!
-            bool mouseLeftPressed = !TouchModeActive && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
-            bool mouseLeftHeld = !TouchModeActive && Mouse.current != null && Mouse.current.leftButton.isPressed;
+            bool pointerOverHud = false;
+            if (Mouse.current != null && MobileWoodworkingHUD.Instance != null)
+                pointerOverHud = MobileWoodworkingHUD.Instance.IsScreenPointOverAnyActiveButton(Mouse.current.position.ReadValue());
+
+            bool mouseLeftPressed = !pointerOverHud && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+            bool mouseLeftHeld = !pointerOverHud && Mouse.current != null && Mouse.current.leftButton.isPressed;
             bool mouseRightPressed = !TouchModeActive && Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
 
             Keyboard kb = Keyboard.current;
@@ -663,6 +667,7 @@ namespace MenuiserieFPS
             {
                 if (workPressed || workHeld)
                 {
+                    PlayerInteractionStateMachine.Instance?.MarkWorkActionHandledThisFrame();
                     if (ProcessToolWorkAction(workPressed, Time.deltaTime))
                         return;
                 }
@@ -711,17 +716,25 @@ namespace MenuiserieFPS
             if (EquippedTool == null || _heldRb != null) return false;
             WorkshopToolType tt = EquippedTool.toolType;
 
-            // A. Outils manuels (Scie a main, Rabot, Ciseau, Ponceuse) sur Atelier_Etabli_Faconnage_Manuel!
+            // A. Outils manuels (Scie a main, Rabot, Ciseau, Perceuse) sur Atelier_Etabli_Faconnage_Manuel!
+            //    Relai automatique : si le joueur vise le plateau de l'etabli OU le VoxelWoodBlock pose dessus
+            //    (ou se tient devant l'etabli), redirige immediatement vers ManualWorkbenchSlot.CurrentWorkpiece!
             if (ManualCraftingBench.IsManualCraftingTool(tt) && ManualCraftingBench.Instance != null)
             {
-                bool aimingBench = _lastHasHit && _lastHit.collider != null && (
+                bool aimingBenchOrWood = _lastHasHit && _lastHit.collider != null && (
                     _lastHit.collider.GetComponentInParent<ManualCraftingBench>() != null
-                    || (_lastHit.collider.GetComponentInParent<WoodCraftPiece>() is WoodCraftPiece wp
-                        && ManualCraftingBench.Instance.GetActiveWoodOnBench() == wp));
-                bool nearBench = Vector3.Distance(transform.position, ManualCraftingBench.Instance.transform.position) <= 2.95f;
+                    || _lastHit.collider.GetComponentInParent<ManualWorkbenchSlot>() != null
+                    || _lastHit.collider.GetComponentInParent<VoxelWoodBlock>() != null
+                    || _lastHit.collider.GetComponentInParent<WoodCraftPiece>() != null);
+                bool nearBench = Vector3.Distance(transform.position, ManualCraftingBench.Instance.transform.position) <= 3.60f;
 
-                if ((aimingBench || nearBench) && ManualCraftingBench.Instance.WorkHeldToolContinuous(this, tt, dt))
-                    return true;
+                if (aimingBenchOrWood || nearBench)
+                {
+                    if (ManualWorkbenchSlot.Instance != null && ManualWorkbenchSlot.Instance.TryRelayWorkAction(this, tt, justPressed, dt))
+                        return true;
+                    if (ManualCraftingBench.Instance.WorkHeldToolContinuous(this, tt, dt, justPressed))
+                        return true;
+                }
             }
 
             // B. Fixation (Colle, Visseuse, Tournevis, Marteau) sur Atelier_Table_Montage_Etabli en etat AwaitingFastening!
