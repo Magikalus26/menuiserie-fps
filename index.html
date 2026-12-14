@@ -94,7 +94,7 @@
   <div id="loading-overlay">
     <div id="loading-title">ATELIER MENUISERIE</div>
     <div id="loading-bar-bg"><div id="loading-bar-fill"></div></div>
-    <button id="loading-retry-btn" style="display:none;margin-top:16px;padding:10px 22px;border:none;border-radius:8px;background:#e89b2d;color:#1b120c;font-weight:700;font-size:15px;cursor:pointer;">RÃ‰ESSAYER LE CHARGEMENT</button>
+    <button id="loading-retry-btn" style="display:none;margin-top:16px;padding:10px 22px;border:none;border-radius:8px;background:#e89b2d;color:#1b120c;font-weight:700;font-size:15px;cursor:pointer;">RÉESSAYER LE CHARGEMENT</button>
   </div>
 
   <div id="rotate-hint">
@@ -158,7 +158,7 @@
       }
     })();
   </script>
-  <script src="Build/Build_Web.loader.js?v=0.2.37-fix1"></script>
+  <script src="Build/Build_Web.loader.js?v=0.2.38"></script>
   <script>
     (function () {
       var canvas = document.getElementById("unity-canvas");
@@ -225,7 +225,7 @@
 
       // Plafonne devicePixelRatio a 2.0 pour maintenir 60 FPS sans chauffer sur iPhone 16e Safari iOS
       var cappedDpr = Math.min(window.devicePixelRatio || 1, 2);
-      var baseVer = encodeURIComponent("0.2.37-fix1");
+      var baseVer = encodeURIComponent("0.2.38");
       var maxAutoRetries = 2;
 
       function launchUnity(attempt) {
@@ -245,7 +245,7 @@
           streamingAssetsUrl: "StreamingAssets",
           companyName: "Magikalus26",
           productName: "Atelier Menuiserie FPS",
-          productVersion: "0.2.37-fix1",
+          productVersion: "0.2.38",
           devicePixelRatio: cappedDpr,
           cacheControl: function () { return "no-store"; }
         };
