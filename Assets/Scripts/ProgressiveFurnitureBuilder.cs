@@ -1393,12 +1393,27 @@ namespace MenuiserieFPS
                 return false;
             }
 
-            // Verifie que la piece correspond exactement a l'etape active (piecePartId)!
+            // Verifie que la piece correspond a l'etape active OU a une etape soeur identique/compatible du meme plan
+            // (permet d'extraire plusieurs pieces vertes d'une meme planche et de les assembler sans blocage d'ordre!)
             string expectedId = GetExpectedPartIdForCurrentStep();
             if (!string.IsNullOrEmpty(expectedId) && !string.IsNullOrEmpty(piece.piecePartId) && piece.piecePartId != expectedId)
             {
-                rejectReason = $"Piece taillee pour une autre etape — taillez le bois selon les pointilles rouges ({step.Label})";
-                return false;
+                bool matchesSiblingStep = false;
+                if (ActiveBlueprint != null && piece.piecePartId.StartsWith(ActiveBlueprint.Id + "_step_"))
+                {
+                    string idxStr = piece.piecePartId.Substring((ActiveBlueprint.Id + "_step_").Length);
+                    if (int.TryParse(idxStr, out int pieceStepIdx) && pieceStepIdx >= 0 && pieceStepIdx < TotalSteps)
+                    {
+                        FurniturePartRequirement origStep = ActiveBlueprint.Parts[pieceStepIdx];
+                        if (origStep.Category == step.Category && origStep.RequiredSpecies == step.RequiredSpecies)
+                            matchesSiblingStep = true;
+                    }
+                }
+                if (!matchesSiblingStep)
+                {
+                    rejectReason = $"Piece taillee pour une autre etape — taillez le bois selon les pointilles rouges ({step.Label})";
+                    return false;
+                }
             }
 
             // Verifie la coherence des dimensions micro-voxels avec le fantome de l'etape (refuse les blocs non tailles!)

@@ -216,24 +216,49 @@ namespace MenuiserieFPS
                 Vector3 cutPt = tracer != null && tracer.HasActiveTrace ? tracer.TracePlanePoint : target.transform.position;
                 Vector3 cutNrm = tracer != null && tracer.HasActiveTrace ? tracer.TracePlaneNormal : target.transform.right;
 
-                GameObject offcutGo = SliceWoodAlongPlane(target.gameObject, cutPt, cutNrm, 0.42f, keepLargerOnSource: true);
+                VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(target.gameObject);
+                bool boardDone = true;
+                GameObject offcutGo = null;
 
-                // Piece principale = piece conforme pour l'etape du plan (isCraftedPiece = true, piecePartId exact!)
-                target.isWoodScrap = false;
-                target.MarkAsCraftedForCurrentStep();
-                LastCraftedOutput = target;
+                if (vwb != null)
+                {
+                    boardDone = VoxelToolProcessor.ApplyToolOperation(vwb, WorkshopToolType.ScieAMain, cutPt, cutNrm, out offcutGo);
+                    if (vwb.LastExtractedReadyPiece != null)
+                        LastCraftedOutput = vwb.LastExtractedReadyPiece;
+                    if (vwb.LastSpawnedScrapPiece != null)
+                        LastProducedScrap = vwb.LastSpawnedScrapPiece;
+                }
+                else
+                {
+                    offcutGo = SliceWoodAlongPlane(target.gameObject, cutPt, cutNrm, 0.42f, keepLargerOnSource: true);
+                }
+
+                if (boardDone)
+                {
+                    target.isWoodScrap = false;
+                    if (!target.isCraftedPiece) target.MarkAsCraftedForCurrentStep();
+                    if (LastCraftedOutput == null) LastCraftedOutput = target;
+                }
+                else if (vwb != null && vwb.LastExtractedReadyPiece != null)
+                {
+                    ManualWorkbenchSlot.Instance?.NotifyPieceExtracted(vwb.LastExtractedReadyPiece, vwb.RemainingPlannedPieceCount);
+                }
 
                 // Morceau en trop = vraie CHUTE DE BOIS physique reutilisable ou recyclable dans le bac a chutes!
-                if (offcutGo != null)
+                if (offcutGo != null && LastProducedScrap == null)
                 {
                     WoodCraftPiece scrapWcp = offcutGo.GetComponent<WoodCraftPiece>();
-                    if (scrapWcp != null)
+                    if (scrapWcp != null && !scrapWcp.isCraftedPiece)
                     {
-                        scrapWcp.isWoodScrap = true;
-                        scrapWcp.isCraftedPiece = false;
-                        scrapWcp.piecePartId = "";
-                        scrapWcp.gameObject.name = $"Chute_Bois_{WoodData.GetDisplayName(scrapWcp.Data != null ? scrapWcp.Data.species : WoodSpecies.Pin)}";
-                        LastProducedScrap = scrapWcp;
+                        VoxelWoodBlock subVwb = offcutGo.GetComponent<VoxelWoodBlock>();
+                        if (subVwb == null || !subVwb.HasTargetExcessMask)
+                        {
+                            scrapWcp.isWoodScrap = true;
+                            scrapWcp.isCraftedPiece = false;
+                            scrapWcp.piecePartId = "";
+                            scrapWcp.gameObject.name = $"Chute_Bois_{WoodData.GetDisplayName(scrapWcp.Data != null ? scrapWcp.Data.species : WoodSpecies.Pin)}";
+                            LastProducedScrap = scrapWcp;
+                        }
                     }
                 }
 

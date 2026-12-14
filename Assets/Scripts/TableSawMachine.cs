@@ -318,9 +318,44 @@ namespace MenuiserieFPS
                 ? bladeTriggerZone.bounds.center
                 : (sawBlade != null ? sawBlade.position + Vector3.up * 0.08f : piece.transform.position);
 
-            // VRAIE DECOUPE GEOMETRIQUE 3D UNIFIEE (WorkstationCameraFocus.SliceWoodAlongPlane)
+            // VRAIE DECOUPE GEOMETRIQUE 3D UNIFIEE (Calepinage multi-pieces VERT/ROUGE + protection sur-decoupe!)
             if (piece.Data == null || piece.Data.species != WoodSpecies.Verre)
             {
+                ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
+                if (prog != null && prog.IsGuidedActive && prog.CurrentStepRequirement.HasValue)
+                {
+                    VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(piece.gameObject);
+                    if (vwb != null)
+                    {
+                        piece.transform.position = new Vector3(cutCenter.x, Mathf.Max(cutCenter.y + 0.05f, transform.position.y + 0.90f), cutCenter.z);
+                        if (!vwb.HasMultiPieceLayout)
+                            UnifiedWoodworkingPipeline.ProjectActiveStepOntoWood(piece);
+
+                        var readyList = new List<WoodCraftPiece>(8);
+                        var scrapList = new List<WoodCraftPiece>(8);
+                        VoxelToolProcessor.ApplyAllMultiPieceCutsOnMachine(vwb, WorkshopToolType.ScieAMain, readyList, scrapList);
+
+                        var outAll = new List<WoodCraftPiece>(readyList.Count + scrapList.Count);
+                        for (int i = 0; i < readyList.Count; i++)
+                        {
+                            WoodCraftPiece rp = readyList[i];
+                            if (rp == null) continue;
+                            // Aligne proprement chaque piece verte extraite sur la sortie de la scie
+                            rp.transform.position = cutCenter + transform.right * ((i - (readyList.Count - 1) * 0.5f) * 0.14f) + Vector3.up * 0.06f;
+                            outAll.Add(rp);
+                        }
+                        for (int i = 0; i < scrapList.Count; i++)
+                            if (scrapList[i] != null) outAll.Add(scrapList[i]);
+
+                        DustExtractorMachine.NotifyMachiningWork(0.8f);
+                        QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
+                        if (_sawdustVfx != null) { _sawdustVfx.transform.position = cutCenter; _sawdustVfx.Play(); }
+                        AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, cutCenter, 0.80f);
+                        _alreadyCutPieces.Remove(piece);
+                        return outAll;
+                    }
+                }
+
                 float ang = WoodCuttingSettings.Instance != null ? WoodCuttingSettings.Instance.freeCutAngleDegrees : 0f;
                 Vector3 planePt = cutCenter;
                 Vector3 planeNrm = Quaternion.AngleAxis(ang, transform.up) * transform.right;

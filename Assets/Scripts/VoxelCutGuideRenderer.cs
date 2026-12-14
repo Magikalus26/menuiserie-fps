@@ -1,61 +1,179 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MenuiserieFPS
 {
     /// <summary>
     /// Phase sequentielle active du gabarit voxel sur une planche posee sur l'etabli ou une machine.
-    /// Evite de recouvrir toute la planche en rouge en separant la coupe longueur (Phase A)
-    /// de l'affinage epaisseur/largeur (Phase B).
     /// </summary>
     public enum VoxelGuidePhase
     {
         None = 0,
-        PhaseA_CutLength = 1,      // 1. Couper les bouts rouges (longueur X) — bois central naturel + cadre vert +0.005 m
-        PhaseB_RefineWidth = 2,    // 2. Affiner le cote (largeur Z) — liseré rouge lateral uniquement + volume vert visible
-        PhaseB_RefineThickness = 3,// 2. Affiner le dessus (epaisseur Y) — fin plan rouge superieur uniquement + volume vert visible
-        PhaseB_TurnCylinder = 4    // 2. Affiner/tourner les aretes — volume vert central bien visible
+        PhaseA_CutLength = 1,       // 1. Couper les bouts rouges / traits de separation (axe X)
+        PhaseB_RefineWidth = 2,     // 2. Deligner la bande rouge / separation (axe Z)
+        PhaseB_RefineThickness = 3, // 3. Affiner le dessus rouge (epaisseur Y)
+        PhaseB_TurnCylinder = 4     // 4. Tourner / affiner les aretes
     }
 
     /// <summary>
-    /// Afficheur sequentiel du gabarit micro-voxels sans Z-fighting (60 FPS iPhone 16e Safari iOS WebGL) :
-    /// - Reutilise un pool fixe de primitives (12 aretes cadre vert + 1 voile rouge de phase + 4 barres anneau rouge 8mm)
-    ///   et 3 materiaux partages GPU-instanced -> ZERO allocation GC par coupe / par frame!
-    /// - Phase A : affiche UNIQUEMENT les extremites en exces sur X en rouge (alpha 0.45) + anneau rouge vif (0.008 m),
-    ///   tandis que le bois central a garder reste 100 % naturel dans un cadre vert net (+0.005 m).
-    /// - Phase B : apres coupe des bouts, affiche UNIQUEMENT un fin plan/lisere rouge sur la face superieure (Y)
-    ///   ou laterale (Z), tout en laissant le volume interieur vert parfaitement visible dessous/a cote!
+    /// Afficheur unifie multi-pieces sans Z-fighting (60 FPS constants sur iPhone 16e Safari iOS WebGL) :
+    /// - 1 SEUL GameObject + 1 SEUL Mesh dynamique reutilise + 1 SEUL materiau partage GPU-instanced
+    ///   (`Mat_VoxelCutGuide_Unified` avec palette 4x1 RGBA32 Point) -> 1 seul Draw Call & ZERO GC!
+    /// - VERT (`RoleProtectedTarget`, contour +0.004 m + leger voile translucide) : affiche TOUTES les
+    ///   pieces utiles alignees cote a cote ou bout a bout dans la planche, strictement protegees.
+    /// - ROUGE VIF (1 voxel, `RoleKerfSeparator`) : fin trait de scie rouge separant chaque piece verte
+    ///   + anneau de coupe actif (0.008 m) indiquant la prochaine coupe a executer.
+    /// - ROUGE SEMI-TRANSPARENT (`alpha 0.45`, `RoleRemovableWaste`) : colore UNIQUEMENT les chutes
+    ///   inutilisables (bouts et bords a jeter) sans JAMAIS recouvrir ni masquer les pieces vertes!
     /// </summary>
     [DisallowMultipleComponent]
     public class VoxelCutGuideRenderer : MonoBehaviour
     {
-        private const float KeepFramePad   = 0.005f;  // +0.005 m autour du bois -> ZERO Z-fighting!
-        private const float KeepEdgeThick  = 0.0055f; // Epaisseur fine et nette du cadre vert (12 aretes)
-        private const float ExcessPad      = 0.0045f;
-        private const float RingThick      = 0.008f;  // Anneau/trait de coupe rouge vif 8 mm
-        private const float RingOutPad     = 0.0065f;
+        private const float GreenOutPad    = 0.0040f; // +0.004 m autour des pieces vertes -> ZERO Z-fighting!
+        private const float GreenTintPad   = 0.0032f; // Leger voile vert translucide sur le dessus des pieces
+        private const float GreenEdgeThick = 0.0052f; // Arete nette des contours verts
+        private const float WasteFacePad   = 0.0042f; // Decale les faces de chutes rouges hors du bois -> ZERO Z-fighting!
+        private const float KerfFacePad    = 0.0052f; // Trait de scie rouge 1 voxel bien detache entre pieces vertes
+        private const float RingThick      = 0.0080f; // Anneau/trait de coupe actif 8 mm
+        private const float RingOutPad     = 0.0068f;
+
+        // Centres UV sur la palette 4x1 RGBA32 (Point filtering)
+        private static readonly Vector2 UvGreenFrame  = new Vector2(0.125f, 0.5f); // Pixel 0 : Vert contour vif
+        private static readonly Vector2 UvGreenVolume = new Vector2(0.375f, 0.5f); // Pixel 1 : Vert translucide doux
+        private static readonly Vector2 UvRedWaste    = new Vector2(0.625f, 0.5f); // Pixel 2 : Rouge chute alpha 0.45
+        private static readonly Vector2 UvRedKerf     = new Vector2(0.875f, 0.5f); // Pixel 3 : Rouge vif trait/anneau
 
         public VoxelGuidePhase ActivePhase { get; private set; } = VoxelGuidePhase.None;
-        public bool IsGuideVisible => _rootGo != null && _rootGo.activeSelf;
+        public bool IsGuideVisible => _guideGo != null && _guideGo.activeSelf;
+        public int RenderedGreenPieceCount { get; private set; }
+        public int RenderedRedWasteQuadCount { get; private set; }
+        public int RenderedRedKerfQuadCount { get; private set; }
 
-        private GameObject _rootGo;
-        private readonly GameObject[] _greenFrameEdges = new GameObject[12];
-        private GameObject _excessPhaseRedGo;
-        private readonly GameObject[] _cutRingBars = new GameObject[4];
+        private GameObject _guideGo;
+        private MeshFilter _mf;
+        private MeshRenderer _mr;
+        private Mesh _guideMesh;
 
-        // Materiaux partages GPU-instanced (zero allocation par piece!)
-        private static Material s_greenFrameMat;
-        private static Material s_excessRedMat;
-        private static Material s_cutRingRedMat;
+        // 1 SEUL materiau partage GPU-instanced + palette 4x1 (ZERO allocation par piece / par frame!)
+        private static Material s_unifiedGuideMat;
+        private static Texture2D s_paletteTex;
+
+        // Buffers statiques pre-alloues (reutilises a chaque mise a jour -> ZERO GC!)
+        private static readonly List<Vector3> s_verts   = new List<Vector3>(2048);
+        private static readonly List<Vector3> s_normals = new List<Vector3>(2048);
+        private static readonly List<Vector2> s_uvs     = new List<Vector2>(2048);
+        private static readonly List<int>     s_tris    = new List<int>(3072);
+
+        private void OnDestroy()
+        {
+            if (_guideMesh != null)
+            {
+                Destroy(_guideMesh);
+                _guideMesh = null;
+            }
+        }
 
         public void HideGuide()
         {
             ActivePhase = VoxelGuidePhase.None;
-            if (_rootGo != null && _rootGo.activeSelf)
-                _rootGo.SetActive(false);
+            RenderedGreenPieceCount = 0;
+            RenderedRedWasteQuadCount = 0;
+            RenderedRedKerfQuadCount = 0;
+            if (_guideGo != null && _guideGo.activeSelf)
+                _guideGo.SetActive(false);
         }
 
         /// <summary>
-        /// Met a jour le rendu sequentiel (Phase A ou Phase B) a partir des bornes voxels reelles.
+        /// Rendu multi-pieces complet directement depuis la grille micro-voxels :
+        /// - Toutes les pieces utiles planifiees en VERT (+0.004 m, contours nets + leger voile vert)
+        /// - Tous les traits de separation (1 voxel) entre pieces vertes en ROUGE VIF
+        /// - Uniquement les chutes en trop (bouts/bords/sur-epaisseur) en ROUGE SEMI-TRANSPARENT (alpha 0.45)
+        /// - Anneau de coupe actif (8 mm) sur le prochain plan de coupe a executer.
+        /// </summary>
+        public void RenderMultiPieceLayout(
+            VoxelWoodBlock vwb,
+            VoxelGuidePhase phase,
+            List<PlannedBoardPiece> pieces,
+            byte[] roleMask,
+            Vector3 activeCutLocalPt,
+            Vector3 activeCutLocalNrm,
+            bool hasActiveCutPlane)
+        {
+            if (vwb == null || !vwb.IsInitialized || pieces == null || pieces.Count == 0 || roleMask == null)
+            {
+                HideGuide();
+                return;
+            }
+
+            if (!vwb.GetSolidBounds(out int aMinX, out int aMaxX, out int aMinY, out int aMaxY, out int aMinZ, out int aMaxZ))
+            {
+                HideGuide();
+                return;
+            }
+
+            EnsureUnifiedMeshObject();
+            if (_guideGo == null || _guideMesh == null) return;
+
+            s_verts.Clear();
+            s_normals.Clear();
+            s_uvs.Clear();
+            s_tris.Clear();
+
+            Vector3 origin = vwb.GridOriginLocal;
+            float vs = vwb.VoxelSize;
+
+            // 1. TOUTES LES PIECES UTILES EN VERT (contour +0.004 m + subtil voile translucide sur les faces)
+            int greenCount = 0;
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                PlannedBoardPiece p = pieces[i];
+                if (p.IsExtracted) continue;
+
+                // Verifie que la piece possede encore des voxels solides dans la grille actuelle
+                if (p.MaxX < aMinX || p.MinX > aMaxX || p.MaxZ < aMinZ || p.MinZ > aMaxZ)
+                    continue;
+
+                Vector3 c = BoxCenter(origin, vs, p.MinX, p.MaxX, p.MinY, p.MaxY, p.MinZ, p.MaxZ);
+                Vector3 sz = BoxSize(vs, p.MinX, p.MaxX, p.MinY, p.MaxY, p.MinZ, p.MaxZ);
+
+                // Voile vert translucide leger (+0.0032 m -> 0 Z-fighting, veinage bois toujours bien lisible!)
+                AppendBox(c, sz + Vector3.one * (GreenTintPad * 2f), UvGreenVolume);
+                // Cadre vert net 12 aretes (+0.004 m) delimitant chaque piece au millimetre pres
+                AppendWireframeBox(c, sz + Vector3.one * (GreenOutPad * 2f), GreenEdgeThick, UvGreenFrame);
+                greenCount++;
+            }
+
+            if (greenCount == 0)
+            {
+                HideGuide();
+                return;
+            }
+
+            // 2. UNIQUEMENT LES CHUTES ROUGES (alpha 0.45) & TRAITS DE SCIE 1 VOXEL (rouge vif)
+            //    Parcours exact des faces exposees des voxels rouges -> ZERO recouvrement sur les pieces vertes!
+            int wasteQuads = 0;
+            int kerfQuads = 0;
+            EmitExactRoleSurfaceQuads(vwb, roleMask, aMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ, ref wasteQuads, ref kerfQuads);
+
+            // 3. ANNEAU DE COUPE ACTIF (8 mm rouge vif) SUR LE PROCHAIN PLAN A SCIER / RABOTER
+            if (hasActiveCutPlane)
+            {
+                Vector3 fullCenter = BoxCenter(origin, vs, aMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
+                Vector3 fullSize = BoxSize(vs, aMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
+                AppendCutRing(fullCenter, fullSize, activeCutLocalPt, activeCutLocalNrm, UvRedKerf);
+            }
+
+            UploadGuideMesh();
+
+            ActivePhase = phase;
+            RenderedGreenPieceCount = greenCount;
+            RenderedRedWasteQuadCount = wasteQuads;
+            RenderedRedKerfQuadCount = kerfQuads;
+            _guideGo.SetActive(true);
+        }
+
+        /// <summary>
+        /// Methode de compatibilite pour un plan simple (ex. SetTargetCutPlaneMask en coupe unique).
         /// </summary>
         public void RenderSequentialPhase(
             VoxelGuidePhase phase,
@@ -72,93 +190,204 @@ namespace MenuiserieFPS
                 return;
             }
 
-            EnsurePooledObjects();
-            if (_rootGo == null) return;
+            EnsureUnifiedMeshObject();
+            if (_guideGo == null || _guideMesh == null) return;
 
-            ActivePhase = phase;
-            _rootGo.SetActive(true);
+            s_verts.Clear();
+            s_normals.Clear();
+            s_uvs.Clear();
+            s_tris.Clear();
 
-            // 1. CADRE VERT NET (+0.005 m) ENTOURANT LE VOLUME A GARDER (bois naturel 100 % visible a l'interieur!)
-            //    En Phase A : encadre toute la section centrale a garder sur X (avec la hauteur/largeur actuelles de la planche
-            //    pour qu'aucun voile rouge ne recouvre le dessus pendant la coupe en longueur!).
-            //    En Phase B : encadre exactement le volume cible final (kMin..kMax) bien visible sous le plan rouge!
-            Vector3 keepCenter, keepSize;
-            if (phase == VoxelGuidePhase.PhaseA_CutLength)
-            {
-                keepCenter = BoxCenter(gridOriginLocal, voxelSize, kMinX, kMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
-                keepSize = BoxSize(voxelSize, kMinX, kMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
-            }
-            else
-            {
-                keepCenter = BoxCenter(gridOriginLocal, voxelSize, kMinX, kMaxX, kMinY, kMaxY, kMinZ, kMaxZ);
-                keepSize = BoxSize(voxelSize, kMinX, kMaxX, kMinY, kMaxY, kMinZ, kMaxZ);
-            }
-            UpdateGreenWireframeBox(keepCenter, keepSize + Vector3.one * (KeepFramePad * 2f));
+            Vector3 keepCenter = BoxCenter(gridOriginLocal, voxelSize, kMinX, kMaxX, kMinY, kMaxY, kMinZ, kMaxZ);
+            Vector3 keepSize = BoxSize(voxelSize, kMinX, kMaxX, kMinY, kMaxY, kMinZ, kMaxZ);
+            AppendBox(keepCenter, keepSize + Vector3.one * (GreenTintPad * 2f), UvGreenVolume);
+            AppendWireframeBox(keepCenter, keepSize + Vector3.one * (GreenOutPad * 2f), GreenEdgeThick, UvGreenFrame);
 
-            // 2. ZONE ROUGE SEMI-TRANSPARENTE (alpha 0.45) : STRICTEMENT LIMITEE A LA PHASE ACTIVE!
-            bool showRedBox = false;
-            Vector3 redCenter = Vector3.zero;
-            Vector3 redSize = Vector3.zero;
-
+            int wasteQuads = 0;
             if (phase == VoxelGuidePhase.PhaseA_CutLength && aMaxX > kMaxX)
             {
-                // Phase A : UNIQUEMENT les bouts en exces sur X (kMaxX+1 .. aMaxX) — ZERO rouge sur le milieu/dessus!
-                int eMinX = kMaxX + 1;
-                redCenter = BoxCenter(gridOriginLocal, voxelSize, eMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
-                redSize = BoxSize(voxelSize, eMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ) + Vector3.one * (ExcessPad * 2f);
-                showRedBox = true;
+                Vector3 rc = BoxCenter(gridOriginLocal, voxelSize, kMaxX + 1, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
+                Vector3 rs = BoxSize(voxelSize, kMaxX + 1, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ) + Vector3.one * (WasteFacePad * 2f);
+                AppendBox(rc, rs, UvRedWaste);
+                wasteQuads = 6;
             }
             else if (phase == VoxelGuidePhase.PhaseB_RefineWidth && (aMinZ < kMinZ || aMaxZ > kMaxZ))
             {
-                // Phase B (Largeur Z) : UNIQUEMENT la fine bande laterale en exces sur Z (arriere -Z ou +Z)
-                // en gardant le volume vert parfaitement visible a l'avant face au joueur!
                 int eMinZ = aMinZ < kMinZ ? aMinZ : (kMaxZ + 1);
                 int eMaxZ = aMinZ < kMinZ ? (kMinZ - 1) : aMaxZ;
-                redCenter = BoxCenter(gridOriginLocal, voxelSize, aMinX, aMaxX, aMinY, aMaxY, eMinZ, eMaxZ);
-                redSize = BoxSize(voxelSize, aMinX, aMaxX, aMinY, aMaxY, eMinZ, eMaxZ) + Vector3.one * (ExcessPad * 2f);
-                showRedBox = true;
+                Vector3 rc = BoxCenter(gridOriginLocal, voxelSize, aMinX, aMaxX, aMinY, aMaxY, eMinZ, eMaxZ);
+                Vector3 rs = BoxSize(voxelSize, aMinX, aMaxX, aMinY, aMaxY, eMinZ, eMaxZ) + Vector3.one * (WasteFacePad * 2f);
+                AppendBox(rc, rs, UvRedWaste);
+                wasteQuads = 6;
             }
             else if (phase == VoxelGuidePhase.PhaseB_RefineThickness && aMaxY > kMaxY)
             {
-                // Phase B (Epaisseur Y) : UNIQUEMENT un fin plan/tranche rouge sur la face superieure (kMaxY+1 .. aMaxY)!
-                // Le volume vert en dessous reste 100 % degage et lisible!
-                int eMinY = kMaxY + 1;
-                redCenter = BoxCenter(gridOriginLocal, voxelSize, aMinX, aMaxX, eMinY, aMaxY, aMinZ, aMaxZ);
-                Vector3 rawSlab = BoxSize(voxelSize, aMinX, aMaxX, eMinY, aMaxY, aMinZ, aMaxZ);
-                redSize = new Vector3(
-                    rawSlab.x + ExcessPad * 2f,
-                    Mathf.Min(rawSlab.y + 0.004f, voxelSize * 1.4f),
-                    rawSlab.z + ExcessPad * 2f);
-                // Plaque le fin plan rouge au sommet de la couche a raboter
-                float topY = gridOriginLocal.y + (aMaxY + 1) * voxelSize + 0.004f;
-                redCenter.y = topY - redSize.y * 0.5f;
-                showRedBox = true;
-            }
-            else if (phase == VoxelGuidePhase.PhaseB_TurnCylinder)
-            {
-                // Phase B (Tournage cylindrique) : fin liseré rouge sur la face superieure uniquement (sans masquer le cadre vert!)
-                redCenter = BoxCenter(gridOriginLocal, voxelSize, aMinX, aMaxX, aMaxY, aMaxY, aMinZ, aMaxZ);
-                redCenter.y = gridOriginLocal.y + (aMaxY + 1) * voxelSize + 0.005f;
-                Vector3 span = BoxSize(voxelSize, aMinX, aMaxX, aMaxY, aMaxY, aMinZ, aMaxZ);
-                redSize = new Vector3(span.x + 0.006f, 0.006f, span.z + 0.006f);
-                showRedBox = true;
+                Vector3 rc = BoxCenter(gridOriginLocal, voxelSize, aMinX, aMaxX, kMaxY + 1, aMaxY, aMinZ, aMaxZ);
+                Vector3 rs = BoxSize(voxelSize, aMinX, aMaxX, kMaxY + 1, aMaxY, aMinZ, aMaxZ) + Vector3.one * (WasteFacePad * 2f);
+                AppendBox(rc, rs, UvRedWaste);
+                wasteQuads = 6;
             }
 
-            if (_excessPhaseRedGo != null)
+            Vector3 fullCenter = BoxCenter(gridOriginLocal, voxelSize, aMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
+            Vector3 fullSize = BoxSize(voxelSize, aMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
+            AppendCutRing(fullCenter, fullSize, cutLocalPt, cutLocalNrm, UvRedKerf);
+
+            UploadGuideMesh();
+
+            ActivePhase = phase;
+            RenderedGreenPieceCount = 1;
+            RenderedRedWasteQuadCount = wasteQuads;
+            RenderedRedKerfQuadCount = 4;
+            _guideGo.SetActive(true);
+        }
+
+        /// <summary>
+        /// Emet uniquement les faces externes exposees des voxels rouges (RoleRemovableWaste et RoleKerfSeparator),
+        /// fusionnees par rangees le long de X pour minimiser le nombre de triangles (60 FPS mobile) tout en
+        /// garantissant qu'AUCUNE face rouge ne recouvre un voxel vert!
+        /// </summary>
+        private static void EmitExactRoleSurfaceQuads(
+            VoxelWoodBlock vwb, byte[] roleMask,
+            int minX, int maxX, int minY, int maxY, int minZ, int maxZ,
+            ref int wasteQuads, ref int kerfQuads)
+        {
+            int sx = vwb.SizeX, sy = vwb.SizeY, sz = vwb.SizeZ;
+            Vector3 origin = vwb.GridOriginLocal;
+            float vs = vwb.VoxelSize;
+
+            // Pour chaque face exterieure (+Y, -Y, +Z, -Z, +X, -X), fusionne les runs contigus de meme role!
+            // 1) Faces +Y et -Y (fusionnees le long de X -> super compact pour la vue de dessus!)
+            for (int z = minZ; z <= maxZ; z++)
+            for (int y = minY; y <= maxY; y++)
             {
-                _excessPhaseRedGo.SetActive(showRedBox);
-                if (showRedBox)
+                int row = (z * sy + y) * sx;
+                for (int dirSign = -1; dirSign <= 1; dirSign += 2)
                 {
-                    _excessPhaseRedGo.transform.localPosition = redCenter;
-                    _excessPhaseRedGo.transform.localRotation = Quaternion.identity;
-                    _excessPhaseRedGo.transform.localScale = redSize;
+                    int ny = y + dirSign;
+                    int x = minX;
+                    while (x <= maxX)
+                    {
+                        byte role = GetExposedRole(vwb, roleMask, sx, sy, sz, row + x, x, ny, z);
+                        if (role < MultiPieceBoardLayout.RoleKerfSeparator) { x++; continue; }
+
+                        int runStart = x;
+                        x++;
+                        while (x <= maxX && GetExposedRole(vwb, roleMask, sx, sy, sz, row + x, x, ny, z) == role)
+                            x++;
+
+                        bool isKerf = (role == MultiPieceBoardLayout.RoleKerfSeparator);
+                        float pad = isKerf ? KerfFacePad : WasteFacePad;
+                        float fy = origin.y + (dirSign > 0 ? (y + 1) * vs + pad : y * vs - pad);
+                        float x0 = origin.x + runStart * vs;
+                        float x1 = origin.x + x * vs;
+                        float z0 = origin.z + z * vs;
+                        float z1 = origin.z + (z + 1) * vs;
+
+                        Vector2 uv = isKerf ? UvRedKerf : UvRedWaste;
+                        if (dirSign > 0)
+                            AppendQuad(new Vector3(x0, fy, z0), new Vector3(x0, fy, z1), new Vector3(x1, fy, z1), new Vector3(x1, fy, z0), Vector3.up, uv);
+                        else
+                            AppendQuad(new Vector3(x0, fy, z0), new Vector3(x1, fy, z0), new Vector3(x1, fy, z1), new Vector3(x0, fy, z1), Vector3.down, uv);
+
+                        if (isKerf) kerfQuads++; else wasteQuads++;
+                    }
                 }
             }
 
-            // 3. ANNEAU / LISERE DE COUPE ROUGE VIF EPAIS (0.008 m) SUR LE PLAN EXACT DE LA PHASE ACTIVE!
-            Vector3 fullCenter = BoxCenter(gridOriginLocal, voxelSize, aMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
-            Vector3 fullSize = BoxSize(voxelSize, aMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ);
+            // 2) Faces +Z et -Z (fusionnees le long de X)
+            for (int z = minZ; z <= maxZ; z++)
+            for (int y = minY; y <= maxY; y++)
+            {
+                int row = (z * sy + y) * sx;
+                for (int dirSign = -1; dirSign <= 1; dirSign += 2)
+                {
+                    int nz = z + dirSign;
+                    int x = minX;
+                    while (x <= maxX)
+                    {
+                        byte role = GetExposedRole(vwb, roleMask, sx, sy, sz, row + x, x, y, nz);
+                        if (role < MultiPieceBoardLayout.RoleKerfSeparator) { x++; continue; }
 
+                        int runStart = x;
+                        x++;
+                        while (x <= maxX && GetExposedRole(vwb, roleMask, sx, sy, sz, row + x, x, y, nz) == role)
+                            x++;
+
+                        bool isKerf = (role == MultiPieceBoardLayout.RoleKerfSeparator);
+                        float pad = isKerf ? KerfFacePad : WasteFacePad;
+                        float fz = origin.z + (dirSign > 0 ? (z + 1) * vs + pad : z * vs - pad);
+                        float x0 = origin.x + runStart * vs;
+                        float x1 = origin.x + x * vs;
+                        float y0 = origin.y + y * vs;
+                        float y1 = origin.y + (y + 1) * vs;
+
+                        Vector2 uv = isKerf ? UvRedKerf : UvRedWaste;
+                        if (dirSign > 0)
+                            AppendQuad(new Vector3(x0, y0, fz), new Vector3(x1, y0, fz), new Vector3(x1, y1, fz), new Vector3(x0, y1, fz), Vector3.forward, uv);
+                        else
+                            AppendQuad(new Vector3(x0, y0, fz), new Vector3(x0, y1, fz), new Vector3(x1, y1, fz), new Vector3(x1, y0, fz), Vector3.back, uv);
+
+                        if (isKerf) kerfQuads++; else wasteQuads++;
+                    }
+                }
+            }
+
+            // 3) Faces +X et -X (fusionnees le long de Z)
+            for (int x = minX; x <= maxX; x++)
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int dirSign = -1; dirSign <= 1; dirSign += 2)
+                {
+                    int nx = x + dirSign;
+                    int z = minZ;
+                    while (z <= maxZ)
+                    {
+                        int idx = (z * sy + y) * sx + x;
+                        byte role = GetExposedRole(vwb, roleMask, sx, sy, sz, idx, nx, y, z);
+                        if (role < MultiPieceBoardLayout.RoleKerfSeparator) { z++; continue; }
+
+                        int runStart = z;
+                        z++;
+                        while (z <= maxZ && GetExposedRole(vwb, roleMask, sx, sy, sz, (z * sy + y) * sx + x, nx, y, z) == role)
+                            z++;
+
+                        bool isKerf = (role == MultiPieceBoardLayout.RoleKerfSeparator);
+                        float pad = isKerf ? KerfFacePad : WasteFacePad;
+                        float fx = origin.x + (dirSign > 0 ? (x + 1) * vs + pad : x * vs - pad);
+                        float y0 = origin.y + y * vs;
+                        float y1 = origin.y + (y + 1) * vs;
+                        float z0 = origin.z + runStart * vs;
+                        float z1 = origin.z + z * vs;
+
+                        Vector2 uv = isKerf ? UvRedKerf : UvRedWaste;
+                        if (dirSign > 0)
+                            AppendQuad(new Vector3(fx, y0, z0), new Vector3(fx, y1, z0), new Vector3(fx, y1, z1), new Vector3(fx, y0, z1), Vector3.right, uv);
+                        else
+                            AppendQuad(new Vector3(fx, y0, z0), new Vector3(fx, y0, z1), new Vector3(fx, y1, z1), new Vector3(fx, y1, z0), Vector3.left, uv);
+
+                        if (isKerf) kerfQuads++; else wasteQuads++;
+                    }
+                }
+            }
+        }
+
+        private static byte GetExposedRole(VoxelWoodBlock vwb, byte[] roleMask, int sx, int sy, int sz, int idx, int nx, int ny, int nz)
+        {
+            if (!vwb.IsVoxelSolidAtIndex(idx)) return 0;
+            byte role = roleMask[idx];
+            if (role < MultiPieceBoardLayout.RoleKerfSeparator) return 0;
+
+            // La face est exposee si le voisin est hors grille ou vide (non solide)
+            if ((uint)nx < (uint)sx && (uint)ny < (uint)sy && (uint)nz < (uint)sz)
+            {
+                int nIdx = (nz * sy + ny) * sx + nx;
+                if (vwb.IsVoxelSolidAtIndex(nIdx)) return 0;
+            }
+            return role;
+        }
+
+        private static void AppendCutRing(Vector3 fullCenter, Vector3 fullSize, Vector3 cutLocalPt, Vector3 cutLocalNrm, Vector2 uv)
+        {
             Vector3 nrm = cutLocalNrm.sqrMagnitude > 0.001f ? cutLocalNrm.normalized : Vector3.right;
             Vector3 refUp = Mathf.Abs(nrm.y) < 0.85f ? Vector3.up : Vector3.forward;
             Vector3 uAxis = Vector3.Cross(refUp, nrm).normalized;
@@ -173,117 +402,159 @@ namespace MenuiserieFPS
             float halfV = spanV * 0.5f + RingOutPad;
 
             Quaternion ringRot = Quaternion.LookRotation(uAxis, vAxis);
-            SetCutRingBar(0, ringCenter + vAxis * halfV, ringRot, new Vector3(RingThick, RingThick, spanU + RingOutPad * 2f + RingThick));
-            SetCutRingBar(1, ringCenter - vAxis * halfV, ringRot, new Vector3(RingThick, RingThick, spanU + RingOutPad * 2f + RingThick));
-            SetCutRingBar(2, ringCenter + uAxis * halfU, ringRot, new Vector3(RingThick, spanV + RingOutPad * 2f + RingThick, RingThick));
-            SetCutRingBar(3, ringCenter - uAxis * halfU, ringRot, new Vector3(RingThick, spanV + RingOutPad * 2f + RingThick, RingThick));
+            AppendOrientedBox(ringCenter + vAxis * halfV, ringRot, new Vector3(RingThick, RingThick, spanU + RingOutPad * 2f + RingThick), uv);
+            AppendOrientedBox(ringCenter - vAxis * halfV, ringRot, new Vector3(RingThick, RingThick, spanU + RingOutPad * 2f + RingThick), uv);
+            AppendOrientedBox(ringCenter + uAxis * halfU, ringRot, new Vector3(RingThick, spanV + RingOutPad * 2f + RingThick, RingThick), uv);
+            AppendOrientedBox(ringCenter - uAxis * halfU, ringRot, new Vector3(RingThick, spanV + RingOutPad * 2f + RingThick, RingThick), uv);
         }
 
-        private void UpdateGreenWireframeBox(Vector3 c, Vector3 sz)
+        private static void AppendWireframeBox(Vector3 c, Vector3 sz, float t, Vector2 uv)
         {
             float hx = sz.x * 0.5f;
             float hy = sz.y * 0.5f;
             float hz = sz.z * 0.5f;
-            float t = KeepEdgeThick;
 
             // 4 aretes le long de X
-            SetGreenEdge(0, c + new Vector3(0f, -hy, -hz), new Vector3(sz.x + t, t, t));
-            SetGreenEdge(1, c + new Vector3(0f,  hy, -hz), new Vector3(sz.x + t, t, t));
-            SetGreenEdge(2, c + new Vector3(0f, -hy,  hz), new Vector3(sz.x + t, t, t));
-            SetGreenEdge(3, c + new Vector3(0f,  hy,  hz), new Vector3(sz.x + t, t, t));
+            AppendBox(c + new Vector3(0f, -hy, -hz), new Vector3(sz.x + t, t, t), uv);
+            AppendBox(c + new Vector3(0f,  hy, -hz), new Vector3(sz.x + t, t, t), uv);
+            AppendBox(c + new Vector3(0f, -hy,  hz), new Vector3(sz.x + t, t, t), uv);
+            AppendBox(c + new Vector3(0f,  hy,  hz), new Vector3(sz.x + t, t, t), uv);
 
             // 4 aretes le long de Y
-            SetGreenEdge(4, c + new Vector3(-hx, 0f, -hz), new Vector3(t, sz.y + t, t));
-            SetGreenEdge(5, c + new Vector3( hx, 0f, -hz), new Vector3(t, sz.y + t, t));
-            SetGreenEdge(6, c + new Vector3(-hx, 0f,  hz), new Vector3(t, sz.y + t, t));
-            SetGreenEdge(7, c + new Vector3( hx, 0f,  hz), new Vector3(t, sz.y + t, t));
+            AppendBox(c + new Vector3(-hx, 0f, -hz), new Vector3(t, sz.y + t, t), uv);
+            AppendBox(c + new Vector3( hx, 0f, -hz), new Vector3(t, sz.y + t, t), uv);
+            AppendBox(c + new Vector3(-hx, 0f,  hz), new Vector3(t, sz.y + t, t), uv);
+            AppendBox(c + new Vector3( hx, 0f,  hz), new Vector3(t, sz.y + t, t), uv);
 
             // 4 aretes le long de Z
-            SetGreenEdge(8,  c + new Vector3(-hx, -hy, 0f), new Vector3(t, t, sz.z + t));
-            SetGreenEdge(9,  c + new Vector3( hx, -hy, 0f), new Vector3(t, t, sz.z + t));
-            SetGreenEdge(10, c + new Vector3(-hx,  hy, 0f), new Vector3(t, t, sz.z + t));
-            SetGreenEdge(11, c + new Vector3( hx,  hy, 0f), new Vector3(t, t, sz.z + t));
+            AppendBox(c + new Vector3(-hx, -hy, 0f), new Vector3(t, t, sz.z + t), uv);
+            AppendBox(c + new Vector3( hx, -hy, 0f), new Vector3(t, t, sz.z + t), uv);
+            AppendBox(c + new Vector3(-hx,  hy, 0f), new Vector3(t, t, sz.z + t), uv);
+            AppendBox(c + new Vector3( hx,  hy, 0f), new Vector3(t, t, sz.z + t), uv);
         }
 
-        private void SetGreenEdge(int i, Vector3 localPos, Vector3 localScale)
+        private static void AppendBox(Vector3 c, Vector3 sz, Vector2 uv)
         {
-            GameObject go = _greenFrameEdges[i];
-            if (go == null) return;
-            go.SetActive(true);
-            go.transform.localPosition = localPos;
-            go.transform.localRotation = Quaternion.identity;
-            go.transform.localScale = localScale;
+            float hx = sz.x * 0.5f, hy = sz.y * 0.5f, hz = sz.z * 0.5f;
+            Vector3 p000 = new Vector3(c.x - hx, c.y - hy, c.z - hz);
+            Vector3 p100 = new Vector3(c.x + hx, c.y - hy, c.z - hz);
+            Vector3 p110 = new Vector3(c.x + hx, c.y + hy, c.z - hz);
+            Vector3 p010 = new Vector3(c.x - hx, c.y + hy, c.z - hz);
+            Vector3 p001 = new Vector3(c.x - hx, c.y - hy, c.z + hz);
+            Vector3 p101 = new Vector3(c.x + hx, c.y - hy, c.z + hz);
+            Vector3 p111 = new Vector3(c.x + hx, c.y + hy, c.z + hz);
+            Vector3 p011 = new Vector3(c.x - hx, c.y + hy, c.z + hz);
+
+            AppendQuad(p010, p011, p111, p110, Vector3.up, uv);
+            AppendQuad(p000, p100, p101, p001, Vector3.down, uv);
+            AppendQuad(p001, p101, p111, p011, Vector3.forward, uv);
+            AppendQuad(p000, p010, p110, p100, Vector3.back, uv);
+            AppendQuad(p100, p110, p111, p101, Vector3.right, uv);
+            AppendQuad(p000, p001, p011, p010, Vector3.left, uv);
         }
 
-        private void SetCutRingBar(int i, Vector3 localPos, Quaternion localRot, Vector3 localScale)
+        private static void AppendOrientedBox(Vector3 c, Quaternion rot, Vector3 sz, Vector2 uv)
         {
-            GameObject go = _cutRingBars[i];
-            if (go == null) return;
-            go.SetActive(true);
-            go.transform.localPosition = localPos;
-            go.transform.localRotation = localRot;
-            go.transform.localScale = localScale;
+            Vector3 rx = rot * Vector3.right;
+            Vector3 ry = rot * Vector3.up;
+            Vector3 rz = rot * Vector3.forward;
+            Vector3 ex = rx * (sz.x * 0.5f);
+            Vector3 ey = ry * (sz.y * 0.5f);
+            Vector3 ez = rz * (sz.z * 0.5f);
+
+            Vector3 p000 = c - ex - ey - ez;
+            Vector3 p100 = c + ex - ey - ez;
+            Vector3 p110 = c + ex + ey - ez;
+            Vector3 p010 = c - ex + ey - ez;
+            Vector3 p001 = c - ex - ey + ez;
+            Vector3 p101 = c + ex - ey + ez;
+            Vector3 p111 = c + ex + ey + ez;
+            Vector3 p011 = c - ex + ey + ez;
+
+            AppendQuad(p010, p011, p111, p110,  ry, uv);
+            AppendQuad(p000, p100, p101, p001, -ry, uv);
+            AppendQuad(p001, p101, p111, p011,  rz, uv);
+            AppendQuad(p000, p010, p110, p100, -rz, uv);
+            AppendQuad(p100, p110, p111, p101,  rx, uv);
+            AppendQuad(p000, p001, p011, p010, -rx, uv);
         }
 
-        private void EnsurePooledObjects()
+        private static void AppendQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 nrm, Vector2 uv)
         {
-            if (_rootGo != null) return;
-            EnsureSharedMaterials();
-
-            _rootGo = new GameObject("VoxelCutGuide_Sequential");
-            _rootGo.transform.SetParent(transform, false);
-
-            for (int i = 0; i < 12; i++)
-                _greenFrameEdges[i] = CreateVisualBar($"KeepGreenEdge_{i}", _rootGo.transform, s_greenFrameMat);
-
-            _excessPhaseRedGo = CreateVisualBar("PhaseExcess_Red45", _rootGo.transform, s_excessRedMat);
-
-            for (int i = 0; i < 4; i++)
-                _cutRingBars[i] = CreateVisualBar($"CutRing_BrightRed_{i}", _rootGo.transform, s_cutRingRedMat);
-
-            _rootGo.SetActive(false);
+            int v0 = s_verts.Count;
+            s_verts.Add(a); s_verts.Add(b); s_verts.Add(c); s_verts.Add(d);
+            s_normals.Add(nrm); s_normals.Add(nrm); s_normals.Add(nrm); s_normals.Add(nrm);
+            s_uvs.Add(uv); s_uvs.Add(uv); s_uvs.Add(uv); s_uvs.Add(uv);
+            s_tris.Add(v0); s_tris.Add(v0 + 1); s_tris.Add(v0 + 2);
+            s_tris.Add(v0); s_tris.Add(v0 + 2); s_tris.Add(v0 + 3);
         }
 
-        private static GameObject CreateVisualBar(string name, Transform parent, Material mat)
+        private void UploadGuideMesh()
         {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            Destroy(go.GetComponent<Collider>());
-            go.transform.SetParent(parent, false);
-            Renderer r = go.GetComponent<Renderer>();
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-            r.sharedMaterial = mat;
-            return go;
+            _guideMesh.Clear();
+            _guideMesh.SetVertices(s_verts);
+            _guideMesh.SetNormals(s_normals);
+            _guideMesh.SetUVs(0, s_uvs);
+            _guideMesh.SetTriangles(s_tris, 0, calculateBounds: true);
         }
 
-        private static void EnsureSharedMaterials()
+        private void EnsureUnifiedMeshObject()
         {
+            if (_guideGo != null) return;
+            EnsureSharedUnifiedMaterial();
+
+            _guideGo = new GameObject("VoxelCutGuide_UnifiedMesh");
+            _guideGo.transform.SetParent(transform, false);
+            _guideGo.transform.localPosition = Vector3.zero;
+            _guideGo.transform.localRotation = Quaternion.identity;
+            _guideGo.transform.localScale = Vector3.one;
+
+            _mf = _guideGo.AddComponent<MeshFilter>();
+            _mr = _guideGo.AddComponent<MeshRenderer>();
+            _mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _mr.receiveShadows = false;
+            _mr.sharedMaterial = s_unifiedGuideMat;
+
+            _guideMesh = new Mesh { name = $"VoxelGuideMesh_{gameObject.name}" };
+            _guideMesh.MarkDynamic();
+            _mf.sharedMesh = _guideMesh;
+
+            _guideGo.SetActive(false);
+        }
+
+        private static void EnsureSharedUnifiedMaterial()
+        {
+            if (s_unifiedGuideMat != null && s_paletteTex != null) return;
+
+            // Palette 4x1 RGBA32 Point : 1 seul materiau partage pour VERT vif, VERT doux, ROUGE chute 0.45 et ROUGE kerf!
+            s_paletteTex = new Texture2D(4, 1, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "Tex_VoxelCutGuide_Palette4x1",
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            s_paletteTex.SetPixels(new Color[]
+            {
+                new Color(0.10f, 0.96f, 0.34f, 0.95f), // Pixel 0 : Contour VERT vif (+0.004 m)
+                new Color(0.14f, 0.94f, 0.38f, 0.24f), // Pixel 1 : Voile VERT translucide doux
+                new Color(1.00f, 0.12f, 0.10f, 0.45f), // Pixel 2 : Chutes ROUGES semi-transparentes (alpha 0.45)
+                new Color(1.00f, 0.04f, 0.04f, 0.96f)  // Pixel 3 : Trait de scie 1 voxel & anneau ROUGE VIF
+            });
+            s_paletteTex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+
             Shader haloSh = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
-            if (s_greenFrameMat == null)
+            s_unifiedGuideMat = new Material(haloSh)
             {
-                s_greenFrameMat = new Material(haloSh) { name = "Mat_VoxelFrame_GreenCrisp", enableInstancing = true };
-                s_greenFrameMat.SetColor("_BaseColor", new Color(0.12f, 0.96f, 0.36f, 0.94f));
-                s_greenFrameMat.SetFloat("_PulseSpeed", 0.0f);
-                s_greenFrameMat.SetFloat("_RimPower", 0.15f);
-                s_greenFrameMat.renderQueue = 3018;
-            }
-            if (s_excessRedMat == null)
-            {
-                s_excessRedMat = new Material(haloSh) { name = "Mat_VoxelPhaseExcess_Red45", enableInstancing = true };
-                s_excessRedMat.SetColor("_BaseColor", new Color(1.00f, 0.12f, 0.10f, 0.45f));
-                s_excessRedMat.SetFloat("_PulseSpeed", 2.0f);
-                s_excessRedMat.SetFloat("_RimPower", 0.8f);
-                s_excessRedMat.renderQueue = 3012;
-            }
-            if (s_cutRingRedMat == null)
-            {
-                s_cutRingRedMat = new Material(haloSh) { name = "Mat_VoxelPhaseRing_BrightRed", enableInstancing = true };
-                s_cutRingRedMat.SetColor("_BaseColor", new Color(1.00f, 0.05f, 0.05f, 0.98f));
-                s_cutRingRedMat.SetFloat("_PulseSpeed", 0.0f);
-                s_cutRingRedMat.SetFloat("_RimPower", 0.15f);
-                s_cutRingRedMat.renderQueue = 3022;
-            }
+                name = "Mat_VoxelCutGuide_Unified",
+                enableInstancing = true
+            };
+            s_unifiedGuideMat.SetTexture("_BaseMap", s_paletteTex);
+            // Avec PulseSpeed=0 et RimPower=0 dans BlueprintHaloMobile :
+            // rim = 1.0, pulse = 0.78 -> _BaseColor.a = 1.28 donne alpha exactement egal a texCol.a (0.45 pour rouge!)
+            s_unifiedGuideMat.SetColor("_BaseColor", new Color(1.0f, 1.0f, 1.0f, 1.282f));
+            s_unifiedGuideMat.SetFloat("_PulseSpeed", 0.0f);
+            s_unifiedGuideMat.SetFloat("_RimPower", 0.0f);
+            s_unifiedGuideMat.renderQueue = 3018;
         }
 
         private static Vector3 BoxCenter(Vector3 origin, float vs, int minX, int maxX, int minY, int maxY, int minZ, int maxZ)

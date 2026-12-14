@@ -28,6 +28,10 @@ namespace MenuiserieFPS
         public bool IsDemoGhostVisible => _demoGhostGo != null && _demoGhostGo.activeSelf;
         public int SyncedStepIndex { get; private set; } = -1;
         public string ActiveDemoToolHint { get; private set; } = "";
+        public string LastExtractedBannerMessage { get; private set; } = "";
+
+        private WoodCraftPiece _lastExtractedReadyPiece;
+        private int _remainingGreenPiecesOnBoard;
 
         private GameObject _demoGhostGo;
         private MeshFilter _demoGhostMf;
@@ -115,14 +119,29 @@ namespace MenuiserieFPS
             return VoxelToolProcessor.ApplyTool(heldTool, piece, player, justPressed, dt);
         }
 
+        public void NotifyPieceExtracted(WoodCraftPiece extractedPiece, int remainingGreenOnBoard)
+        {
+            _lastExtractedReadyPiece = extractedPiece;
+            _remainingGreenPiecesOnBoard = Mathf.Max(0, remainingGreenOnBoard);
+            LastExtractedBannerMessage = "PIÈCE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER";
+            SyncToActiveBlueprintStep();
+        }
+
         /// <summary>
         /// Appele automatiquement des que le joueur saisit n'importe quelle piece en main (E / PRENDRE ou GrabRigidbody).
         /// </summary>
         public void NotifyPiecePickedUp(WoodCraftPiece piece)
         {
             if (piece == null) return;
+            if (_lastExtractedReadyPiece == piece)
+            {
+                _lastExtractedReadyPiece = null;
+                LastExtractedBannerMessage = "";
+            }
             if (CurrentWorkpiece == piece || (_bench != null && _bench.MountedWood == piece))
                 ReleaseSlot(piece);
+            else
+                SyncToActiveBlueprintStep();
         }
 
         /// <summary>
@@ -184,16 +203,48 @@ namespace MenuiserieFPS
                 return;
             }
 
+            // Si une piece verte vient d'etre extraite (ou est deja prete sur l'etabli), affiche le message vert!
+            WoodCraftPiece readyOnBench = (_lastExtractedReadyPiece != null && !_lastExtractedReadyPiece.isHeld && !_lastExtractedReadyPiece.IsSnapped)
+                ? _lastExtractedReadyPiece
+                : (_bench != null ? _bench.FindExtractedReadyPieceOnBench() : null);
+
+            if (readyOnBench != null && (CurrentWorkpiece == null || CurrentWorkpiece == readyOnBench || !string.IsNullOrEmpty(LastExtractedBannerMessage)))
+            {
+                if (CurrentWorkpiece == null || CurrentWorkpiece == readyOnBench)
+                    HideDemoVisuals();
+                else
+                {
+                    if (_demoGhostGo != null && _demoGhostGo.activeSelf) _demoGhostGo.SetActive(false);
+                    HideDemoDashes();
+                }
+
+                VoxelWoodBlock remVwb = (CurrentWorkpiece != null && CurrentWorkpiece != readyOnBench)
+                    ? CurrentWorkpiece.GetComponent<VoxelWoodBlock>()
+                    : null;
+                int remGreen = remVwb != null ? remVwb.RemainingPlannedPieceCount : _remainingGreenPiecesOnBoard;
+
+                ActiveDemoToolHint = "PIÈCE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER";
+                if (_demoToolCueLabel != null)
+                {
+                    _demoToolCueLabel.gameObject.SetActive(true);
+                    _demoToolCueLabel.color = new Color(0.16f, 0.94f, 0.38f);
+                    _demoToolCueLabel.text = remGreen > 0
+                        ? $"PIÈCE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER\n({remGreen} PIECE(S) VERTE(S) RESTE(NT) SUR LA PLANCHE)"
+                        : "PIÈCE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER";
+                }
+                return;
+            }
+
             // Si la piece posee sur l'etabli manuel est DEJA taillee -> masque le fantome pour laisser la piece bien visible!
             if (CurrentWorkpiece != null && CurrentWorkpiece.isCraftedPiece)
             {
                 HideDemoVisuals();
-                ActiveDemoToolHint = "PIECE PRETE ✓ -> [E] PRENDRE";
+                ActiveDemoToolHint = "PIÈCE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER";
                 if (_demoToolCueLabel != null)
                 {
                     _demoToolCueLabel.gameObject.SetActive(true);
-                    _demoToolCueLabel.color = new Color(0.16f, 0.92f, 0.38f);
-                    _demoToolCueLabel.text = "PIECE PRETE ✓ -> [E] PRENDRE";
+                    _demoToolCueLabel.color = new Color(0.16f, 0.94f, 0.38f);
+                    _demoToolCueLabel.text = "PIÈCE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER";
                 }
                 return;
             }
@@ -245,33 +296,36 @@ namespace MenuiserieFPS
             {
                 VoxelWoodBlock vwb = CurrentWorkpiece.GetComponent<VoxelWoodBlock>();
                 VoxelGuidePhase phase = vwb != null ? vwb.ActiveGuidePhase : VoxelGuidePhase.PhaseA_CutLength;
+                int greenCount = vwb != null ? vwb.RemainingPlannedPieceCount : 1;
+                string multiPrefix = greenCount >= 2 ? $"{greenCount} PIECES VERTES" : stepHeader;
 
                 if (phase == VoxelGuidePhase.PhaseA_CutLength)
                 {
-                    ActiveDemoToolHint = $"{stepHeader} — 1. COUPER LES BOUTS ROUGES (SCIE + [F])";
+                    ActiveDemoToolHint = $"{multiPrefix} — COUPER CHUTES & TRAITS ROUGES (SCIE + [F])";
+                }
+                else if (phase == VoxelGuidePhase.PhaseB_RefineWidth)
+                {
+                    ActiveDemoToolHint = $"{multiPrefix} — DELIGNER TRAITS / CHUTES ROUGES (SCIE + [F])";
                 }
                 else if (phase == VoxelGuidePhase.PhaseB_RefineThickness
-                      || phase == VoxelGuidePhase.PhaseB_RefineWidth
                       || phase == VoxelGuidePhase.PhaseB_TurnCylinder)
                 {
-                    ActiveDemoToolHint = $"{stepHeader} — 2. AFFINER LE DESSUS (RABOT / PONCEUSE + [F])";
+                    ActiveDemoToolHint = $"{multiPrefix} — AFFINER LE DESSUS ROUGE (RABOT / PONCEUSE + [F])";
                 }
                 else
                 {
-                    ActiveDemoToolHint = "PIECE PRETE ✓ -> [E] PRENDRE";
+                    ActiveDemoToolHint = "PIÈCE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER";
                 }
 
                 if (_demoToolCueLabel != null)
                 {
                     _demoToolCueLabel.gameObject.SetActive(true);
                     _demoToolCueLabel.color = phase == VoxelGuidePhase.None
-                        ? new Color(0.16f, 0.92f, 0.38f)
+                        ? new Color(0.16f, 0.94f, 0.38f)
                         : new Color(1.00f, 0.94f, 0.45f);
-                    _demoToolCueLabel.text = phase == VoxelGuidePhase.PhaseA_CutLength
-                        ? $"{stepHeader}\n1. COUPER LES BOUTS ROUGES (SCIE + [F])"
-                        : (phase == VoxelGuidePhase.None
-                            ? "PIECE PRETE ✓ -> [E] PRENDRE"
-                            : $"{stepHeader}\n2. AFFINER LE DESSUS (RABOT / PONCEUSE + [F])");
+                    _demoToolCueLabel.text = phase == VoxelGuidePhase.None
+                        ? "PIÈCE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER"
+                        : $"{multiPrefix}\n{ActiveDemoToolHint.Substring(ActiveDemoToolHint.IndexOf('—') + 2)}";
                 }
             }
             else

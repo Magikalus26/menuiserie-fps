@@ -57,6 +57,13 @@ namespace MenuiserieFPS
             float minD = Mathf.Min(a, Mathf.Min(b, c));
             float midD = (a + b + c) - maxD - minD;
 
+            // Pour une paire de pieds (ex. Tabouret / Table), la largeur d'un pied individuel reste compacte
+            // afin de permettre le calepinage multi-pieces cote a cote dans une seule planche!
+            if (step.Category == CraftPartCategory.PoutreOuPied && !step.SingleMeshPart)
+                midD = Mathf.Min(midD, Mathf.Max(minD, 0.065f));
+            else if (step.Category == CraftPartCategory.TraverseOuLatte && !step.SingleMeshPart)
+                midD = Mathf.Min(midD, 0.085f);
+
             return new Vector3(
                 Mathf.Clamp(maxD, 0.24f, 0.78f),
                 Mathf.Clamp(minD, 0.03f, 0.14f),
@@ -64,12 +71,13 @@ namespace MenuiserieFPS
         }
 
         /// <summary>
-        /// Projette immediatement le gabarit micro-voxels 3 axes (vert +0.004 m, rouge alpha 0.45, anneau 0.008 m)
-        /// de l'etape active sur une planche ou poutre posee sur l'etabli ou une machine.
+        /// Projette immediatement le calepinage multi-pieces micro-voxels (toutes les pieces utiles en VERT
+        /// +0.004 m strictement protegees, traits de scie 1 voxel en ROUGE VIF, chutes en ROUGE alpha 0.45)
+        /// sur une planche ou poutre posee sur l'etabli ou une machine.
         /// </summary>
         public static bool ProjectActiveStepOntoWood(WoodCraftPiece wood)
         {
-            if (wood == null || wood.IsSnapped) return false;
+            if (wood == null || wood.IsSnapped || wood.isWoodScrap) return false;
             if (wood.Data != null && wood.Data.species == WoodSpecies.Verre) return false;
 
             VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(wood.gameObject);
@@ -83,21 +91,23 @@ namespace MenuiserieFPS
             }
 
             FurniturePartRequirement step = prog.CurrentStepRequirement.Value;
-            Vector3 targetBox = ComputeTargetVoxelBoxForStep(step, out bool turnedCyl);
-            Vector3 curSize = vwb.GetCurrentPhysicalSizeMeters();
-
-            // Garantit qu'au moins un axe presente une coupe concrete si la planche brute etait deja proche de la cible
-            if (curSize.x <= targetBox.x + vwb.VoxelSize && curSize.z <= targetBox.z + vwb.VoxelSize && curSize.y <= targetBox.y + vwb.VoxelSize)
+            int packedCount = vwb.SetMultiPieceBlueprintLayout(prog.ActiveBlueprint, prog.CurrentStepIndex, prog.IsStepCompleted);
+            if (packedCount <= 0)
             {
-                targetBox.x = Mathf.Max(0.18f, curSize.x * 0.72f);
+                // Repli piece unique si besoin
+                Vector3 targetBox = ComputeTargetVoxelBoxForStep(step, out bool turnedCyl);
+                Vector3 curSize = vwb.GetCurrentPhysicalSizeMeters();
+                if (curSize.x <= targetBox.x + vwb.VoxelSize && curSize.z <= targetBox.z + vwb.VoxelSize && curSize.y <= targetBox.y + vwb.VoxelSize)
+                    targetBox.x = Mathf.Max(0.18f, curSize.x * 0.72f);
+                vwb.SetTargetDimensionsMask(targetBox, turnedCyl);
+                packedCount = 1;
             }
 
-            vwb.SetTargetDimensionsMask(targetBox, turnedCyl);
-
-            // Synchronise les pointilles du BlueprintWoodTracer exactement avec l'anneau de coupe du prochain axe en exces!
+            // Synchronise les pointilles du BlueprintWoodTracer exactement avec le prochain plan de coupe rouge!
             if (BlueprintWoodTracer.Instance != null && vwb.TryGetNextExcessCutPlane(out Vector3 wPt, out Vector3 wNrm, out _))
             {
-                BlueprintWoodTracer.Instance.SyncToExactCutPlane(wood, wPt, wNrm, $"{step.Label} — {WoodData.GetDisplayName(step.RequiredSpecies)}");
+                string multiTag = packedCount >= 2 ? $" ({packedCount} pieces vertes)" : "";
+                BlueprintWoodTracer.Instance.SyncToExactCutPlane(wood, wPt, wNrm, $"{step.Label}{multiTag} — {WoodData.GetDisplayName(step.RequiredSpecies)}");
             }
 
             return true;
@@ -151,7 +161,12 @@ namespace MenuiserieFPS
             {
                 WoodCraftPiece onBench = ManualCraftingBench.Instance.GetActiveWoodOnBench();
                 if (onBench != null && !onBench.isCraftedPiece)
-                    ProjectActiveStepOntoWood(onBench);
+                {
+                    VoxelWoodBlock vwb = onBench.GetComponent<VoxelWoodBlock>();
+                    // Conserve intact un calepinage multi-pieces deja en cours sur la planche!
+                    if (vwb == null || !vwb.HasMultiPieceLayout || vwb.RemainingPlannedPieceCount <= 0)
+                        ProjectActiveStepOntoWood(onBench);
+                }
             }
         }
     }

@@ -49,6 +49,22 @@ namespace MenuiserieFPS
         public int LastTriangleCount { get; private set; }
         public float LastBlueprintMatchRatio { get; private set; }
         public bool HasTargetExcessMask => _hasTargetMask;
+        public bool HasMultiPieceLayout => _hasTargetMask && _plannedPieces.Count > 0;
+        public int PlannedPieceCount => _plannedPieces.Count;
+        public int RemainingPlannedPieceCount
+        {
+            get
+            {
+                int c = 0;
+                for (int i = 0; i < _plannedPieces.Count; i++)
+                    if (!_plannedPieces[i].IsExtracted) c++;
+                return c;
+            }
+        }
+        public IReadOnlyList<PlannedBoardPiece> PlannedPieces => _plannedPieces;
+        public IReadOnlyList<BoardCutLine> ActiveCutLines => _plannedCutLines;
+        public WoodCraftPiece LastExtractedReadyPiece { get; private set; }
+        public WoodCraftPiece LastSpawnedScrapPiece { get; private set; }
         public bool IsTargetGuideVisible => _cutGuideRenderer != null && _cutGuideRenderer.IsGuideVisible;
         public VoxelGuidePhase ActiveGuidePhase { get; private set; } = VoxelGuidePhase.None;
         public Vector3 TargetPhysicalSize { get; private set; }
@@ -56,15 +72,49 @@ namespace MenuiserieFPS
         public int RemainingExcessVoxelCount { get; private set; }
         public int NextExcessAxisIndex { get; private set; } = -1; // 0=X longueur, 1=Y epaisseur, 2=Z largeur
 
-        // Donnees de grille et masque cible du plan (0 = garder, 1 = exces a retirer)
+        // Donnees de grille et masque multi-pieces :
+        // _targetExcessMask : 0=aucun, 1=VERT strictement protege, 2=ROUGE trait 1 voxel, 3=ROUGE chute
         private byte[] _voxels;
         private byte[] _targetExcessMask;
+        private byte[] _voxelPieceIdMask;
+        private readonly List<PlannedBoardPiece> _plannedPieces = new List<PlannedBoardPiece>(MultiPieceBoardLayout.MaxPackedPieces);
+        private readonly List<BoardCutLine> _plannedCutLines = new List<BoardCutLine>(16);
         private bool _hasTargetMask;
         private int _initialExcessCount;
         private int _initialKeepCount;
         private Vector3 _targetCutLocalPt;
         private Vector3 _targetCutLocalNrm = Vector3.right;
         private bool _isDirty;
+
+        public bool IsVoxelSolidAtIndex(int idx)
+        {
+            return _voxels != null && (uint)idx < (uint)_voxels.Length && (_voxels[idx] & SolidBit) != 0;
+        }
+
+        public bool GetSolidBounds(out int minX, out int maxX, out int minY, out int maxY, out int minZ, out int maxZ)
+        {
+            return ComputeSolidBounds(out minX, out maxX, out minY, out maxY, out minZ, out maxZ);
+        }
+
+        /// <summary>
+        /// Protection stricte contre la sur-decoupe : tant qu'un plan est actif sur le pupitre,
+        /// aucun voxel marque en VERT (RoleProtectedTarget) ne peut etre ronge ou detruit!
+        /// </summary>
+        public bool IsProtectedTargetVoxel(int idx)
+        {
+            return _hasTargetMask
+                && _targetExcessMask != null
+                && (uint)idx < (uint)_targetExcessMask.Length
+                && _targetExcessMask[idx] == MultiPieceBoardLayout.RoleProtectedTarget;
+        }
+
+        public bool IsRemovableWasteOrKerfVoxel(int idx)
+        {
+            if (!_hasTargetMask || _targetExcessMask == null || (uint)idx >= (uint)_targetExcessMask.Length)
+                return true;
+            byte r = _targetExcessMask[idx];
+            return r == MultiPieceBoardLayout.RoleKerfSeparator || r == MultiPieceBoardLayout.RoleRemovableWaste;
+        }
 
         // Afficheur sequentiel Phase A (longueur) -> Phase B (epaisseur/largeur) sans Z-fighting
         private VoxelCutGuideRenderer _cutGuideRenderer;
@@ -89,15 +139,21 @@ namespace MenuiserieFPS
         private static readonly sbyte[] s_greedyMask = new sbyte[MaxAxisDim * MaxAxisDim];
 
         // Buffers statiques pour Flood Fill (BFS 6-voisins, ZERO GC)
-        private static readonly int[] s_bfsQueue   = new int[MaxTotalVoxels];
-        private static readonly int[] s_compLabels = new int[MaxTotalVoxels];
-        private static readonly int[] s_compCounts = new int[64];
-        private static readonly int[] s_compMinX   = new int[64];
-        private static readonly int[] s_compMinY   = new int[64];
-        private static readonly int[] s_compMinZ   = new int[64];
-        private static readonly int[] s_compMaxX   = new int[64];
-        private static readonly int[] s_compMaxY   = new int[64];
-        private static readonly int[] s_compMaxZ   = new int[64];
+        private static readonly int[] s_bfsQueue        = new int[MaxTotalVoxels];
+        private static readonly int[] s_compLabels      = new int[MaxTotalVoxels];
+        private static readonly int[] s_compCounts      = new int[64];
+        private static readonly int[] s_compMinX        = new int[64];
+        private static readonly int[] s_compMinY        = new int[64];
+        private static readonly int[] s_compMinZ        = new int[64];
+        private static readonly int[] s_compMaxX        = new int[64];
+        private static readonly int[] s_compMaxY        = new int[64];
+        private static readonly int[] s_compMaxZ        = new int[64];
+        private static readonly int[] s_compGreenCounts = new int[64];
+        private static readonly int[] s_compWasteCounts = new int[64];
+        private static readonly int[] s_compPieceBits   = new int[64];
+        private static readonly byte[] s_compSinglePid  = new byte[64];
+        private static readonly int[] s_compMinStepIdx  = new int[64];
+        private static readonly byte[] s_compClass      = new byte[64]; // 0=Free, 1=PureWaste, 2=ReadyPiece, 3=RemainingBoard
 
         private static readonly int[] s_dx = { -1, 1, 0, 0, 0, 0 };
         private static readonly int[] s_dy = { 0, 0, -1, 1, 0, 0 };
@@ -427,6 +483,7 @@ namespace MenuiserieFPS
                     {
                         int idx = row + x;
                         if ((_voxels[idx] & SolidBit) == 0) continue;
+                        if (IsProtectedTargetVoxel(idx)) continue; // PROTECTION STRICTE DES PIECES VERTES!
 
                         float lx = GridOriginLocal.x + (x + 0.5f) * VoxelSize;
                         float dist = (lx - localPt.x) * localNrm.x
@@ -458,6 +515,7 @@ namespace MenuiserieFPS
                         {
                             int idx = row + x;
                             if ((_voxels[idx] & SolidBit) == 0) continue;
+                            if (IsProtectedTargetVoxel(idx)) continue; // PROTECTION STRICTE DES PIECES VERTES!
                             float lx = GridOriginLocal.x + (x + 0.5f) * VoxelSize;
                             float dist = (lx - localPt.x) * localNrm.x
                                        + (ly - localPt.y) * localNrm.y
@@ -527,6 +585,7 @@ namespace MenuiserieFPS
                     {
                         int idx = row + x;
                         if ((_voxels[idx] & SolidBit) == 0) continue;
+                        if (IsProtectedTargetVoxel(idx)) continue; // PROTECTION STRICTE DES PIECES VERTES!
 
                         float lx = GridOriginLocal.x + (x + 0.5f) * VoxelSize;
                         float dx = lx - localStart.x;
@@ -603,7 +662,7 @@ namespace MenuiserieFPS
                         {
                             if (axis == 0 && x != targetCoord) continue;
                             int idx = row + x;
-                            if ((_voxels[idx] & SolidBit) != 0)
+                            if ((_voxels[idx] & SolidBit) != 0 && !IsProtectedTargetVoxel(idx))
                             {
                                 _voxels[idx] = 0;
                                 SolidVoxelCount--;
@@ -657,6 +716,7 @@ namespace MenuiserieFPS
                     {
                         int idx = row + x;
                         if ((_voxels[idx] & SolidBit) == 0) continue;
+                        if (IsProtectedTargetVoxel(idx)) continue; // PROTECTION STRICTE DES PIECES VERTES!
 
                         float lx = GridOriginLocal.x + (x + 0.5f) * VoxelSize;
                         float dx = lx - localTip.x;
@@ -718,6 +778,7 @@ namespace MenuiserieFPS
                     {
                         int idx = row + x;
                         if ((_voxels[idx] & SolidBit) == 0) continue;
+                        if (IsProtectedTargetVoxel(idx)) continue; // PROTECTION STRICTE DES PIECES VERTES!
 
                         float t = (x - minX) / (float)Mathf.Max(1, maxX - minX);
                         float localR = targetR;
@@ -751,7 +812,29 @@ namespace MenuiserieFPS
 
         private void RefreshMultiAxisTargetAfterSurfaceOp()
         {
-            if (_hasTargetMask && TargetPhysicalSize.sqrMagnitude > 0.0001f)
+            if (!_hasTargetMask)
+            {
+                EvaluateBlueprintMatchRatio();
+                RefreshTargetGuideOverlay();
+                return;
+            }
+
+            if (_plannedPieces.Count > 0)
+            {
+                MultiPieceBoardLayout.RebuildCutLinesFromMask(this, _plannedPieces, _targetExcessMask, _plannedCutLines);
+                EvaluateBlueprintMatchRatio();
+
+                // Si 1 seule piece verte reste et qu'il n'y a plus de voxels rouges a retirer -> piece prete!
+                if (RemainingPlannedPieceCount == 1 && RemainingExcessVoxelCount <= Mathf.Max(1, SolidVoxelCount / 18))
+                {
+                    PromoteSelfAsExtractedPiece(GetFirstActivePlannedPiece());
+                    return;
+                }
+                RefreshTargetGuideOverlay();
+                return;
+            }
+
+            if (TargetPhysicalSize.sqrMagnitude > 0.0001f)
             {
                 SetTargetDimensionsMask(TargetPhysicalSize, TargetTurnedCylinder);
                 if (!_hasTargetMask || RemainingExcessVoxelCount <= Mathf.Max(2, SolidVoxelCount / 14))
@@ -825,7 +908,7 @@ namespace MenuiserieFPS
                                 break;
                         }
 
-                        if (carve && SolidVoxelCount > 4)
+                        if (carve && SolidVoxelCount > 4 && !IsProtectedTargetVoxel(idx))
                         {
                             _voxels[idx] = 0;
                             SolidVoxelCount--;
@@ -846,11 +929,124 @@ namespace MenuiserieFPS
         }
 
         // =========================================================================
-        // SYNCHRONISATION PLAN DU PUPITRE (TOLERANCE 90 %) & MODE LIBRE
+        // SYNCHRONISATION PLAN DU PUPITRE (MULTI-PIECES VERTES / CHUTES ROUGES) & MODE LIBRE
         // =========================================================================
 
         /// <summary>
-        /// Definit quels micro-voxels sont en exces a retirer pour l'etape active du plan du pupitre.
+        /// Calepinage automatique multi-pieces : calcule combien de pieces identiques ou complementaires
+        /// du meuble actif tiennent dans cette planche, marque toutes les pieces utiles en VERT
+        /// (strictement protegees contre la sur-decoupe), les traits de scie 1 voxel en ROUGE VIF
+        /// et uniquement les chutes en trop en ROUGE (alpha 0.45)!
+        /// Retourne le nombre de pieces vertes planifiees.
+        /// </summary>
+        public int SetMultiPieceBlueprintLayout(
+            FurnitureBlueprintDef blueprint,
+            int activeStepIndex,
+            System.Func<int, bool> isStepCompleted = null)
+        {
+            if (!IsInitialized) InitializeFromExistingObject();
+
+            int total = SizeX * SizeY * SizeZ;
+            if (_targetExcessMask == null || _targetExcessMask.Length != total)
+                _targetExcessMask = new byte[total];
+            if (_voxelPieceIdMask == null || _voxelPieceIdMask.Length != total)
+                _voxelPieceIdMask = new byte[total];
+
+            int packed = MultiPieceBoardLayout.ComputeLayout(
+                this, blueprint, activeStepIndex, isStepCompleted,
+                _plannedPieces, _targetExcessMask, _voxelPieceIdMask, _plannedCutLines);
+
+            if (packed <= 0)
+            {
+                ClearTargetBlueprintMask();
+                return 0;
+            }
+
+            // Compte les voxels verts (proteges) et rouges (chutes + traits 1 voxel)
+            _initialKeepCount = 0;
+            _initialExcessCount = 0;
+            for (int i = 0; i < total; i++)
+            {
+                if ((_voxels[i] & SolidBit) == 0) continue;
+                byte role = _targetExcessMask[i];
+                if (role == MultiPieceBoardLayout.RoleProtectedTarget)
+                    _initialKeepCount++;
+                else if (role >= MultiPieceBoardLayout.RoleKerfSeparator)
+                    _initialExcessCount++;
+            }
+
+            TargetPhysicalSize = _plannedPieces[0].TargetPhysicalSize;
+            TargetTurnedCylinder = _plannedPieces[0].TurnedCylinder;
+            _hasTargetMask = _initialExcessCount > 0 || packed >= 2;
+            LastExtractedReadyPiece = null;
+            LastSpawnedScrapPiece = null;
+
+            SyncNextCutLineFields();
+            EvaluateBlueprintMatchRatio();
+            RefreshTargetGuideOverlay();
+            return packed;
+        }
+
+        private void SyncNextCutLineFields()
+        {
+            if (_plannedCutLines.Count > 0)
+            {
+                BoardCutLine next = _plannedCutLines[0];
+                NextExcessAxisIndex = next.Axis;
+                _targetCutLocalPt = next.LocalPoint;
+                _targetCutLocalNrm = next.LocalNormal;
+                ActiveGuidePhase = next.Axis == 0 ? VoxelGuidePhase.PhaseA_CutLength
+                                 : (next.Axis == 2 ? VoxelGuidePhase.PhaseB_RefineWidth : VoxelGuidePhase.PhaseB_RefineThickness);
+            }
+            else
+            {
+                NextExcessAxisIndex = -1;
+                ActiveGuidePhase = VoxelGuidePhase.None;
+            }
+        }
+
+        private PlannedBoardPiece GetFirstActivePlannedPiece()
+        {
+            for (int i = 0; i < _plannedPieces.Count; i++)
+                if (!_plannedPieces[i].IsExtracted)
+                    return _plannedPieces[i];
+            return default;
+        }
+
+        private bool TryFindPlannedPieceBySlotId(byte slotId, out PlannedBoardPiece found)
+        {
+            for (int i = 0; i < _plannedPieces.Count; i++)
+            {
+                if (_plannedPieces[i].PieceSlotId == slotId)
+                {
+                    found = _plannedPieces[i];
+                    return true;
+                }
+            }
+            found = default;
+            return false;
+        }
+
+        private void PromoteSelfAsExtractedPiece(PlannedBoardPiece pieceInfo)
+        {
+            ClearTargetBlueprintMask();
+            WoodCraftPiece wcp = GetComponent<WoodCraftPiece>();
+            if (wcp != null)
+            {
+                wcp.isWoodScrap = false;
+                wcp.isCraftedPiece = true;
+                if (!string.IsNullOrEmpty(pieceInfo.PartId))
+                    wcp.piecePartId = pieceInfo.PartId;
+                else
+                    wcp.MarkAsCraftedForCurrentStep();
+                LastExtractedReadyPiece = wcp;
+            }
+            LastBlueprintMatchRatio = 1.0f;
+            RemainingExcessVoxelCount = 0;
+        }
+
+        /// <summary>
+        /// Definit quels micro-voxels sont en exces a retirer pour une coupe simple guidee.
         /// En Mode Libre (aucun plan), appelle ClearTargetBlueprintMask().
         /// </summary>
         public void SetTargetCutPlaneMask(Vector3 worldCutPoint, Vector3 worldCutNormal)
@@ -862,13 +1058,20 @@ namespace MenuiserieFPS
                 _targetExcessMask = new byte[total];
             else
                 System.Array.Clear(_targetExcessMask, 0, total);
+            if (_voxelPieceIdMask == null || _voxelPieceIdMask.Length != total)
+                _voxelPieceIdMask = new byte[total];
+            else
+                System.Array.Clear(_voxelPieceIdMask, 0, total);
+
+            _plannedPieces.Clear();
+            _plannedCutLines.Clear();
 
             Vector3 localPt = transform.InverseTransformPoint(worldCutPoint);
             Vector3 localNrm = transform.InverseTransformDirection(worldCutNormal);
             if (localNrm.sqrMagnitude < 1e-6f) localNrm = Vector3.right;
             localNrm.Normalize();
 
-            // Cote contenant le plus de voxels = piece a conserver ; cote oppose + trait de scie = exces a retirer
+            // Cote contenant le plus de voxels = piece verte protegee ; cote oppose + trait = rouge
             int posCount = 0, negCount = 0;
             for (int z = 0; z < SizeZ; z++)
             {
@@ -892,6 +1095,7 @@ namespace MenuiserieFPS
             _initialExcessCount = 0;
             _initialKeepCount = 0;
 
+            int kMinX = SizeX, kMinY = SizeY, kMinZ = SizeZ, kMaxX = -1, kMaxY = -1, kMaxZ = -1;
             for (int z = 0; z < SizeZ; z++)
             {
                 float lz = GridOriginLocal.z + (z + 0.5f) * VoxelSize;
@@ -907,15 +1111,34 @@ namespace MenuiserieFPS
                         float d = (lx - localPt.x) * localNrm.x + (ly - localPt.y) * localNrm.y + (lz - localPt.z) * localNrm.z;
                         if (Mathf.Abs(d) <= kerfBand || d * excessSign > 0f)
                         {
-                            _targetExcessMask[idx] = 1;
+                            _targetExcessMask[idx] = MultiPieceBoardLayout.RoleRemovableWaste;
                             _initialExcessCount++;
                         }
                         else
                         {
+                            _targetExcessMask[idx] = MultiPieceBoardLayout.RoleProtectedTarget;
+                            _voxelPieceIdMask[idx] = 1;
                             _initialKeepCount++;
+                            if (x < kMinX) kMinX = x; if (x > kMaxX) kMaxX = x;
+                            if (y < kMinY) kMinY = y; if (y > kMaxY) kMaxY = y;
+                            if (z < kMinZ) kMinZ = z; if (z > kMaxZ) kMaxZ = z;
                         }
                     }
                 }
+            }
+
+            if (kMaxX >= kMinX)
+            {
+                ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
+                _plannedPieces.Add(new PlannedBoardPiece
+                {
+                    PieceSlotId = 1,
+                    BlueprintStepIndex = prog != null ? prog.CurrentStepIndex : 0,
+                    PartId = prog != null ? prog.GetExpectedPartIdForCurrentStep() : "free_crafted",
+                    Label = "Piece",
+                    MinX = kMinX, MaxX = kMaxX, MinY = kMinY, MaxY = kMaxY, MinZ = kMinZ, MaxZ = kMaxZ,
+                    TargetPhysicalSize = new Vector3((kMaxX - kMinX + 1) * VoxelSize, (kMaxY - kMinY + 1) * VoxelSize, (kMaxZ - kMinZ + 1) * VoxelSize)
+                });
             }
 
             _targetCutLocalPt = localPt;
@@ -929,11 +1152,7 @@ namespace MenuiserieFPS
         }
 
         /// <summary>
-        /// Projette un gabarit multi-axes complet (X longueur, Y epaisseur, Z largeur + profil tourne optionnel)
-        /// directement sur les micro-voxels de la planche/poutre posee :
-        /// - Zone a garder (verte +0.004 m) = dimensions exactes de la piece du plan.
-        /// - Exces a retirer (rouge alpha 0.45) = surplus sur X, Z et/ou Y.
-        /// - Anneau de coupe rouge vif (0.008 m) positionne automatiquement sur le prochain axe en exces!
+        /// Projette un gabarit multi-axes (1 piece verte protegee + chutes rouges) directement sur la grille.
         /// </summary>
         public void SetTargetDimensionsMask(Vector3 targetSizeLocalMeters, bool turnedCylinder = false)
         {
@@ -947,6 +1166,13 @@ namespace MenuiserieFPS
                 _targetExcessMask = new byte[total];
             else
                 System.Array.Clear(_targetExcessMask, 0, total);
+            if (_voxelPieceIdMask == null || _voxelPieceIdMask.Length != total)
+                _voxelPieceIdMask = new byte[total];
+            else
+                System.Array.Clear(_voxelPieceIdMask, 0, total);
+
+            _plannedPieces.Clear();
+            _plannedCutLines.Clear();
 
             if (!ComputeSolidBounds(out int minX, out int maxX, out int minY, out int maxY, out int minZ, out int maxZ))
             {
@@ -962,8 +1188,6 @@ namespace MenuiserieFPS
             int keepY = Mathf.Clamp(Mathf.RoundToInt(targetSizeLocalMeters.y / VoxelSize), 1, spanY);
             int keepZ = Mathf.Clamp(Mathf.RoundToInt(targetSizeLocalMeters.z / VoxelSize), 2, spanZ);
 
-            // Garde la piece utile cote avant (+Z face au joueur) & bas (-Y) & gauche (-X)
-            // pour que le volume vert soit TOUJOURS devant et 100 % visible sans etre masque par la bande rouge!
             int kMinX = minX;
             int kMaxX = Mathf.Min(maxX, kMinX + keepX - 1);
             int kMinY = minY;
@@ -971,78 +1195,33 @@ namespace MenuiserieFPS
             int kMaxZ = maxZ;
             int kMinZ = Mathf.Max(minZ, kMaxZ - keepZ + 1);
 
-            float cylCenterY = GridOriginLocal.y + ((kMinY + kMaxY) * 0.5f + 0.5f) * VoxelSize;
-            float cylCenterZ = GridOriginLocal.z + ((kMinZ + kMaxZ) * 0.5f + 0.5f) * VoxelSize;
-            float cylR = Mathf.Max(VoxelSize * 0.9f, Mathf.Min(keepY, keepZ) * VoxelSize * 0.52f);
+            ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
+            _plannedPieces.Add(new PlannedBoardPiece
+            {
+                PieceSlotId = 1,
+                BlueprintStepIndex = prog != null ? prog.CurrentStepIndex : 0,
+                PartId = prog != null ? prog.GetExpectedPartIdForCurrentStep() : "free_crafted",
+                Label = prog != null && prog.CurrentStepRequirement.HasValue ? prog.CurrentStepRequirement.Value.Label : "Piece",
+                Species = prog != null && prog.CurrentStepRequirement.HasValue ? prog.CurrentStepRequirement.Value.RequiredSpecies : WoodSpecies.Pin,
+                MinX = kMinX, MaxX = kMaxX, MinY = kMinY, MaxY = kMaxY, MinZ = kMinZ, MaxZ = kMaxZ,
+                TargetPhysicalSize = targetSizeLocalMeters,
+                TurnedCylinder = turnedCylinder
+            });
+
+            MultiPieceBoardLayout.PopulateRoleAndKerfMasks(this, _plannedPieces, _targetExcessMask, _voxelPieceIdMask);
+            MultiPieceBoardLayout.RebuildCutLinesFromMask(this, _plannedPieces, _targetExcessMask, _plannedCutLines);
 
             _initialExcessCount = 0;
             _initialKeepCount = 0;
-
-            for (int z = minZ; z <= maxZ; z++)
+            for (int i = 0; i < total; i++)
             {
-                float lz = GridOriginLocal.z + (z + 0.5f) * VoxelSize;
-                for (int y = minY; y <= maxY; y++)
-                {
-                    float ly = GridOriginLocal.y + (y + 0.5f) * VoxelSize;
-                    int row = (z * SizeY + y) * SizeX;
-                    for (int x = minX; x <= maxX; x++)
-                    {
-                        int idx = row + x;
-                        if ((_voxels[idx] & SolidBit) == 0) continue;
-
-                        bool outsideBox = x > kMaxX || y > kMaxY || z < kMinZ || z > kMaxZ;
-                        bool outsideCyl = false;
-                        if (turnedCylinder && !outsideBox)
-                        {
-                            float dy = ly - cylCenterY;
-                            float dz = lz - cylCenterZ;
-                            outsideCyl = (dy * dy + dz * dz) > (cylR * cylR);
-                        }
-
-                        if (outsideBox || outsideCyl)
-                        {
-                            _targetExcessMask[idx] = 1;
-                            _initialExcessCount++;
-                        }
-                        else
-                        {
-                            _initialKeepCount++;
-                        }
-                    }
-                }
-            }
-
-            // Choisit automatiquement le prochain plan de coupe actif : X (longueur) -> Z (largeur) -> Y (epaisseur)
-            if (maxX > kMaxX)
-            {
-                NextExcessAxisIndex = 0;
-                _targetCutLocalPt = GridOriginLocal + new Vector3((kMaxX + 1f) * VoxelSize, (minY + maxY + 1) * 0.5f * VoxelSize, (minZ + maxZ + 1) * 0.5f * VoxelSize);
-                _targetCutLocalNrm = Vector3.right;
-            }
-            else if (minZ < kMinZ)
-            {
-                NextExcessAxisIndex = 2;
-                _targetCutLocalPt = GridOriginLocal + new Vector3((minX + maxX + 1) * 0.5f * VoxelSize, (minY + maxY + 1) * 0.5f * VoxelSize, kMinZ * VoxelSize);
-                _targetCutLocalNrm = Vector3.forward;
-            }
-            else if (maxZ > kMaxZ)
-            {
-                NextExcessAxisIndex = 2;
-                _targetCutLocalPt = GridOriginLocal + new Vector3((minX + maxX + 1) * 0.5f * VoxelSize, (minY + maxY + 1) * 0.5f * VoxelSize, (kMaxZ + 1f) * VoxelSize);
-                _targetCutLocalNrm = Vector3.forward;
-            }
-            else if (maxY > kMaxY)
-            {
-                NextExcessAxisIndex = 1;
-                _targetCutLocalPt = GridOriginLocal + new Vector3((minX + maxX + 1) * 0.5f * VoxelSize, (kMaxY + 1f) * VoxelSize, (minZ + maxZ + 1) * 0.5f * VoxelSize);
-                _targetCutLocalNrm = Vector3.up;
-            }
-            else
-            {
-                NextExcessAxisIndex = -1;
+                if ((_voxels[i] & SolidBit) == 0) continue;
+                if (_targetExcessMask[i] == MultiPieceBoardLayout.RoleProtectedTarget) _initialKeepCount++;
+                else if (_targetExcessMask[i] >= MultiPieceBoardLayout.RoleKerfSeparator) _initialExcessCount++;
             }
 
             _hasTargetMask = _initialExcessCount > 0;
+            SyncNextCutLineFields();
             EvaluateBlueprintMatchRatio();
             RefreshTargetGuideOverlay();
         }
@@ -1090,13 +1269,16 @@ namespace MenuiserieFPS
             TargetPhysicalSize = Vector3.zero;
             TargetTurnedCylinder = false;
             LastBlueprintMatchRatio = 0f;
+            _plannedPieces.Clear();
+            _plannedCutLines.Clear();
             HideTargetGuideOverlay();
         }
 
         /// <summary>
-        /// Rendu sequentiel sans chevauchement via VoxelCutGuideRenderer :
-        /// - Phase A (longueur X) : uniquement les bouts rouges + anneau 8mm + cadre vert (+0.005 m) autour du bois naturel.
-        /// - Phase B (largeur Z ou epaisseur Y) : uniquement fin plan/lisere rouge sur la face a affiner + volume vert visible.
+        /// Rendu unifie multi-pieces sans Z-fighting (1 seul Mesh + 1 seul materiau partage) :
+        /// - Toutes les pieces utiles en VERT (+0.004 m)
+        /// - Traits de scie 1 voxel entre pieces vertes en ROUGE VIF
+        /// - Uniquement les chutes inutilisables en ROUGE SEMI-TRANSPARENT (alpha 0.45)
         /// </summary>
         public void RefreshTargetGuideOverlay()
         {
@@ -1111,80 +1293,19 @@ namespace MenuiserieFPS
             if (_cutGuideRenderer == null)
                 _cutGuideRenderer = gameObject.AddComponent<VoxelCutGuideRenderer>();
 
-            int kMinX = SizeX, kMinY = SizeY, kMinZ = SizeZ, kMaxX = -1, kMaxY = -1, kMaxZ = -1;
-            int aMinX = SizeX, aMinY = SizeY, aMinZ = SizeZ, aMaxX = -1, aMaxY = -1, aMaxZ = -1;
-
-            for (int z = 0; z < SizeZ; z++)
-            for (int y = 0; y < SizeY; y++)
+            if (_plannedPieces.Count > 0)
             {
-                int row = (z * SizeY + y) * SizeX;
-                for (int x = 0; x < SizeX; x++)
-                {
-                    int idx = row + x;
-                    if ((_voxels[idx] & SolidBit) == 0) continue;
-
-                    if (x < aMinX) aMinX = x; if (x > aMaxX) aMaxX = x;
-                    if (y < aMinY) aMinY = y; if (y > aMaxY) aMaxY = y;
-                    if (z < aMinZ) aMinZ = z; if (z > aMaxZ) aMaxZ = z;
-
-                    if (_targetExcessMask[idx] == 0)
-                    {
-                        if (x < kMinX) kMinX = x; if (x > kMaxX) kMaxX = x;
-                        if (y < kMinY) kMinY = y; if (y > kMaxY) kMaxY = y;
-                        if (z < kMinZ) kMinZ = z; if (z > kMaxZ) kMaxZ = z;
-                    }
-                }
-            }
-
-            if (aMaxX < aMinX || kMaxX < kMinX)
-            {
-                HideTargetGuideOverlay();
+                MultiPieceBoardLayout.RebuildCutLinesFromMask(this, _plannedPieces, _targetExcessMask, _plannedCutLines);
+                SyncNextCutLineFields();
+                bool hasPlane = _plannedCutLines.Count > 0;
+                VoxelGuidePhase ph = hasPlane ? ActiveGuidePhase : VoxelGuidePhase.PhaseA_CutLength;
+                _cutGuideRenderer.RenderMultiPieceLayout(
+                    this, ph, _plannedPieces, _targetExcessMask,
+                    _targetCutLocalPt, _targetCutLocalNrm, hasPlane);
                 return;
             }
 
-            // Determine la phase sequentielle active : Phase A (longueur X) d'abord, puis Phase B (Z ou Y ou tournage)
-            VoxelGuidePhase phase;
-            if (aMaxX > kMaxX)
-            {
-                phase = VoxelGuidePhase.PhaseA_CutLength;
-                NextExcessAxisIndex = 0;
-                _targetCutLocalPt = GridOriginLocal + new Vector3((kMaxX + 1f) * VoxelSize, (aMinY + aMaxY + 1) * 0.5f * VoxelSize, (aMinZ + aMaxZ + 1) * 0.5f * VoxelSize);
-                _targetCutLocalNrm = Vector3.right;
-            }
-            else if (aMinZ < kMinZ || aMaxZ > kMaxZ)
-            {
-                phase = VoxelGuidePhase.PhaseB_RefineWidth;
-                NextExcessAxisIndex = 2;
-                float cutZCoord = aMinZ < kMinZ ? kMinZ : (kMaxZ + 1f);
-                _targetCutLocalPt = GridOriginLocal + new Vector3((aMinX + aMaxX + 1) * 0.5f * VoxelSize, (aMinY + aMaxY + 1) * 0.5f * VoxelSize, cutZCoord * VoxelSize);
-                _targetCutLocalNrm = Vector3.forward;
-            }
-            else if (aMaxY > kMaxY)
-            {
-                phase = VoxelGuidePhase.PhaseB_RefineThickness;
-                NextExcessAxisIndex = 1;
-                _targetCutLocalPt = GridOriginLocal + new Vector3((aMinX + aMaxX + 1) * 0.5f * VoxelSize, (kMaxY + 1f) * VoxelSize, (aMinZ + aMaxZ + 1) * 0.5f * VoxelSize);
-                _targetCutLocalNrm = Vector3.up;
-            }
-            else if (TargetTurnedCylinder && RemainingExcessVoxelCount > 0)
-            {
-                phase = VoxelGuidePhase.PhaseB_TurnCylinder;
-                NextExcessAxisIndex = -1;
-                _targetCutLocalPt = GridOriginLocal + new Vector3((aMinX + aMaxX + 1) * 0.5f * VoxelSize, (aMaxY + 0.5f) * VoxelSize, (aMinZ + aMaxZ + 1) * 0.5f * VoxelSize);
-                _targetCutLocalNrm = Vector3.up;
-            }
-            else
-            {
-                HideTargetGuideOverlay();
-                return;
-            }
-
-            ActiveGuidePhase = phase;
-            _cutGuideRenderer.RenderSequentialPhase(
-                phase, GridOriginLocal, VoxelSize,
-                aMinX, aMaxX, aMinY, aMaxY, aMinZ, aMaxZ,
-                kMinX, kMaxX, kMinY, kMaxY, kMinZ, kMaxZ,
-                _targetCutLocalPt, _targetCutLocalNrm);
+            HideTargetGuideOverlay();
         }
 
         public void HideTargetGuideOverlay()
@@ -1195,8 +1316,8 @@ namespace MenuiserieFPS
         }
 
         /// <summary>
-        /// Calcule le taux de correspondance [0..1] entre la forme sculptee actuelle et le gabarit de l'etape.
-        /// Tolerance fluide a 90 % (>= 0.90f -> piece validee prete pour la Table de Montage!).
+        /// Calcule le taux de correspondance [0..1] entre la forme sculptee actuelle et le gabarit.
+        /// En mode multi-pieces, retourne < 0.90 tant qu'il reste au moins 2 pieces vertes collees ou des chutes rouges!
         /// </summary>
         public float EvaluateBlueprintMatchRatio()
         {
@@ -1213,14 +1334,12 @@ namespace MenuiserieFPS
             for (int i = 0; i < total; i++)
             {
                 bool solid = (_voxels[i] & SolidBit) != 0;
-                if (_targetExcessMask[i] == 1)
-                {
-                    if (solid) remainingExcess++;
-                }
-                else if (solid)
-                {
+                if (!solid) continue;
+                byte role = _targetExcessMask[i];
+                if (role >= MultiPieceBoardLayout.RoleKerfSeparator)
+                    remainingExcess++;
+                else if (role == MultiPieceBoardLayout.RoleProtectedTarget)
                     keptGood++;
-                }
             }
 
             float excessRemovedRatio = _initialExcessCount > 0
@@ -1230,43 +1349,70 @@ namespace MenuiserieFPS
                 ? Mathf.Clamp01(keptGood / (float)_initialKeepCount)
                 : 1f;
 
-            // 70 % retrait des voxels en trop + 30 % conservation de la piece utile
             RemainingExcessVoxelCount = remainingExcess;
-            LastBlueprintMatchRatio = Mathf.Clamp01(excessRemovedRatio * 0.70f + keptRatio * 0.30f);
+            float ratio = Mathf.Clamp01(excessRemovedRatio * 0.70f + keptRatio * 0.30f);
+            // Tant que plusieurs pieces vertes sont encore attachees sur la planche, on ne considere pas la planche comme "1 piece finie"
+            if (RemainingPlannedPieceCount >= 2)
+                ratio = Mathf.Min(ratio, 0.85f);
+            LastBlueprintMatchRatio = ratio;
             return LastBlueprintMatchRatio;
         }
 
         public bool MeetsBlueprintTolerance90()
         {
+            if (RemainingPlannedPieceCount >= 2) return false;
             return EvaluateBlueprintMatchRatio() >= 0.90f;
         }
 
         // =========================================================================
-        // FLOOD FILL (BFS 6-VOISINS) : SEPARATION AUTOMATIQUE EN 2+ MORCEAUX
+        // FLOOD FILL (BFS 6-VOISINS) : EXTRACTION MULTI-PIECES VERTES & CHUTES ROUGES
         // =========================================================================
+
+        private const byte CompClass_Free           = 0;
+        private const byte CompClass_PureWaste      = 1; // [CHUTE] (0 voxel vert)
+        private const byte CompClass_ReadyPiece     = 2; // 1 piece verte complete prete a assembler!
+        private const byte CompClass_RemainingBoard = 3; // Planche restante (2+ pieces vertes ou chutes a finir)
 
         private GameObject FinalizeAfterCarve(bool checkSplit, float splitImpulse, Vector3 worldNormal)
         {
-            GameObject spawnedScrap = null;
+            LastExtractedReadyPiece = null;
+            LastSpawnedScrapPiece = null;
+
+            GameObject spawnedObj = null;
             if (checkSplit && SolidVoxelCount >= MinSplitComponentVoxels * 2)
-                spawnedScrap = CheckAndSplitDisconnectedComponents(splitImpulse, worldNormal);
+                spawnedObj = CheckAndSplitDisconnectedComponents(splitImpulse, worldNormal);
 
             if (_isDirty)
                 RebuildMeshImmediate(updateCollider: true);
 
             EvaluateBlueprintMatchRatio();
-            return spawnedScrap;
+
+            // Si aucun split n'a eu lieu mais que la derniere bande rouge vient d'etre retiree sur la derniere piece verte :
+            if (_hasTargetMask && _plannedPieces.Count > 0 && RemainingPlannedPieceCount == 1
+                && RemainingExcessVoxelCount <= Mathf.Max(1, SolidVoxelCount / 18))
+            {
+                PromoteSelfAsExtractedPiece(GetFirstActivePlannedPiece());
+            }
+            else if (_hasTargetMask && _plannedPieces.Count > 0)
+            {
+                RefreshTargetGuideOverlay();
+            }
+
+            return spawnedObj;
         }
 
         /// <summary>
-        /// Detecte les groupes de micro-voxels deconnectes (BFS 6-voisins zero-GC).
-        /// Si >= 2 groupes existent : garde le groupe principal sur cet objet et cree un vrai objet
-        /// physique independant (Mesh + Collider + Rigidbody) pour chaque morceau detache!
+        /// Detecte les groupes de micro-voxels deconnectes (BFS 6-voisins zero-GC) et les classe :
+        /// - PureWaste (0 voxel vert) -> cree un morceau [CHUTE] (isWoodScrap = true) recyclable au broyeur.
+        /// - ReadyPiece (1 seule piece verte, 0 chute rouge) -> piece independante prete (isCraftedPiece = true, partId exact!).
+        /// - RemainingBoard (plusieurs pieces vertes ou chutes restantes) -> conserve sur l'etabli avec son calepinage!
         /// </summary>
         public GameObject CheckAndSplitDisconnectedComponents(float splitImpulse = 0.28f, Vector3 worldSplitNormal = default)
         {
             int total = SizeX * SizeY * SizeZ;
             if (_voxels == null || total > MaxTotalVoxels) return null;
+
+            bool useMultiMask = _hasTargetMask && _targetExcessMask != null && _voxelPieceIdMask != null && _plannedPieces.Count > 0;
 
             System.Array.Clear(s_compLabels, 0, total);
             int compCount = 0;
@@ -1285,11 +1431,34 @@ namespace MenuiserieFPS
                 int minX = SizeX, minY = SizeY, minZ = SizeZ;
                 int maxX = 0, maxY = 0, maxZ = 0;
                 int count = 0;
+                int greenCount = 0;
+                int wasteCount = 0;
+                int pieceBits = 0;
+                byte singlePid = 0;
 
                 while (qHead < qTail)
                 {
                     int cur = s_bfsQueue[qHead++];
                     count++;
+
+                    if (useMultiMask)
+                    {
+                        byte role = _targetExcessMask[cur];
+                        if (role == MultiPieceBoardLayout.RoleProtectedTarget)
+                        {
+                            greenCount++;
+                            byte pid = _voxelPieceIdMask[cur];
+                            if (pid > 0 && pid < 31)
+                            {
+                                pieceBits |= (1 << pid);
+                                singlePid = pid;
+                            }
+                        }
+                        else if (role >= MultiPieceBoardLayout.RoleKerfSeparator)
+                        {
+                            wasteCount++;
+                        }
+                    }
 
                     int cz = cur / (SizeX * SizeY);
                     int rem = cur - cz * SizeX * SizeY;
@@ -1315,28 +1484,88 @@ namespace MenuiserieFPS
                     }
                 }
 
-                s_compCounts[label] = count;
-                s_compMinX[label] = minX; s_compMaxX[label] = maxX;
-                s_compMinY[label] = minY; s_compMaxY[label] = maxY;
-                s_compMinZ[label] = minZ; s_compMaxZ[label] = maxZ;
+                s_compCounts[label]      = count;
+                s_compMinX[label]        = minX; s_compMaxX[label] = maxX;
+                s_compMinY[label]        = minY; s_compMaxY[label] = maxY;
+                s_compMinZ[label]        = minZ; s_compMaxZ[label] = maxZ;
+                s_compGreenCounts[label] = greenCount;
+                s_compWasteCounts[label] = wasteCount;
+                s_compPieceBits[label]   = pieceBits;
+                s_compSinglePid[label]   = singlePid;
+
+                // Classe le groupe pour le mode multi-pieces
+                if (useMultiMask)
+                {
+                    int distinctPieces = CountSetBits(pieceBits);
+                    int minStep = 9999;
+                    for (int p = 0; p < _plannedPieces.Count; p++)
+                    {
+                        byte pid = _plannedPieces[p].PieceSlotId;
+                        if (pid > 0 && (pieceBits & (1 << pid)) != 0)
+                            if (_plannedPieces[p].BlueprintStepIndex < minStep)
+                                minStep = _plannedPieces[p].BlueprintStepIndex;
+                    }
+                    s_compMinStepIdx[label] = minStep;
+
+                    if (greenCount == 0 || distinctPieces == 0)
+                        s_compClass[label] = CompClass_PureWaste;
+                    else if (distinctPieces == 1 && wasteCount <= Mathf.Max(1, greenCount / 16))
+                        s_compClass[label] = CompClass_ReadyPiece;
+                    else
+                        s_compClass[label] = CompClass_RemainingBoard;
+                }
+                else
+                {
+                    s_compMinStepIdx[label] = 0;
+                    s_compClass[label] = CompClass_Free;
+                }
             }
 
             if (compCount < 2) return null;
 
-            // Trouve le groupe principal (le plus volumineux) a conserver sur l'objet source
+            // Choisit quel groupe reste sur `this` (la planche posee sur l'etabli) :
+            // Priorite 1 : un RemainingBoard (reste sur l'etabli pour couper les pieces vertes suivantes!)
+            // Priorite 2 : la ReadyPiece correspondant a l'etape la plus proche
+            // Priorite 3 : (Mode libre) le groupe le plus volumineux
             int mainLabel = 1;
-            int bestSize = s_compCounts[1];
-            for (int c = 2; c <= compCount; c++)
+            if (useMultiMask)
             {
-                if (s_compCounts[c] > bestSize)
+                int bestScore = int.MinValue;
+                for (int c = 1; c <= compCount; c++)
                 {
-                    bestSize = s_compCounts[c];
-                    mainLabel = c;
+                    int score;
+                    if (s_compClass[c] == CompClass_RemainingBoard)
+                        score = 1000000 - s_compMinStepIdx[c] * 1000 + s_compGreenCounts[c];
+                    else if (s_compClass[c] == CompClass_ReadyPiece)
+                        score = 500000 - s_compMinStepIdx[c] * 1000 + s_compGreenCounts[c];
+                    else
+                        score = s_compCounts[c];
+
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        mainLabel = c;
+                    }
+                }
+            }
+            else
+            {
+                int bestSize = s_compCounts[1];
+                for (int c = 2; c <= compCount; c++)
+                {
+                    if (s_compCounts[c] > bestSize)
+                    {
+                        bestSize = s_compCounts[c];
+                        mainLabel = c;
+                    }
                 }
             }
 
-            // Conserve les references avant modification
+            // Conserve les references avant compaction
             byte[] oldGrid = _voxels;
+            byte[] oldRoleMask = _targetExcessMask;
+            byte[] oldPidMask = _voxelPieceIdMask;
+            List<PlannedBoardPiece> oldPiecesSnapshot = useMultiMask ? new List<PlannedBoardPiece>(_plannedPieces) : null;
             int oldX = SizeX, oldY = SizeY, oldZ = SizeZ;
             Vector3 oldOrigin = GridOriginLocal;
             Quaternion parentRot = transform.rotation;
@@ -1345,6 +1574,8 @@ namespace MenuiserieFPS
 
             s_splitScratch.Clear();
             GameObject primarySecondaryPiece = null;
+            WoodCraftPiece spawnedReadyWcp = null;
+            WoodCraftPiece spawnedScrapWcp = null;
 
             // Cree un vrai objet physique distinct pour chaque groupe secondaire significatif
             for (int c = 1; c <= compCount; c++)
@@ -1365,21 +1596,68 @@ namespace MenuiserieFPS
                     (cMinZ + cnz * 0.5f) * VoxelSize);
                 Vector3 spawnWorldPos = parentPos + parentRot * subLocalCenter;
 
+                byte cClass = s_compClass[c];
+                // Une piece verte prete reste posee proprement sur le plateau sans voler par terre!
+                float effectiveImpulse = (cClass == CompClass_ReadyPiece || cClass == CompClass_RemainingBoard)
+                    ? Mathf.Min(splitImpulse, 0.06f)
+                    : splitImpulse;
+
                 GameObject pieceGo = SpawnSplitPieceObject(
                     spawnWorldPos, parentRot,
                     cnx, cny, cnz,
                     oldGrid, oldX, oldY, oldZ,
                     cMinX, cMinY, cMinZ,
-                    c, pushAxis, splitImpulse);
+                    c, pushAxis, effectiveImpulse);
 
-                if (pieceGo != null)
+                if (pieceGo == null) continue;
+
+                WoodCraftPiece dstWcp = pieceGo.GetComponent<WoodCraftPiece>();
+                VoxelWoodBlock dstVoxel = pieceGo.GetComponent<VoxelWoodBlock>();
+                WoodData dstWd = pieceGo.GetComponent<WoodData>();
+                string spName = WoodData.GetDisplayName(dstWd != null ? dstWd.species : WoodSpecies.Pin);
+
+                if (useMultiMask)
                 {
-                    s_splitScratch.Add(pieceGo);
-                    if (primarySecondaryPiece == null) primarySecondaryPiece = pieceGo;
+                    if (cClass == CompClass_ReadyPiece)
+                    {
+                        PlannedBoardPiece pInfo = FindInSnapshot(oldPiecesSnapshot, s_compSinglePid[c]);
+                        if (dstWcp != null)
+                        {
+                            dstWcp.isWoodScrap = false;
+                            dstWcp.isCraftedPiece = true;
+                            dstWcp.piecePartId = !string.IsNullOrEmpty(pInfo.PartId) ? pInfo.PartId : "free_crafted";
+                            string cleanLbl = !string.IsNullOrEmpty(pInfo.Label) ? pInfo.Label.Replace(" ", "_") : "Piece";
+                            pieceGo.name = $"Piece_{cleanLbl}_{spName}";
+                            if (spawnedReadyWcp == null) spawnedReadyWcp = dstWcp;
+                        }
+                        if (dstVoxel != null) dstVoxel.ClearTargetBlueprintMask();
+                    }
+                    else if (cClass == CompClass_PureWaste)
+                    {
+                        if (dstWcp != null)
+                        {
+                            dstWcp.isWoodScrap = true;
+                            dstWcp.isCraftedPiece = false;
+                            dstWcp.piecePartId = "";
+                            pieceGo.name = $"Chute_Bois_{spName}";
+                            if (spawnedScrapWcp == null) spawnedScrapWcp = dstWcp;
+                        }
+                        if (dstVoxel != null) dstVoxel.ClearTargetBlueprintMask();
+                    }
+                    else if (cClass == CompClass_RemainingBoard && dstVoxel != null)
+                    {
+                        // Transfere le calepinage vert/rouge restant sur cette 2e moitie de planche!
+                        dstVoxel.ApplyRemappedMultiPieceMask(
+                            oldRoleMask, oldPidMask, oldPiecesSnapshot,
+                            oldX, oldY, oldZ, cMinX, cMinY, cMinZ, c);
+                    }
                 }
+
+                s_splitScratch.Add(pieceGo);
+                if (primarySecondaryPiece == null) primarySecondaryPiece = pieceGo;
             }
 
-            // Re-compacte le groupe principal sur cet objet pour conserver son pivot exactement centre!
+            // Re-compacte le groupe principal sur `this` pour conserver son pivot exactement centre!
             int mMinX = s_compMinX[mainLabel], mMaxX = s_compMaxX[mainLabel];
             int mMinY = s_compMinY[mainLabel], mMaxY = s_compMaxY[mainLabel];
             int mMinZ = s_compMinZ[mainLabel], mMaxZ = s_compMaxZ[mainLabel];
@@ -1425,31 +1703,141 @@ namespace MenuiserieFPS
             _isDirty = true;
             RebuildMeshImmediate(updateCollider: true);
 
-            // Re-evalue le gabarit multi-axes apres separation Flood Fill :
-            // s'il reste un autre axe en exces (ex. largeur Z ou epaisseur Y apres coupe X), met aussitot a jour le guide rouge!
-            if (_hasTargetMask)
+            // Met a jour le masque multi-pieces sur `this` selon la classe du groupe principal!
+            if (useMultiMask)
             {
-                if (TargetPhysicalSize.sqrMagnitude > 0.0001f)
+                byte mainClass = s_compClass[mainLabel];
+                if (mainClass == CompClass_ReadyPiece)
                 {
-                    SetTargetDimensionsMask(TargetPhysicalSize, TargetTurnedCylinder);
-                    if (!_hasTargetMask || RemainingExcessVoxelCount <= Mathf.Max(2, SolidVoxelCount / 14))
-                    {
-                        _hasTargetMask = false;
-                        RemainingExcessVoxelCount = 0;
-                        LastBlueprintMatchRatio = 1.0f;
-                        HideTargetGuideOverlay();
-                    }
+                    PlannedBoardPiece pInfo = FindInSnapshot(oldPiecesSnapshot, s_compSinglePid[mainLabel]);
+                    PromoteSelfAsExtractedPiece(pInfo);
+                    if (spawnedReadyWcp == null) spawnedReadyWcp = LastExtractedReadyPiece;
+                }
+                else if (mainClass == CompClass_RemainingBoard)
+                {
+                    ApplyRemappedMultiPieceMask(
+                        oldRoleMask, oldPidMask, oldPiecesSnapshot,
+                        oldX, oldY, oldZ, mMinX, mMinY, mMinZ, mainLabel);
                 }
                 else
                 {
-                    _hasTargetMask = false;
-                    RemainingExcessVoxelCount = 0;
-                    LastBlueprintMatchRatio = 1.0f;
-                    HideTargetGuideOverlay();
+                    ClearTargetBlueprintMask();
+                }
+            }
+            else if (_hasTargetMask)
+            {
+                ClearTargetBlueprintMask();
+            }
+
+            if (spawnedReadyWcp != null) LastExtractedReadyPiece = spawnedReadyWcp;
+            if (spawnedScrapWcp != null) LastSpawnedScrapPiece = spawnedScrapWcp;
+
+            return spawnedScrapWcp != null ? spawnedScrapWcp.gameObject : primarySecondaryPiece;
+        }
+
+        private void ApplyRemappedMultiPieceMask(
+            byte[] oldRoleMask, byte[] oldPidMask, List<PlannedBoardPiece> oldPieces,
+            int oldX, int oldY, int oldZ, int offX, int offY, int offZ, int targetCompLabel)
+        {
+            int total = SizeX * SizeY * SizeZ;
+            _targetExcessMask = new byte[total];
+            _voxelPieceIdMask = new byte[total];
+            _plannedPieces.Clear();
+
+            int presentPieceBits = 0;
+            int keepCount = 0;
+            int excessCount = 0;
+
+            for (int z = 0; z < SizeZ; z++)
+            {
+                int sz = z + offZ;
+                for (int y = 0; y < SizeY; y++)
+                {
+                    int sy = y + offY;
+                    int dstRow = (z * SizeY + y) * SizeX;
+                    int srcRow = (sz * oldY + sy) * oldX;
+                    for (int x = 0; x < SizeX; x++)
+                    {
+                        int dstIdx = dstRow + x;
+                        if ((_voxels[dstIdx] & SolidBit) == 0) continue;
+                        int srcIdx = srcRow + (x + offX);
+                        if (s_compLabels[srcIdx] != targetCompLabel) continue;
+
+                        byte role = oldRoleMask[srcIdx];
+                        byte pid = oldPidMask[srcIdx];
+                        _targetExcessMask[dstIdx] = role;
+                        _voxelPieceIdMask[dstIdx] = pid;
+
+                        if (role == MultiPieceBoardLayout.RoleProtectedTarget && pid > 0 && pid < 31)
+                        {
+                            presentPieceBits |= (1 << pid);
+                            keepCount++;
+                        }
+                        else if (role >= MultiPieceBoardLayout.RoleKerfSeparator)
+                        {
+                            excessCount++;
+                        }
+                    }
                 }
             }
 
-            return primarySecondaryPiece;
+            if (oldPieces != null)
+            {
+                for (int i = 0; i < oldPieces.Count; i++)
+                {
+                    PlannedBoardPiece p = oldPieces[i];
+                    if (p.PieceSlotId == 0 || (presentPieceBits & (1 << p.PieceSlotId)) == 0) continue;
+                    p.MinX = Mathf.Clamp(p.MinX - offX, 0, SizeX - 1);
+                    p.MaxX = Mathf.Clamp(p.MaxX - offX, 0, SizeX - 1);
+                    p.MinY = Mathf.Clamp(p.MinY - offY, 0, SizeY - 1);
+                    p.MaxY = Mathf.Clamp(p.MaxY - offY, 0, SizeY - 1);
+                    p.MinZ = Mathf.Clamp(p.MinZ - offZ, 0, SizeZ - 1);
+                    p.MaxZ = Mathf.Clamp(p.MaxZ - offZ, 0, SizeZ - 1);
+                    p.IsExtracted = false;
+                    _plannedPieces.Add(p);
+                }
+            }
+
+            _initialKeepCount = keepCount;
+            _initialExcessCount = Mathf.Max(1, excessCount);
+            RemainingExcessVoxelCount = excessCount;
+
+            if (_plannedPieces.Count == 1 && excessCount <= Mathf.Max(1, keepCount / 16))
+            {
+                PromoteSelfAsExtractedPiece(_plannedPieces[0]);
+                return;
+            }
+
+            _hasTargetMask = _plannedPieces.Count > 0 && (excessCount > 0 || _plannedPieces.Count >= 2);
+            if (_hasTargetMask)
+            {
+                TargetPhysicalSize = _plannedPieces[0].TargetPhysicalSize;
+                TargetTurnedCylinder = _plannedPieces[0].TurnedCylinder;
+                MultiPieceBoardLayout.RebuildCutLinesFromMask(this, _plannedPieces, _targetExcessMask, _plannedCutLines);
+                SyncNextCutLineFields();
+                EvaluateBlueprintMatchRatio();
+                RefreshTargetGuideOverlay();
+            }
+            else
+            {
+                ClearTargetBlueprintMask();
+            }
+        }
+
+        private static PlannedBoardPiece FindInSnapshot(List<PlannedBoardPiece> snapshot, byte slotId)
+        {
+            if (snapshot == null) return default;
+            for (int i = 0; i < snapshot.Count; i++)
+                if (snapshot[i].PieceSlotId == slotId)
+                    return snapshot[i];
+            return default;
+        }
+
+        private static int CountSetBits(int mask)
+        {
+            int c = 0;
+            while (mask != 0) { mask &= (mask - 1); c++; }
+            return c;
         }
 
         private GameObject SpawnSplitPieceObject(
@@ -1469,6 +1857,7 @@ namespace MenuiserieFPS
             Rigidbody rb = go.AddComponent<Rigidbody>();
             rb.mass = Mathf.Clamp(s_compCounts[compLabel] * 0.004f, 0.35f, 3.0f);
             rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
             WoodData dstWd = go.AddComponent<WoodData>();
             if (srcWd != null) dstWd.CopyMetadataFrom(srcWd);
@@ -1491,7 +1880,7 @@ namespace MenuiserieFPS
             Vector3 dirOut = worldPos - transform.position;
             if (dirOut.sqrMagnitude < 0.0001f) dirOut = pushAxis;
             else dirOut.Normalize();
-            rb.AddForce(dirOut * impulse + Vector3.up * 0.08f, ForceMode.Impulse);
+            rb.AddForce(dirOut * impulse + Vector3.up * Mathf.Min(0.06f, impulse * 0.3f), ForceMode.Impulse);
 
             return go;
         }

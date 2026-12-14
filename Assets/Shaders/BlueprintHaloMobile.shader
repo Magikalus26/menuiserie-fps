@@ -72,12 +72,12 @@ Shader "MenuiserieFPS/BlueprintHaloMobile"
             half4 frag(Varyings IN) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(IN);
-                half3 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv).rgb;
+                half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv);
                 half ndv = saturate(abs(dot(normalize(IN.normalWS), normalize(IN.viewDirWS))));
                 half rim = pow(1.0h - ndv, _RimPower);
                 half pulse = 0.78h + 0.22h * sin(_Time.y * _PulseSpeed);
-                half alpha = saturate(_BaseColor.a * (0.48h + 0.52h * rim) * pulse);
-                half3 col = texCol * _BaseColor.rgb * (0.90h + 0.45h * rim);
+                half alpha = saturate(_BaseColor.a * texCol.a * (0.48h + 0.52h * rim) * pulse);
+                half3 col = texCol.rgb * _BaseColor.rgb * (0.90h + 0.45h * rim);
                 return half4(col, alpha);
             }
             ENDHLSL

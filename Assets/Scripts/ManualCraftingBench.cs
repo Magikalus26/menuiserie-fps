@@ -120,27 +120,54 @@ namespace MenuiserieFPS
                 }
             }
 
-            // Detecte aussi un bois brut pose librement sur le plateau de l'etabli (jamais un objet tenu ou une chute!)
+            // Detecte aussi un bois brut ou une piece restante posee librement sur le plateau de l'etabli
+            // (priorite aux planches multi-pieces a finir de couper, puis aux pieces pretes!)
             Vector3 refPos = workSurfaceAnchor != null ? workSurfaceAnchor.position : transform.position + Vector3.up * 0.90f;
-            float best = 1.15f;
-            WoodCraftPiece found = null;
+            float bestUncrafted = 1.15f;
+            float bestCrafted = 1.15f;
+            WoodCraftPiece foundUncrafted = null;
+            WoodCraftPiece foundCrafted = null;
             for (int i = 0; i < WoodCraftPiece.ActivePieces.Count; i++)
             {
                 WoodCraftPiece w = WoodCraftPiece.ActivePieces[i];
                 if (w == null || w.IsSnapped || w.isWoodScrap || w.isHeld) continue;
                 float d = Vector3.Distance(w.transform.position, refPos);
-                if (d < best && Mathf.Abs(w.transform.position.y - refPos.y) < 0.35f)
+                if (d < 1.15f && Mathf.Abs(w.transform.position.y - refPos.y) < 0.35f)
                 {
-                    best = d;
-                    found = w;
+                    if (!w.isCraftedPiece && d < bestUncrafted) { bestUncrafted = d; foundUncrafted = w; }
+                    else if (w.isCraftedPiece && d < bestCrafted) { bestCrafted = d; foundCrafted = w; }
                 }
             }
+            WoodCraftPiece found = foundUncrafted != null ? foundUncrafted : foundCrafted;
             if (found != null)
             {
                 MountedWood = found;
                 if (slot != null && !slot.IsOccupied) slot.MountWorkpiece(found);
             }
             return found;
+        }
+
+        /// <summary>
+        /// Recherche une piece verte deja extraite et prete (isCraftedPiece = true) posee sur l'etabli
+        /// afin que [E] prenne la piece prete sans deplacer le reste de la planche multi-pieces!
+        /// </summary>
+        public WoodCraftPiece FindExtractedReadyPieceOnBench()
+        {
+            Vector3 refPos = workSurfaceAnchor != null ? workSurfaceAnchor.position : transform.position + Vector3.up * 0.90f;
+            float best = 1.25f;
+            WoodCraftPiece bestReady = null;
+            for (int i = 0; i < WoodCraftPiece.ActivePieces.Count; i++)
+            {
+                WoodCraftPiece w = WoodCraftPiece.ActivePieces[i];
+                if (w == null || !w.isCraftedPiece || w.IsSnapped || w.isWoodScrap || w.isHeld) continue;
+                float d = Vector3.Distance(w.transform.position, refPos);
+                if (d < best && Mathf.Abs(w.transform.position.y - refPos.y) < 0.38f)
+                {
+                    best = d;
+                    bestReady = w;
+                }
+            }
+            return bestReady;
         }
 
         public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
@@ -153,19 +180,33 @@ namespace MenuiserieFPS
             if (heldWood != null && !heldWood.IsSnapped)
                 return $"POSER BOIS SUR L'ETABLI MANUEL [E]";
 
+            WoodCraftPiece readyOnBench = FindExtractedReadyPieceOnBench();
             WoodCraftPiece onBench = GetActiveWoodOnBench();
+
+            if (readyOnBench != null && !IsManualCraftingTool(tool))
+                return "PIECE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER";
+
             if (onBench != null)
             {
                 if (onBench.isCraftedPiece)
-                    return $"PRENDRE PIECE TAILLEE -> TABLE DE MONTAGE [E]";
+                    return "PIECE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER";
 
                 if (IsManualCraftingTool(tool))
-                    return $"MAINTENIR [F] / CLIC GAUCHE (TRAVAILLER) POUR FACONNER";
+                {
+                    VoxelWoodBlock vwb = onBench.GetComponent<VoxelWoodBlock>();
+                    int greenCnt = vwb != null ? vwb.RemainingPlannedPieceCount : 0;
+                    if (greenCnt >= 2)
+                        return $"MAINTENIR [F] (TRAVAILLER) — {greenCnt} PIECES VERTES SUR LA PLANCHE";
+                    return "MAINTENIR [F] / CLIC GAUCHE (TRAVAILLER) POUR COUPER LE ROUGE";
+                }
 
                 if (tool == WorkshopToolType.Tracage)
-                    return $"[F] / CLIC GAUCHE POUR TRACER COUPE ROUGE";
+                    return "[F] / CLIC GAUCHE POUR TRACER COUPE ROUGE";
 
-                return $"PRENDRE BOIS [E] (OU PRENDRE SCIE/RABOT/CISEAU + [F] TRAVAILLER)";
+                if (readyOnBench != null)
+                    return "PIECE EXTRAITE ✓ — PRENDRE [E] POUR ASSEMBLER";
+
+                return "PRENDRE BOIS [E] (OU PRENDRE SCIE/RABOT/CISEAU + [F] TRAVAILLER)";
             }
 
             return "ETABLI FACONNAGE MANUEL (POSER BOIS BRUT [E])";
@@ -173,6 +214,8 @@ namespace MenuiserieFPS
 
         /// <summary>
         /// Touche [E] / Bouton PRENDRE-POSER : pose ou reprend le bois sur l'etabli (JAMAIS d'action outil sur E!).
+        /// Si une piece verte vient d'etre extraite a cote du reste de la planche, [E] prend la piece prete
+        /// en priorite et laisse le reste de la planche sur l'etabli!
         /// </summary>
         public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
         {
@@ -182,20 +225,29 @@ namespace MenuiserieFPS
                 return true;
             }
 
+            WoodCraftPiece readyPiece = FindExtractedReadyPieceOnBench();
             WoodCraftPiece onBench = GetActiveWoodOnBench();
-            if (onBench != null && player != null && !player.HasAnythingInHand && onBench.Rb != null)
-            {
-                if (onBench.Rb != null)
-                {
-                    onBench.Rb.isKinematic = false;
-                    onBench.Rb.useGravity = true;
-                }
-                // Libere IMMEDIATEMENT et COMPLETEMENT le slot avant de mettre la piece dans la main 3D!
-                ManualWorkbenchSlot slot = ManualWorkbenchSlot.Instance ?? GetComponent<ManualWorkbenchSlot>();
-                if (slot != null) slot.ReleaseSlot(onBench);
-                else ResetSlotStateAfterPickup();
+            WoodCraftPiece toGrab = readyPiece != null ? readyPiece : onBench;
 
-                player.PublicGrabRigidbody(onBench.Rb, onBench);
+            if (toGrab != null && player != null && !player.HasAnythingInHand && toGrab.Rb != null)
+            {
+                toGrab.Rb.isKinematic = false;
+                toGrab.Rb.useGravity = true;
+
+                // Si l'objet pris est la piece montee dans le slot, libere le slot ; sinon laisse le reste de la planche monte!
+                ManualWorkbenchSlot slot = ManualWorkbenchSlot.Instance ?? GetComponent<ManualWorkbenchSlot>();
+                if (toGrab == onBench)
+                {
+                    if (slot != null) slot.ReleaseSlot(toGrab);
+                    else ResetSlotStateAfterPickup();
+                }
+                else
+                {
+                    slot?.SyncToActiveBlueprintStep();
+                }
+
+                player.PublicGrabRigidbody(toGrab.Rb, toGrab);
+                RefreshBenchLabel();
                 return true;
             }
 
@@ -350,18 +402,29 @@ namespace MenuiserieFPS
             Vector3 cutNrm = tracer != null && tracer.HasActiveTrace ? tracer.TracePlaneNormal : target.transform.right;
 
             VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(target.gameObject);
-            bool allAxesFinished = true;
+            bool boardCompletelyFinished = true;
+            WoodCraftPiece extractedReady = null;
 
             if (vwb != null)
             {
-                allAxesFinished = VoxelToolProcessor.ApplyToolOperation(vwb, tool, cutPt, cutNrm, out GameObject scrapGo);
-                if (scrapGo != null && scrapGo.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw))
+                boardCompletelyFinished = VoxelToolProcessor.ApplyToolOperation(vwb, tool, cutPt, cutNrm, out GameObject splitGo);
+                extractedReady = vwb.LastExtractedReadyPiece;
+
+                if (vwb.LastSpawnedScrapPiece != null)
                 {
-                    sw.isWoodScrap = true;
-                    sw.isCraftedPiece = false;
-                    sw.piecePartId = "";
-                    sw.gameObject.name = $"Chute_Bois_{WoodData.GetDisplayName(sw.Data != null ? sw.Data.species : WoodSpecies.Pin)}";
-                    LastScrapPiece = sw;
+                    LastScrapPiece = vwb.LastSpawnedScrapPiece;
+                }
+                else if (splitGo != null && splitGo.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw) && !sw.isCraftedPiece)
+                {
+                    VoxelWoodBlock subVwb = splitGo.GetComponent<VoxelWoodBlock>();
+                    if (subVwb == null || !subVwb.HasTargetExcessMask)
+                    {
+                        sw.isWoodScrap = true;
+                        sw.isCraftedPiece = false;
+                        sw.piecePartId = "";
+                        sw.gameObject.name = $"Chute_Bois_{WoodData.GetDisplayName(sw.Data != null ? sw.Data.species : WoodSpecies.Pin)}";
+                        LastScrapPiece = sw;
+                    }
                 }
             }
             else
@@ -379,34 +442,47 @@ namespace MenuiserieFPS
             CareerProgressionManager.Instance?.ConsumeWorkEnergy(1.6f);
             QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
 
-            // Si un autre axe (ex. largeur Z ou epaisseur Y) possede encore des voxels rouges en exces,
-            // met a jour le gabarit sur le nouvel axe pour poursuivre la sculpture multi-axes!
-            if (!allAxesFinished && vwb != null && vwb.HasTargetExcessMask)
+            // Si le reste de la planche possede ENCORE des pieces vertes ou des chutes rouges a couper :
+            // garde la planche posee sur l'etabli, synchronise le trace rouge suivant et annonce toute piece extraite!
+            if (!boardCompletelyFinished && vwb != null && vwb.HasTargetExcessMask)
             {
                 target.isCraftedPiece = false;
                 MountedWood = target;
                 if (tracer != null && vwb.TryGetNextExcessCutPlane(out Vector3 nextPt, out Vector3 nextNrm, out _))
                 {
-                    ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
-                    string lbl = prog != null && prog.CurrentStepRequirement.HasValue
-                        ? $"{prog.CurrentStepRequirement.Value.Label} — Suite"
-                        : "Coupe Axe Suivant";
+                    int remGreen = vwb.RemainingPlannedPieceCount;
+                    string lbl = remGreen >= 2
+                        ? $"{remGreen} pieces vertes restantes"
+                        : (ProgressiveFurnitureBuilder.Instance != null && ProgressiveFurnitureBuilder.Instance.CurrentStepRequirement.HasValue
+                            ? ProgressiveFurnitureBuilder.Instance.CurrentStepRequirement.Value.Label
+                            : "Coupe Suivante");
                     tracer.SyncToExactCutPlane(target, nextPt, nextNrm, lbl);
                 }
-                ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
-                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, target.transform.position, 0.78f);
+
+                if (extractedReady != null)
+                {
+                    LastCraftedPiece = extractedReady;
+                    ManualWorkbenchSlot.Instance?.NotifyPieceExtracted(extractedReady, vwb.RemainingPlannedPieceCount);
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, extractedReady.transform.position, 0.85f);
+                }
+                else
+                {
+                    ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
+                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, target.transform.position, 0.78f);
+                }
                 RefreshBenchLabel();
                 return;
             }
 
             target.isWoodScrap = false;
-            target.MarkAsCraftedForCurrentStep();
-            LastCraftedPiece = target;
+            if (!target.isCraftedPiece)
+                target.MarkAsCraftedForCurrentStep();
+            LastCraftedPiece = extractedReady != null ? extractedReady : target;
             MountedWood = target;
 
             tracer?.HideTrace();
-            ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
-            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, target.transform.position, 0.82f);
+            ManualWorkbenchSlot.Instance?.NotifyPieceExtracted(LastCraftedPiece, 0);
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, target.transform.position, 0.85f);
             RefreshBenchLabel();
         }
 

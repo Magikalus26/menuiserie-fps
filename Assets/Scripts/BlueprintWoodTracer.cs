@@ -249,9 +249,25 @@ namespace MenuiserieFPS
                     if (candidate != null)
                     {
                         string spName = WoodData.GetDisplayName(step.RequiredSpecies);
-                        string label = $"{step.Label} — {spName}";
                         IsFreeCustomTrace = false;
-                        RenderFlatStencilOnWood(candidate, 0.18f, null, label);
+
+                        VoxelWoodBlock candVwb = candidate.GetComponent<VoxelWoodBlock>();
+                        if (candVwb != null && candVwb.HasMultiPieceLayout && candVwb.TryGetNextExcessCutPlane(out Vector3 wPt, out Vector3 wNrm, out _))
+                        {
+                            int gCnt = candVwb.RemainingPlannedPieceCount;
+                            string label = gCnt >= 2
+                                ? $"{gCnt} pieces vertes — {spName}"
+                                : $"{step.Label} — {spName}";
+                            Vector3 lPt = candidate.transform.InverseTransformPoint(wPt);
+                            Vector3 lNrm = candidate.transform.InverseTransformDirection(wNrm).normalized;
+                            if (lNrm.sqrMagnitude < 0.01f) lNrm = Vector3.right;
+                            RenderFlatStencilOnWood(candidate, 0f, lNrm, label, lPt);
+                        }
+                        else
+                        {
+                            string label = $"{step.Label} — {spName}";
+                            RenderFlatStencilOnWood(candidate, 0.18f, null, label);
+                        }
                         return;
                     }
                 }

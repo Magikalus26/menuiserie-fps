@@ -195,6 +195,8 @@ namespace MenuiserieFPS
                 default: typeName = pieceType.ToString(); break;
             }
             string sp = Data != null ? WoodData.GetDisplayName(Data.species) : "Pin";
+            if (isWoodScrap)
+                return $"[CHUTE] {typeName} ({sp})";
             return $"{typeName} ({sp})";
         }
 

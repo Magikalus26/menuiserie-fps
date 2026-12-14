@@ -108,8 +108,11 @@ namespace MenuiserieFPS
 
         /// <summary>
         /// Execute une operation d'outil manuel ou machine sur un VoxelWoodBlock sur l'axe concerne :
-        /// - Mode Guide (plan au pupitre) : suit automatiquement le prochain axe en exces (X -> Z -> Y ou cylindre tourne)
-        ///   et separe la chute par Flood Fill. Retourne true si TOUS les voxels rouges de l'etape sont retires!
+        /// - Mode Guide Multi-Pieces (plan au pupitre) : coupe UNIQUEMENT les chutes en ROUGE
+        ///   (`RoleRemovableWaste`) et les traits de separation rouges de 1 voxel (`RoleKerfSeparator`)
+        ///   entre pieces vertes, sans JAMAIS ronger ni detruire aucun voxel VERT (`RoleProtectedTarget`)!
+        ///   Des qu'une piece verte est detachee par Flood Fill, elle devient une piece independante prete
+        ///   (`vwb.LastExtractedReadyPiece != null`) pendant que le reste de la planche reste sur l'etabli!
         /// - Mode Libre : coupe/rabote/creuse librement selon ActiveFreeAxis (X, Z ou Y)!
         /// </summary>
         public static bool ApplyToolOperation(
@@ -125,44 +128,44 @@ namespace MenuiserieFPS
 
             WoodData wd = vwb.GetComponent<WoodData>();
 
-            // 1. MODE GUIDE MULTI-AXES : traite l'axe en exces actif (X longueur -> Z largeur -> Y epaisseur -> tournage)
+            // 1. MODE GUIDE MULTI-PIECES : protection stricte des voxels VERTS, suppression des chutes/traits ROUGES!
             if (vwb.HasTargetExcessMask)
             {
                 if (vwb.TryGetNextExcessCutPlane(out Vector3 planePt, out Vector3 planeNrm, out int axisIdx))
                 {
                     if (axisIdx == 1)
                     {
-                        // Exces sur Y (epaisseur) : rabote / affine les couches superieures jusqu'a la cote cible!
+                        // Sur-epaisseur rouge sur Y : rabote uniquement la couche rouge superieure (voxels verts proteges!)
                         int removed = vwb.PlaneSurfaceLayer(vwb.transform.up, layers: 2);
                         if (removed == 0)
-                            spawnedScrap = vwb.CarveSawPlane(planePt, planeNrm, 0.24f);
+                            spawnedScrap = vwb.CarveSawPlane(planePt, planeNrm, 0.22f);
                         if (wd != null) wd.AdvanceState(WoodState.Rabote);
                     }
                     else
                     {
-                        // Exces sur X (longueur) ou Z (largeur) : coupe tranche 1 voxel + separation Flood Fill!
-                        spawnedScrap = vwb.CarveSawPlane(planePt, planeNrm, 0.28f);
+                        // Chute rouge ou trait de scie rouge 1 voxel (X ou Z) -> separation Flood Fill propre!
+                        spawnedScrap = vwb.CarveSawPlane(planePt, planeNrm, 0.24f);
                         if (wd != null) wd.AdvanceState(tool == WorkshopToolType.RabotBois ? WoodState.Rabote : WoodState.Usine);
                     }
                 }
-                else if (vwb.TargetTurnedCylinder)
+                else if (vwb.TargetTurnedCylinder && vwb.RemainingPlannedPieceCount <= 1)
                 {
-                    // Exces uniquement radial (pied tourne) -> sculpture cylindrique autour de X!
                     float r = Mathf.Max(0.020f, Mathf.Min(vwb.TargetPhysicalSize.y, vwb.TargetPhysicalSize.z) * 0.5f);
                     vwb.TurnOnLathe(r, decorativeProfile: true);
                     if (wd != null) { wd.isTurned = true; wd.AdvanceState(WoodState.Usine); }
                 }
                 else
                 {
-                    spawnedScrap = vwb.CarveSawPlane(fallbackCutPt, fallbackCutNrm, 0.28f);
+                    spawnedScrap = vwb.CarveSawPlane(fallbackCutPt, fallbackCutNrm, 0.24f);
                 }
 
-                // Verifie si tous les voxels rouges des 3 axes sont retires (tolerance fluide 90 %)
-                bool completedAllAxes = !vwb.HasTargetExcessMask || vwb.MeetsBlueprintTolerance90();
-                if (completedAllAxes)
+                // Retourne true uniquement si la planche elle-meme n'a plus aucune chute ni 2e piece verte attachee
+                bool boardCompletelyFinished = !vwb.HasTargetExcessMask
+                    || (vwb.RemainingPlannedPieceCount <= 1 && vwb.MeetsBlueprintTolerance90());
+                if (boardCompletelyFinished && vwb.HasTargetExcessMask)
                     vwb.ClearTargetBlueprintMask();
 
-                return completedAllAxes;
+                return boardCompletelyFinished;
             }
 
             // 2. MODE LIBRE MULTI-AXES (aucun plan au pupitre)
@@ -192,6 +195,63 @@ namespace MenuiserieFPS
 
                 default:
                     return false;
+            }
+        }
+
+        /// <summary>
+        /// Execute en sequence toutes les coupes rouges d'une planche multi-pieces sur une machine d'atelier
+        /// (ex. Scie sur table), extrayant proprement toutes les pieces vertes pretes (isCraftedPiece = true)
+        /// ainsi que les chutes [CHUTE] (isWoodScrap = true) sans jamais endommager un seul voxel vert!
+        /// </summary>
+        public static void ApplyAllMultiPieceCutsOnMachine(
+            VoxelWoodBlock rootBoard,
+            WorkshopToolType tool,
+            System.Collections.Generic.List<WoodCraftPiece> outReadyPieces,
+            System.Collections.Generic.List<WoodCraftPiece> outScraps)
+        {
+            if (rootBoard == null) return;
+
+            var queue = new System.Collections.Generic.Queue<VoxelWoodBlock>();
+            queue.Enqueue(rootBoard);
+            int safetyGuard = 0;
+
+            while (queue.Count > 0 && safetyGuard < 24)
+            {
+                VoxelWoodBlock cur = queue.Dequeue();
+                if (cur == null) continue;
+
+                int localGuard = 0;
+                while (cur != null && cur.HasTargetExcessMask && localGuard < 12)
+                {
+                    localGuard++;
+                    safetyGuard++;
+                    GameObject splitObj = null;
+                    bool done = ApplyToolOperation(cur, tool, cur.transform.position, cur.transform.right, out splitObj);
+
+                    if (cur.LastExtractedReadyPiece != null && !outReadyPieces.Contains(cur.LastExtractedReadyPiece))
+                        outReadyPieces.Add(cur.LastExtractedReadyPiece);
+                    if (cur.LastSpawnedScrapPiece != null && !outScraps.Contains(cur.LastSpawnedScrapPiece))
+                        outScraps.Add(cur.LastSpawnedScrapPiece);
+
+                    if (splitObj != null && splitObj.TryGetComponent<VoxelWoodBlock>(out VoxelWoodBlock subBoard))
+                    {
+                        if (subBoard.HasTargetExcessMask)
+                            queue.Enqueue(subBoard);
+                        else if (splitObj.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw))
+                        {
+                            if (sw.isCraftedPiece && !outReadyPieces.Contains(sw)) outReadyPieces.Add(sw);
+                            else if (sw.isWoodScrap && !outScraps.Contains(sw)) outScraps.Add(sw);
+                        }
+                    }
+
+                    if (done) break;
+                }
+
+                if (cur != null && cur.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece curWcp))
+                {
+                    if (curWcp.isCraftedPiece && !outReadyPieces.Contains(curWcp))
+                        outReadyPieces.Add(curWcp);
+                }
             }
         }
     }
