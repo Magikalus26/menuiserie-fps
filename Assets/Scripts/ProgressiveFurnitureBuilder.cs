@@ -265,6 +265,7 @@ namespace MenuiserieFPS
             ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
             ContactSurfaceAssembler.Instance?.EvaluateContactState();
             RefreshTableLabel();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, returnedPiece.transform.position, 0.72f);
@@ -284,7 +285,21 @@ namespace MenuiserieFPS
             CurrentCraftMethod = mode;
             if (!IsGuidedActive) return;
             RefreshRackAndMachineGuides();
+            ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
             RefreshTableLabel();
+        }
+
+        /// <summary>
+        /// Partage le meme mesh 3D et le meme materiau holographique en cache avec Atelier_Etabli_Faconnage_Manuel
+        /// (0 allocation memoire par frame -> 60 FPS constants iPhone 16e!).
+        /// </summary>
+        public void GetSharedStepDemoVisuals(
+            FurniturePartRequirement step,
+            out Mesh mesh, out Material holoMat, out Quaternion localRot, out Vector3 targetSize)
+        {
+            ResolveStepRealMesh(step, out mesh, out localRot, out _);
+            holoMat = GetOrCreateSpeciesHoloMaterial(step.RequiredSpecies);
+            targetSize = step.GhostLocalSize;
         }
 
         public WoodCraftPiece GetFirstRawWoodOnWorkbench()
@@ -325,6 +340,7 @@ namespace MenuiserieFPS
             ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
             RefreshTableLabel();
         }
 
@@ -345,6 +361,7 @@ namespace MenuiserieFPS
             if (_fastenJunctionMarker != null) _fastenJunctionMarker.SetActive(false);
             ClearRackAndMachineHighlights();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
             RefreshTableLabel();
         }
 
@@ -461,6 +478,9 @@ namespace MenuiserieFPS
             LastRejectionMessage = "";
             _rejectionDisplayTimer = 0f;
             DetachPieceFromPlayer(piece, player);
+            ManualWorkbenchSlot.Instance?.NotifyPiecePickedUp(piece);
+            piece.isHeld = false;
+            piece.AssignedSlotIndex = CurrentStepIndex;
             _pendingUnfastenedPiece = piece;
             CurrentState = ProgressiveStepState.AwaitingFastening;
 
@@ -475,6 +495,7 @@ namespace MenuiserieFPS
                 piece.Rb.useGravity = false;
                 piece.Rb.isKinematic = true;
             }
+            // Alignement au millimetre pres sur l'emplacement exact du fantome de l'etape (jamais de travers!)
             piece.transform.SetParent(anchor, false);
             piece.transform.localPosition = step.GhostLocalPos + new Vector3(0f, 0.015f, 0f);
             piece.transform.localRotation = Quaternion.identity;
@@ -485,6 +506,7 @@ namespace MenuiserieFPS
 
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
             RefreshTableLabel();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, piece.transform.position, 0.82f);
             return true;
@@ -529,6 +551,7 @@ namespace MenuiserieFPS
                 ShowCurrentStepReal3DGhost();
                 RefreshRackAndMachineGuides();
                 PupitreStepGuideUI.Instance?.RefreshStepGuide();
+                ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
                 RefreshTableLabel();
             }
             return true;
@@ -610,6 +633,7 @@ namespace MenuiserieFPS
             ShowCurrentStepReal3DGhost();
             RefreshRackAndMachineGuides();
             PupitreStepGuideUI.Instance?.RefreshStepGuide();
+            ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
             RefreshTableLabel();
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, spawnPos, 0.92f);

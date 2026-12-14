@@ -6,6 +6,20 @@ using UnityEngine.UI;
 
 namespace MenuiserieFPS
 {
+    public enum BankPartKind
+    {
+        AtmScreen = 0,
+        AtmKeypad = 1,
+        AtmCardReader = 2,
+        MonnayeurScreen = 3,
+        MonnayeurHopper = 4,
+        ChequeScreen = 5,
+        ChequeSlot = 6,
+        GuichetBell = 7,
+        GuichetScreen = 8,
+        GuichetTray = 9
+    }
+
     /// <summary>
     /// Systeme bancaire 100 % diegetique pour la Banque du Village (Batiment_Banque_Complet) :
     /// 1. Banque_ATM (ATM_Ecran_UI, ATM_Trappe_Billets) : solde courant/epargne, retrait especes avec billets physiques,

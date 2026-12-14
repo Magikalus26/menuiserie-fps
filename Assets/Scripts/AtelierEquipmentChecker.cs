@@ -250,7 +250,7 @@ namespace MenuiserieFPS
             }
         }
 
-        private static string GetToolDisplayName(WorkshopToolType t)
+        public static string GetToolDisplayName(WorkshopToolType t)
         {
             switch (t)
             {

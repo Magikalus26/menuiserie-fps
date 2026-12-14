@@ -168,14 +168,6 @@ namespace MenuiserieFPS
                     data.traficRadioOn = trafic.embeddedOS.IsRadioPlaying;
                     data.traficRadioVolume = trafic.embeddedOS.RadioVolume;
                 }
-                else if (trafic.infotainmentOS != null)
-                {
-                    data.traficAccentColorIndex = trafic.infotainmentOS.AccentColorIndex;
-                    data.traficThemeIndex = trafic.infotainmentOS.VisualThemeIndex;
-                    data.traficRadioStationIndex = trafic.infotainmentOS.SelectedStationIndex;
-                    data.traficRadioOn = trafic.infotainmentOS.IsRadioPlaying;
-                    data.traficRadioVolume = trafic.infotainmentOS.RadioVolume;
-                }
             }
             else
             {
@@ -273,12 +265,6 @@ namespace MenuiserieFPS
                     trafic.transform.eulerAngles = data.vanEuler;
                 }
                 trafic.embeddedOS?.ApplySavedCustomization(
-                    data.traficAccentColorIndex,
-                    data.traficThemeIndex,
-                    data.traficRadioStationIndex,
-                    data.traficRadioOn,
-                    data.traficRadioVolume);
-                trafic.infotainmentOS?.ApplySavedCustomization(
                     data.traficAccentColorIndex,
                     data.traficThemeIndex,
                     data.traficRadioStationIndex,

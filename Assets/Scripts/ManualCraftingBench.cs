@@ -66,24 +66,53 @@ namespace MenuiserieFPS
         }
 
         /// <summary>
+        /// Reinitialise completement l'etat de l'etabli apres prise en main de la piece (appele par ManualWorkbenchSlot).
+        /// </summary>
+        public void ResetSlotStateAfterPickup()
+        {
+            MountedWood = null;
+            WorkProgress = 0f;
+            IsWorking = false;
+            RefreshBenchLabel();
+        }
+
+        /// <summary>
         /// Retourne le morceau de bois actuellement pose sur l'etabli de faconnage (monte ou pose librement dessus).
+        /// Ignore les pieces tenues en main (isHeld), aimantees (IsSnapped) ou deplacees loin du plateau!
         /// </summary>
         public WoodCraftPiece GetActiveWoodOnBench()
         {
-            if (MountedWood != null)
+            ManualWorkbenchSlot slot = ManualWorkbenchSlot.Instance ?? GetComponent<ManualWorkbenchSlot>();
+            if (slot != null && slot.CurrentWorkpiece != null)
             {
-                if (MountedWood.IsSnapped) MountedWood = null;
+                WoodCraftPiece cw = slot.CurrentWorkpiece;
+                Vector3 anchorPos = workSurfaceAnchor != null ? workSurfaceAnchor.position : transform.position + Vector3.up * 0.90f;
+                if (cw.isHeld || cw.IsSnapped || cw.isWoodScrap || Vector3.Distance(cw.transform.position, anchorPos) > 1.35f)
+                {
+                    slot.ReleaseSlot(cw);
+                }
                 else
                 {
-                    Vector3 anchorPos = workSurfaceAnchor != null ? workSurfaceAnchor.position : transform.position + Vector3.up * 0.90f;
-                    if (Vector3.Distance(MountedWood.transform.position, anchorPos) > 1.55f)
-                        MountedWood = null;
-                    else
-                        return MountedWood;
+                    MountedWood = cw;
+                    return cw;
                 }
             }
 
-            // Detecte aussi un bois brut pose librement sur le plateau de l'etabli
+            if (MountedWood != null)
+            {
+                Vector3 anchorPos = workSurfaceAnchor != null ? workSurfaceAnchor.position : transform.position + Vector3.up * 0.90f;
+                if (MountedWood.isHeld || MountedWood.IsSnapped || MountedWood.isWoodScrap
+                    || Vector3.Distance(MountedWood.transform.position, anchorPos) > 1.35f)
+                {
+                    MountedWood = null;
+                }
+                else
+                {
+                    return MountedWood;
+                }
+            }
+
+            // Detecte aussi un bois brut pose librement sur le plateau de l'etabli (jamais un objet tenu ou une chute!)
             Vector3 refPos = workSurfaceAnchor != null ? workSurfaceAnchor.position : transform.position + Vector3.up * 0.90f;
             float best = 1.15f;
             WoodCraftPiece found = null;
@@ -98,7 +127,11 @@ namespace MenuiserieFPS
                     found = w;
                 }
             }
-            if (found != null) MountedWood = found;
+            if (found != null)
+            {
+                MountedWood = found;
+                if (slot != null && !slot.IsOccupied) slot.MountWorkpiece(found);
+            }
             return found;
         }
 
@@ -144,17 +177,17 @@ namespace MenuiserieFPS
             WoodCraftPiece onBench = GetActiveWoodOnBench();
             if (onBench != null && player != null && !player.HasAnythingInHand && onBench.Rb != null)
             {
-                MountedWood = null;
-                WorkProgress = 0f;
-                IsWorking = false;
                 if (onBench.Rb != null)
                 {
                     onBench.Rb.isKinematic = false;
                     onBench.Rb.useGravity = true;
                 }
+                // Libere IMMEDIATEMENT et COMPLETEMENT le slot avant de mettre la piece dans la main 3D!
+                ManualWorkbenchSlot slot = ManualWorkbenchSlot.Instance ?? GetComponent<ManualWorkbenchSlot>();
+                if (slot != null) slot.ReleaseSlot(onBench);
+                else ResetSlotStateAfterPickup();
+
                 player.PublicGrabRigidbody(onBench.Rb, onBench);
-                BlueprintWoodTracer.Instance?.HideTrace();
-                RefreshBenchLabel();
                 return true;
             }
 
@@ -195,6 +228,9 @@ namespace MenuiserieFPS
             MountedWood = piece;
             WorkProgress = 0f;
             IsWorking = false;
+
+            ManualWorkbenchSlot slot = ManualWorkbenchSlot.Instance ?? GetComponent<ManualWorkbenchSlot>();
+            if (slot != null) slot.MountWorkpiece(piece);
 
             // Transfere aussitot les pointilles rouges sur le bois pose (Mode Guide ou Trace Libre)
             BlueprintWoodTracer.Instance?.TransferTraceOntoWood(piece);
@@ -303,6 +339,7 @@ namespace MenuiserieFPS
             CareerProgressionManager.Instance?.ConsumeWorkEnergy(2.0f);
             QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
             tracer?.HideTrace();
+            ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, target.transform.position, 0.82f);
             RefreshBenchLabel();
         }

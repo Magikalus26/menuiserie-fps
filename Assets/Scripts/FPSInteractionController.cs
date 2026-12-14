@@ -1230,6 +1230,12 @@ namespace MenuiserieFPS
 
             _heldRb = rb;
             _heldWood = wood;
+            if (wood != null)
+            {
+                wood.isHeld = true;
+                // Libere IMMEDIATEMENT le slot de l'etabli de faconnage des qu'une piece est prise en main!
+                ManualWorkbenchSlot.Instance?.NotifyPiecePickedUp(wood);
+            }
             _heldPreviousUseGravity = rb.useGravity;
             _heldPreviousDamping = rb.linearDamping;
             _heldPreviousAngularDamping = rb.angularDamping;
@@ -1270,6 +1276,7 @@ namespace MenuiserieFPS
         {
             if (_heldRb != null && _heldRb.gameObject == target)
             {
+                if (_heldWood != null) _heldWood.isHeld = false;
                 _heldRb = null;
                 _heldWood = null;
             }
@@ -1301,6 +1308,7 @@ namespace MenuiserieFPS
                 }
             }
 
+            if (_heldWood != null) _heldWood.isHeld = false;
             _heldRb = null;
             _heldWood = null;
 
