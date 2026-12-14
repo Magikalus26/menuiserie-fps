@@ -177,8 +177,13 @@ namespace MenuiserieFPS
                 : Quaternion.identity);
             tool.transform.rotation = rot;
 
+            // Active les colliders avant le calcul des bounds exacts (toolCollider.bounds.extents.y)
+            ToolFloorCollisionFix.PrepareSingleTool(tool);
+            tool.EnsureVisibleAndInteractable();
+            Physics.SyncTransforms();
+
             Vector3 safePos = ComputeSafeDropOrSupportPosition(tool.gameObject);
-            tool.PlaceAtWorldPose(safePos, rot);
+            tool.PlaceAtWorldPose(safePos, rot, enableGravity: true);
             return safePos;
         }
 
@@ -486,7 +491,7 @@ namespace MenuiserieFPS
 
             if (foundSupport)
             {
-                return new Vector3(bestSupport.point.x, bestSupport.point.y + bottomClearance + 0.01f, bestSupport.point.z);
+                return new Vector3(bestSupport.point.x, bestSupport.point.y + bottomClearance + 0.02f, bestSupport.point.z);
             }
 
             // 2. Lacher au sol (atelier ou exterieur terrain/route) : verifie d'abord la marge murale horizontale!
@@ -547,6 +552,20 @@ namespace MenuiserieFPS
         private static float ComputeBottomClearanceFromPivot(GameObject go)
         {
             if (go == null) return 0.05f;
+            float best = 0.02f;
+
+            // 1. Prend en compte le BoxCollider reel de l'outil/objet (`toolCollider.bounds.extents.y` et pivot->min.y)
+            Collider[] cols = go.GetComponentsInChildren<Collider>(false);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                Collider c = cols[i];
+                if (c == null || c.isTrigger) continue;
+                Bounds cb = c.bounds;
+                float cClear = Mathf.Max(go.transform.position.y - cb.min.y, cb.extents.y);
+                if (cClear > best) best = cClear;
+            }
+
+            // 2. Prend aussi en compte les bounds visuels des Renderers (si le pivot est decale)
             Renderer[] rends = go.GetComponentsInChildren<Renderer>(true);
             bool hasBounds = false;
             Bounds combined = default;
@@ -560,10 +579,10 @@ namespace MenuiserieFPS
             if (hasBounds)
             {
                 float pivotToBottom = go.transform.position.y - combined.min.y;
-                float safe = Mathf.Max(pivotToBottom, combined.extents.y);
-                return Mathf.Clamp(safe, 0.02f, 0.65f);
+                float rClear = Mathf.Max(pivotToBottom, combined.extents.y);
+                if (rClear > best) best = rClear;
             }
-            return 0.05f;
+            return Mathf.Clamp(best, 0.025f, 0.65f);
         }
 
         private static Vector3 ComputeLocalBoundsCenterOffset(GameObject go)

@@ -114,6 +114,10 @@ namespace MenuiserieFPS
             if (handsAttachment == null) handsAttachment = GetComponent<FPSHandsAttachment>();
             if (GetComponent<OutOfBoundsSafety>() == null && FindAnyObjectByType<OutOfBoundsSafety>() == null)
                 gameObject.AddComponent<OutOfBoundsSafety>();
+            if (GetComponent<ToolFloorCollisionFix>() == null && FindAnyObjectByType<ToolFloorCollisionFix>() == null)
+                gameObject.AddComponent<ToolFloorCollisionFix>();
+            if (GetComponent<TopRightStepTrackerHUD>() == null && FindAnyObjectByType<TopRightStepTrackerHUD>() == null)
+                gameObject.AddComponent<TopRightStepTrackerHUD>();
         }
 
         public void SetGameplayEnabled(bool enabled)

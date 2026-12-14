@@ -49,11 +49,18 @@ namespace MenuiserieFPS
         public bool IsOperating { get; private set; }
 
         private AudioSource _audioSource;
+        private Rigidbody _rb;
         private Vector3 _triggerRestLocalPos;
         private Vector3 _equippedLocalPos;
         private Quaternion _equippedLocalRot;
         private float _hammerTimer;
         private Collider[] _colliders;
+
+        public void RefreshCachedComponents()
+        {
+            _colliders = GetComponentsInChildren<Collider>(true);
+            _rb = GetComponent<Rigidbody>();
+        }
 
         private void Awake()
         {
@@ -105,6 +112,7 @@ namespace MenuiserieFPS
             IsEquipped = true;
             gameObject.SetActive(true);
             SetCollidersEnabled(false);
+            ConfigurePhysicsState(kinematic: true, gravity: false);
 
             if (homeShadowSlot != null && homeShadowSlot.DockedObject == gameObject)
                 homeShadowSlot.SetOccupied(false);
@@ -130,6 +138,7 @@ namespace MenuiserieFPS
             FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(null, true);
             transform.localScale = InitialWorldScale;
+            ConfigurePhysicsState(kinematic: true, gravity: false);
             if (homeShadowSlot != null && homeShadowSlot.mountPoint != null)
             {
                 transform.SetPositionAndRotation(homeShadowSlot.mountPoint.position, homeShadowSlot.mountPoint.rotation);
@@ -145,24 +154,54 @@ namespace MenuiserieFPS
 
         /// <summary>
         /// Pose physiquement l'outil devant le joueur (sur l'etabli, une table ou le sol)
-        /// en garantissant son echelle d'origine, sa visibilite et ses colliders actifs.
+        /// en garantissant son echelle d'origine, sa visibilite, son BoxCollider non-trigger
+        /// et son Rigidbody ContinuousDynamic avec velocite remise a zero!
         /// </summary>
-        public void PlaceAtWorldPose(Vector3 worldPos, Quaternion worldRot)
+        public void PlaceAtWorldPose(Vector3 worldPos, Quaternion worldRot, bool enableGravity = true)
         {
             StopOperating();
             IsEquipped = false;
+            if (homeShadowSlot != null && homeShadowSlot.DockedObject == gameObject)
+                homeShadowSlot.SetOccupied(false);
             gameObject.SetActive(true);
             FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(null, true);
             transform.localScale = InitialWorldScale;
             transform.SetPositionAndRotation(worldPos, worldRot);
             EnsureVisibleAndInteractable();
+            ConfigurePhysicsState(kinematic: !enableGravity, gravity: enableGravity);
+            ToolFloorCollisionFix.Instance?.RegisterTool(this);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, worldPos, 0.45f);
+        }
+
+        public void ConfigurePhysicsState(bool kinematic, bool gravity)
+        {
+            if (_rb == null) _rb = GetComponent<Rigidbody>();
+            if (_rb == null)
+            {
+                ToolFloorCollisionFix.PrepareSingleTool(this);
+                _rb = GetComponent<Rigidbody>();
+            }
+            if (_rb == null) return;
+
+            if (!_rb.isKinematic)
+            {
+                _rb.linearVelocity = Vector3.zero;
+                _rb.angularVelocity = Vector3.zero;
+            }
+            _rb.isKinematic = kinematic;
+            _rb.useGravity = gravity;
+            _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            if (!kinematic)
+            {
+                _rb.linearVelocity = Vector3.zero;
+                _rb.angularVelocity = Vector3.zero;
+            }
         }
 
         /// <summary>
         /// Garantit que l'outil est 100 % actif, visible (Renderers actives), a son echelle d'origine
-        /// et possede au moins un Collider actif pour etre repris immediatement avec [E].
+        /// et possede au moins un BoxCollider non-trigger actif pour etre repris immediatement avec [E].
         /// </summary>
         public void EnsureVisibleAndInteractable()
         {
@@ -174,11 +213,19 @@ namespace MenuiserieFPS
             for (int i = 0; i < rends.Length; i++)
                 if (rends[i] != null) rends[i].enabled = true;
 
+            _colliders = GetComponentsInChildren<Collider>(true);
             SetCollidersEnabled(true);
+            for (int i = 0; i < _colliders.Length; i++)
+            {
+                if (_colliders[i] != null)
+                    _colliders[i].isTrigger = false;
+            }
             if (GetComponentInChildren<Collider>(false) == null)
             {
                 BoxCollider fallback = gameObject.AddComponent<BoxCollider>();
                 fallback.size = new Vector3(0.24f, 0.14f, 0.24f);
+                fallback.isTrigger = false;
+                _colliders = GetComponentsInChildren<Collider>(true);
             }
         }
 
@@ -198,6 +245,7 @@ namespace MenuiserieFPS
             FPSHandGripController.Instance?.ReleaseTool(this);
             transform.SetParent(null, true);
             transform.localScale = InitialWorldScale;
+            ConfigurePhysicsState(kinematic: true, gravity: false);
             transform.SetPositionAndRotation(slot.mountPoint.position, slot.mountPoint.rotation);
             slot.SetOccupied(true, gameObject);
             homeShadowSlot = slot;
@@ -215,6 +263,7 @@ namespace MenuiserieFPS
             IsEquipped = false;
             gameObject.SetActive(true);
             FPSHandGripController.Instance?.ReleaseTool(this);
+            ConfigurePhysicsState(kinematic: true, gravity: false);
             transform.SetParent(pocket, false);
             transform.localPosition = new Vector3(0f, 0.03f, 0f);
             transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
