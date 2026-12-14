@@ -94,6 +94,7 @@
   <div id="loading-overlay">
     <div id="loading-title">ATELIER MENUISERIE</div>
     <div id="loading-bar-bg"><div id="loading-bar-fill"></div></div>
+    <button id="loading-retry-btn" style="display:none;margin-top:16px;padding:10px 22px;border:none;border-radius:8px;background:#e89b2d;color:#1b120c;font-weight:700;font-size:15px;cursor:pointer;">RÃ‰ESSAYER LE CHARGEMENT</button>
   </div>
 
   <div id="rotate-hint">
@@ -101,11 +102,47 @@
   </div>
 
   <script>
-    // Correctif bug Unity 6000.7 (IN-160278) sur Safari iOS & navigateurs avec JSPI :
-    // Force le mode non-JSPI natif d'Unity (WebAssembly.JSPI_emulated = true) avant le chargement
-    // du loader/framework pour eviter "SuspendError: Suspending function called outside of a promising() context"
-    // lors des evenements tactiles (touchEventHandlerFunc).
+    // 1. Correctif DOMException au chargement (Unity 6000.7 WebGL + Chrome/Edge/Safari) :
+    //    - Encapsule Element.prototype.requestPointerLock() pour empecher une Promise rejetee (SecurityError)
+    //      de declencher le startupErrorHandler de Build_Web.loader.js ("Erreur chargement WebGL").
+    //    - Filtre en phase capture les rejections DOMException non fatales (PointerLock/Orientation/Audio/IDB).
     (function () {
+      try {
+        if (typeof Element !== "undefined" && Element.prototype && typeof Element.prototype.requestPointerLock === "function") {
+          var origLock = Element.prototype.requestPointerLock;
+          Element.prototype.requestPointerLock = function () {
+            try {
+              var res = origLock.apply(this, arguments);
+              if (res && typeof res.catch === "function") {
+                res.catch(function () {});
+              }
+              return res;
+            } catch (e) {
+              return undefined;
+            }
+          };
+        }
+      } catch (e) {}
+
+      var nonFatalDomErrors = {
+        "SecurityError": true,
+        "NotAllowedError": true,
+        "NotSupportedError": true,
+        "AbortError": true,
+        "InvalidStateError": true,
+        "WrongDocumentError": true
+      };
+
+      window.addEventListener("unhandledrejection", function (ev) {
+        var r = ev && ev.reason;
+        if (r && (r instanceof DOMException || nonFatalDomErrors[r.name])) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+        }
+      }, true);
+
+      // 2. Correctif bug Unity 6000.7 (IN-160278) sur Safari iOS & navigateurs avec JSPI :
+      //    Force le mode non-JSPI natif d'Unity avant le chargement du loader/framework.
       if (typeof WebAssembly === "object") {
         try {
           Object.defineProperty(WebAssembly, "JSPI_emulated", { value: true, writable: true, configurable: true });
@@ -121,12 +158,14 @@
       }
     })();
   </script>
-  <script src="Build/Build_Web.loader.js?v=0.2.37"></script>
+  <script src="Build/Build_Web.loader.js?v=0.2.37-fix1"></script>
   <script>
     (function () {
       var canvas = document.getElementById("unity-canvas");
       var overlay = document.getElementById("loading-overlay");
+      var titleEl = document.getElementById("loading-title");
       var fill = document.getElementById("loading-bar-fill");
+      var retryBtn = document.getElementById("loading-retry-btn");
       var rotateHint = document.getElementById("rotate-hint");
 
       // 0 = Horizontal (Paysage), 1 = Vertical (Portrait), 2 = Auto (defaut : dynamique)
@@ -176,30 +215,71 @@
       window.addEventListener("orientationchange", refreshOrientationHint);
       refreshOrientationHint();
 
+      function formatError(err) {
+        if (!err) return "Erreur inconnue";
+        if (typeof err === "string") return err;
+        var name = err.name ? (err.name + " : ") : "";
+        var msg = err.message || String(err);
+        return name + msg;
+      }
+
       // Plafonne devicePixelRatio a 2.0 pour maintenir 60 FPS sans chauffer sur iPhone 16e Safari iOS
       var cappedDpr = Math.min(window.devicePixelRatio || 1, 2);
+      var baseVer = encodeURIComponent("0.2.37-fix1");
+      var maxAutoRetries = 2;
 
-      var buildVer = encodeURIComponent("0.2.37");
-      var config = {
-        dataUrl: "Build/Build_Web.data.unityweb?v=" + buildVer,
-        frameworkUrl: "Build/Build_Web.framework.js.unityweb?v=" + buildVer,
-        codeUrl: "Build/Build_Web.wasm.unityweb?v=" + buildVer,
-        streamingAssetsUrl: "StreamingAssets",
-        companyName: "Magikalus26",
-        productName: "Atelier Menuiserie FPS",
-        productVersion: "0.2.37",
-        devicePixelRatio: cappedDpr,
-        cacheControl: function () { return "no-store"; }
-      };
+      function launchUnity(attempt) {
+        if (retryBtn) retryBtn.style.display = "none";
+        if (titleEl) {
+          titleEl.textContent = attempt > 0
+            ? "ATELIER MENUISERIE (Reprise " + attempt + "/" + maxAutoRetries + "...)"
+            : "ATELIER MENUISERIE";
+        }
+        if (fill) fill.style.width = "0%";
 
-      createUnityInstance(canvas, config, function (progress) {
-        fill.style.width = Math.round(progress * 100) + "%";
-      }).then(function () {
-        overlay.style.opacity = "0";
-        setTimeout(function () { overlay.style.display = "none"; }, 360);
-      }).catch(function (err) {
-        document.getElementById("loading-title").textContent = "Erreur chargement WebGL : " + err;
-      });
+        var q = attempt > 0 ? (baseVer + "&r=" + attempt + "_" + Date.now()) : baseVer;
+        var config = {
+          dataUrl: "Build/Build_Web.data.unityweb?v=" + q,
+          frameworkUrl: "Build/Build_Web.framework.js.unityweb?v=" + q,
+          codeUrl: "Build/Build_Web.wasm.unityweb?v=" + q,
+          streamingAssetsUrl: "StreamingAssets",
+          companyName: "Magikalus26",
+          productName: "Atelier Menuiserie FPS",
+          productVersion: "0.2.37-fix1",
+          devicePixelRatio: cappedDpr,
+          cacheControl: function () { return "no-store"; }
+        };
+
+        if (typeof createUnityInstance !== "function") {
+          if (titleEl) titleEl.textContent = "Erreur chargement WebGL : loader Unity introuvable (rechargez la page)";
+          if (retryBtn) retryBtn.style.display = "inline-block";
+          return;
+        }
+
+        createUnityInstance(canvas, config, function (progress) {
+          if (fill) fill.style.width = Math.round(progress * 100) + "%";
+        }).then(function () {
+          overlay.style.opacity = "0";
+          setTimeout(function () { overlay.style.display = "none"; }, 360);
+        }).catch(function (err) {
+          var detail = formatError(err);
+          console.error("[MenuiserieWebGL] Attempt " + attempt + " failed:", detail, err);
+          if (attempt < maxAutoRetries) {
+            setTimeout(function () { launchUnity(attempt + 1); }, 900);
+          } else {
+            if (titleEl) titleEl.textContent = "Erreur chargement WebGL : " + detail;
+            if (retryBtn) retryBtn.style.display = "inline-block";
+          }
+        });
+      }
+
+      if (retryBtn) {
+        retryBtn.addEventListener("click", function () {
+          window.location.reload();
+        });
+      }
+
+      launchUnity(0);
     })();
   </script>
 </body>
