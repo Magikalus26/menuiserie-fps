@@ -48,6 +48,8 @@ namespace MenuiserieFPS
         public int TotalCarveOperations { get; private set; }
         public int LastTriangleCount { get; private set; }
         public float LastBlueprintMatchRatio { get; private set; }
+        public bool HasTargetExcessMask => _hasTargetMask;
+        public bool IsTargetGuideVisible => _guideRootGo != null && _guideRootGo.activeSelf;
 
         // Donnees de grille et masque cible du plan (0 = garder, 1 = exces a retirer)
         private byte[] _voxels;
@@ -55,7 +57,18 @@ namespace MenuiserieFPS
         private bool _hasTargetMask;
         private int _initialExcessCount;
         private int _initialKeepCount;
+        private Vector3 _targetCutLocalPt;
+        private Vector3 _targetCutLocalNrm = Vector3.right;
         private bool _isDirty;
+
+        // Guide visuel sans Z-fighting (contour vert +0.004 m, exces rouge alpha 0.45, anneau coupe rouge 0.008 m)
+        private GameObject _guideRootGo;
+        private GameObject _keepGreenOutlineGo;
+        private GameObject _excessRedOverlayGo;
+        private readonly GameObject[] _cutRingBars = new GameObject[4];
+        private static Material s_keepGreenGuideMat;
+        private static Material s_excessRedGuideMat;
+        private static Material s_cutRingRedMat;
 
         private MeshFilter _mf;
         private MeshRenderer _mr;
@@ -541,6 +554,7 @@ namespace MenuiserieFPS
                 _isDirty = true;
                 RebuildMeshImmediate(updateCollider: false);
                 EvaluateBlueprintMatchRatio();
+                RefreshTargetGuideOverlay();
             }
             return removed;
         }
@@ -885,8 +899,11 @@ namespace MenuiserieFPS
                 }
             }
 
+            _targetCutLocalPt = localPt;
+            _targetCutLocalNrm = localNrm;
             _hasTargetMask = _initialExcessCount > 0;
             EvaluateBlueprintMatchRatio();
+            RefreshTargetGuideOverlay();
         }
 
         public void ClearTargetBlueprintMask()
@@ -895,6 +912,225 @@ namespace MenuiserieFPS
             _initialExcessCount = 0;
             _initialKeepCount = 0;
             LastBlueprintMatchRatio = 0f;
+            HideTargetGuideOverlay();
+        }
+
+        /// <summary>
+        /// Rendu visuel du gabarit sans Z-fighting directement sur la planche micro-voxels :
+        /// 1. Contour vert de la piece a conserver elargi de +0.004 m tout autour du bois.
+        /// 2. Surbrillance rouge semi-transparente (alpha 0.45) sur les micro-voxels en exces a retirer.
+        /// 3. Anneau/trait de coupe rouge vif epais (0.008 m) entourant les 4 faces de la planche.
+        /// Materiaux partages GPU-instanced, ZERO allocation GC par frame -> 60 FPS iPhone 16e.
+        /// </summary>
+        public void RefreshTargetGuideOverlay()
+        {
+            if (!_hasTargetMask || _targetExcessMask == null || _voxels == null)
+            {
+                HideTargetGuideOverlay();
+                return;
+            }
+
+            EnsureTargetGuideObjects();
+            if (_guideRootGo == null) return;
+
+            int kMinX = SizeX, kMinY = SizeY, kMinZ = SizeZ, kMaxX = -1, kMaxY = -1, kMaxZ = -1;
+            int eMinX = SizeX, eMinY = SizeY, eMinZ = SizeZ, eMaxX = -1, eMaxY = -1, eMaxZ = -1;
+            int aMinX = SizeX, aMinY = SizeY, aMinZ = SizeZ, aMaxX = -1, aMaxY = -1, aMaxZ = -1;
+
+            for (int z = 0; z < SizeZ; z++)
+            for (int y = 0; y < SizeY; y++)
+            {
+                int row = (z * SizeY + y) * SizeX;
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = row + x;
+                    if ((_voxels[idx] & SolidBit) == 0) continue;
+
+                    if (x < aMinX) aMinX = x; if (x > aMaxX) aMaxX = x;
+                    if (y < aMinY) aMinY = y; if (y > aMaxY) aMaxY = y;
+                    if (z < aMinZ) aMinZ = z; if (z > aMaxZ) aMaxZ = z;
+
+                    if (_targetExcessMask[idx] == 1)
+                    {
+                        if (x < eMinX) eMinX = x; if (x > eMaxX) eMaxX = x;
+                        if (y < eMinY) eMinY = y; if (y > eMaxY) eMaxY = y;
+                        if (z < eMinZ) eMinZ = z; if (z > eMaxZ) eMaxZ = z;
+                    }
+                    else
+                    {
+                        if (x < kMinX) kMinX = x; if (x > kMaxX) kMaxX = x;
+                        if (y < kMinY) kMinY = y; if (y > kMaxY) kMaxY = y;
+                        if (z < kMinZ) kMinZ = z; if (z > kMaxZ) kMaxZ = z;
+                    }
+                }
+            }
+
+            if (aMaxX < aMinX)
+            {
+                HideTargetGuideOverlay();
+                return;
+            }
+
+            _guideRootGo.SetActive(true);
+
+            // 1. Contour vert de la zone a conserver agrandi de +0.004 m par cote (+0.008 m total) -> ZERO Z-fighting!
+            const float keepPad = 0.004f;
+            if (_keepGreenOutlineGo != null)
+            {
+                if (kMaxX >= kMinX)
+                {
+                    _keepGreenOutlineGo.SetActive(true);
+                    Vector3 kCenter = GridOriginLocal + new Vector3(
+                        (kMinX + kMaxX + 1) * 0.5f * VoxelSize,
+                        (kMinY + kMaxY + 1) * 0.5f * VoxelSize,
+                        (kMinZ + kMaxZ + 1) * 0.5f * VoxelSize);
+                    Vector3 kSize = new Vector3(
+                        (kMaxX - kMinX + 1) * VoxelSize + keepPad * 2f,
+                        (kMaxY - kMinY + 1) * VoxelSize + keepPad * 2f,
+                        (kMaxZ - kMinZ + 1) * VoxelSize + keepPad * 2f);
+                    _keepGreenOutlineGo.transform.localPosition = kCenter;
+                    _keepGreenOutlineGo.transform.localRotation = Quaternion.identity;
+                    _keepGreenOutlineGo.transform.localScale = kSize;
+                }
+                else
+                {
+                    _keepGreenOutlineGo.SetActive(false);
+                }
+            }
+
+            // 2. Micro-voxels en exces a retirer colores en rouge semi-transparent (alpha 0.45) sans Z-fighting!
+            const float excessPad = 0.0045f;
+            if (_excessRedOverlayGo != null)
+            {
+                if (eMaxX >= eMinX)
+                {
+                    _excessRedOverlayGo.SetActive(true);
+                    Vector3 eCenter = GridOriginLocal + new Vector3(
+                        (eMinX + eMaxX + 1) * 0.5f * VoxelSize,
+                        (eMinY + eMaxY + 1) * 0.5f * VoxelSize,
+                        (eMinZ + eMaxZ + 1) * 0.5f * VoxelSize);
+                    Vector3 eSize = new Vector3(
+                        (eMaxX - eMinX + 1) * VoxelSize + excessPad * 2f,
+                        (eMaxY - eMinY + 1) * VoxelSize + excessPad * 2f,
+                        (eMaxZ - eMinZ + 1) * VoxelSize + excessPad * 2f);
+                    _excessRedOverlayGo.transform.localPosition = eCenter;
+                    _excessRedOverlayGo.transform.localRotation = Quaternion.identity;
+                    _excessRedOverlayGo.transform.localScale = eSize;
+                }
+                else
+                {
+                    _excessRedOverlayGo.SetActive(false);
+                }
+            }
+
+            // 3. Anneau/trait de coupe rouge vif epais (0.008 m) entourant les 4 faces de la planche a l'endroit exact!
+            const float ringThick = 0.008f;
+            const float ringOutPad = 0.006f;
+
+            Vector3 fullCenter = GridOriginLocal + new Vector3(
+                (aMinX + aMaxX + 1) * 0.5f * VoxelSize,
+                (aMinY + aMaxY + 1) * 0.5f * VoxelSize,
+                (aMinZ + aMaxZ + 1) * 0.5f * VoxelSize);
+            Vector3 fullSize = new Vector3(
+                (aMaxX - aMinX + 1) * VoxelSize,
+                (aMaxY - aMinY + 1) * VoxelSize,
+                (aMaxZ - aMinZ + 1) * VoxelSize);
+
+            Vector3 nrm = _targetCutLocalNrm.sqrMagnitude > 0.001f ? _targetCutLocalNrm.normalized : Vector3.right;
+            Vector3 refUp = Mathf.Abs(nrm.y) < 0.85f ? Vector3.up : Vector3.forward;
+            Vector3 uAxis = Vector3.Cross(refUp, nrm).normalized;
+            Vector3 vAxis = Vector3.Cross(nrm, uAxis).normalized;
+
+            // Projette le centre de la planche sur le plan de coupe pour centrer l'anneau sur la section de la planche
+            float planeDist = Vector3.Dot(fullCenter - _targetCutLocalPt, nrm);
+            Vector3 ringCenter = fullCenter - nrm * planeDist;
+
+            float spanU = Mathf.Abs(uAxis.x) * fullSize.x + Mathf.Abs(uAxis.y) * fullSize.y + Mathf.Abs(uAxis.z) * fullSize.z;
+            float spanV = Mathf.Abs(vAxis.x) * fullSize.x + Mathf.Abs(vAxis.y) * fullSize.y + Mathf.Abs(vAxis.z) * fullSize.z;
+            float halfU = spanU * 0.5f + ringOutPad;
+            float halfV = spanV * 0.5f + ringOutPad;
+
+            Quaternion ringRot = Quaternion.LookRotation(uAxis, vAxis);
+            // Barres 0/1 = Haut & Bas (longues sur U), Barres 2/3 = Avant & Arriere (longues sur V)
+            SetCutRingBar(0, ringCenter + vAxis * halfV, ringRot, new Vector3(ringThick, ringThick, spanU + ringOutPad * 2f + ringThick));
+            SetCutRingBar(1, ringCenter - vAxis * halfV, ringRot, new Vector3(ringThick, ringThick, spanU + ringOutPad * 2f + ringThick));
+            SetCutRingBar(2, ringCenter + uAxis * halfU, ringRot, new Vector3(ringThick, spanV + ringOutPad * 2f + ringThick, ringThick));
+            SetCutRingBar(3, ringCenter - uAxis * halfU, ringRot, new Vector3(ringThick, spanV + ringOutPad * 2f + ringThick, ringThick));
+        }
+
+        private void SetCutRingBar(int idx, Vector3 localPos, Quaternion localRot, Vector3 localScale)
+        {
+            if (idx < 0 || idx >= _cutRingBars.Length || _cutRingBars[idx] == null) return;
+            _cutRingBars[idx].SetActive(true);
+            _cutRingBars[idx].transform.localPosition = localPos;
+            _cutRingBars[idx].transform.localRotation = localRot;
+            _cutRingBars[idx].transform.localScale = localScale;
+        }
+
+        public void HideTargetGuideOverlay()
+        {
+            if (_guideRootGo != null && _guideRootGo.activeSelf)
+                _guideRootGo.SetActive(false);
+        }
+
+        private void EnsureTargetGuideObjects()
+        {
+            if (_guideRootGo != null) return;
+
+            EnsureSharedGuideMaterials();
+
+            _guideRootGo = new GameObject("VoxelBlueprintGuide_Overlay");
+            _guideRootGo.transform.SetParent(transform, false);
+
+            _keepGreenOutlineGo = CreateGuidePrimitive("KeepZone_GreenOutline", _guideRootGo.transform, s_keepGreenGuideMat);
+            _excessRedOverlayGo = CreateGuidePrimitive("ExcessZone_Red45", _guideRootGo.transform, s_excessRedGuideMat);
+
+            for (int i = 0; i < 4; i++)
+                _cutRingBars[i] = CreateGuidePrimitive($"CutRing_Red8mm_{i}", _guideRootGo.transform, s_cutRingRedMat);
+
+            _guideRootGo.SetActive(false);
+        }
+
+        private static GameObject CreateGuidePrimitive(string name, Transform parent, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            Renderer r = go.GetComponent<Renderer>();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            r.sharedMaterial = mat;
+            return go;
+        }
+
+        private static void EnsureSharedGuideMaterials()
+        {
+            Shader haloSh = Shader.Find("MenuiserieFPS/BlueprintHaloMobile") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (s_keepGreenGuideMat == null)
+            {
+                s_keepGreenGuideMat = new Material(haloSh) { name = "Mat_VoxelKeep_GreenOutline", enableInstancing = true };
+                s_keepGreenGuideMat.SetColor("_BaseColor", new Color(0.14f, 0.94f, 0.36f, 0.34f));
+                s_keepGreenGuideMat.SetFloat("_PulseSpeed", 1.6f);
+                s_keepGreenGuideMat.SetFloat("_RimPower", 1.8f);
+                s_keepGreenGuideMat.renderQueue = 3010;
+            }
+            if (s_excessRedGuideMat == null)
+            {
+                s_excessRedGuideMat = new Material(haloSh) { name = "Mat_VoxelExcess_Red45", enableInstancing = true };
+                s_excessRedGuideMat.SetColor("_BaseColor", new Color(1.00f, 0.10f, 0.08f, 0.45f));
+                s_excessRedGuideMat.SetFloat("_PulseSpeed", 2.2f);
+                s_excessRedGuideMat.SetFloat("_RimPower", 0.9f);
+                s_excessRedGuideMat.renderQueue = 3015;
+            }
+            if (s_cutRingRedMat == null)
+            {
+                s_cutRingRedMat = new Material(haloSh) { name = "Mat_VoxelCutRing_BrightRed", enableInstancing = true };
+                s_cutRingRedMat.SetColor("_BaseColor", new Color(1.00f, 0.05f, 0.05f, 0.98f));
+                s_cutRingRedMat.SetFloat("_PulseSpeed", 0.0f);
+                s_cutRingRedMat.SetFloat("_RimPower", 0.15f);
+                s_cutRingRedMat.renderQueue = 3020;
+            }
         }
 
         /// <summary>
@@ -1129,6 +1365,7 @@ namespace MenuiserieFPS
             {
                 _hasTargetMask = false;
                 LastBlueprintMatchRatio = 1.0f;
+                HideTargetGuideOverlay();
             }
             _isDirty = true;
             RebuildMeshImmediate(updateCollider: true);

@@ -49,6 +49,12 @@ namespace MenuiserieFPS
                     workSurfaceAnchor = a.transform;
                 }
             }
+            // Supprime l'ancien texte gris illisible incruste dans le mur de briques derriere l'etabli
+            Transform oldWallLbl = transform.Find("Label_Etabli_Faconnage");
+            if (oldWallLbl != null) Destroy(oldWallLbl.gameObject);
+            if (benchStatusLabel != null && benchStatusLabel.gameObject.name == "Label_Etabli_Faconnage")
+                benchStatusLabel = null;
+
             BuildWoodChipsVfx();
             RefreshBenchLabel();
         }
@@ -62,7 +68,8 @@ namespace MenuiserieFPS
         {
             return tool == WorkshopToolType.ScieAMain
                 || tool == WorkshopToolType.RabotBois
-                || tool == WorkshopToolType.CiseauBois;
+                || tool == WorkshopToolType.CiseauBois
+                || tool == WorkshopToolType.Perceuse;
         }
 
         /// <summary>
@@ -275,8 +282,11 @@ namespace MenuiserieFPS
             tracer?.SetCutProgress(WorkProgress, true);
 
             VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(target.gameObject);
-            if (vwb != null && tool == WorkshopToolType.ScieAMain && tracer != null && tracer.HasActiveTrace)
+            if (vwb != null && tracer != null && tracer.HasActiveTrace
+                && (tool == WorkshopToolType.ScieAMain || vwb.HasTargetExcessMask))
             {
+                // Autorise TOUS les outils manuels (Scie, Rabot, Ciseau, Perceuse) a supprimer
+                // directement les micro-voxels marques en rouge sur l'etabli mural a toutes les etapes!
                 vwb.CarveSawSegmentProgressive(tracer.TraceStartWorld, tracer.TraceEndWorld, tracer.TracePlaneNormal, WorkProgress);
             }
 
@@ -332,10 +342,12 @@ namespace MenuiserieFPS
             Vector3 cutNrm = tracer != null && tracer.HasActiveTrace ? tracer.TracePlaneNormal : target.transform.right;
 
             VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(target.gameObject);
+            bool hasRedExcess = vwb != null && vwb.HasTargetExcessMask;
 
-            if (tool == WorkshopToolType.ScieAMain)
+            if (tool == WorkshopToolType.ScieAMain || hasRedExcess)
             {
-                // Scie egoine : supprime la tranche de 1 micro-voxel le long du trait rouge + separation Flood Fill!
+                // Supprime les micro-voxels rouges le long de l'anneau de coupe + separation Flood Fill de la chute!
+                // Fonctionne avec n'importe quel outil manuel (Scie, Rabot, Ciseau, Perceuse) meme si le plan indique une machine!
                 GameObject scrapGo = vwb != null
                     ? vwb.CarveSawPlane(cutPt, cutNrm, 0.28f)
                     : WorkstationCameraFocus.SliceWoodAlongPlane(target.gameObject, cutPt, cutNrm, 0.28f, keepLargerOnSource: true);
@@ -349,20 +361,24 @@ namespace MenuiserieFPS
                     LastScrapPiece = sw;
                 }
             }
-            else if (tool == WorkshopToolType.RabotBois)
+
+            if (tool == WorkshopToolType.RabotBois)
             {
-                // Rabot a main : retire une vraie couche de 1 micro-voxel sur la face superieure!
-                if (vwb != null) vwb.PlaneSurfaceLayer(target.transform.up, layers: 1);
+                // Rabot a main : retire egalement une fine couche de surface de 1 micro-voxel!
+                if (vwb != null && !hasRedExcess) vwb.PlaneSurfaceLayer(target.transform.up, layers: 1);
                 WoodData wd = target.Data != null ? target.Data : target.GetComponent<WoodData>();
                 if (wd != null) wd.AdvanceState(WoodState.Rabote);
             }
-            else if (tool == WorkshopToolType.CiseauBois)
+            else if (tool == WorkshopToolType.CiseauBois || tool == WorkshopToolType.Perceuse)
             {
-                // Ciseau a bois : creuse une vraie encoche/mortaise dans les micro-voxels!
-                if (vwb != null) vwb.CarveChiselOrDrill(cutPt, -target.transform.up, radiusMeters: 0.036f, depthMeters: 0.036f);
+                // Ciseau a bois / Perceuse : creuse une vraie encoche/trou en Mode Libre (ou finition Usine en Mode Guide)
+                if (vwb != null && !hasRedExcess)
+                    vwb.CarveChiselOrDrill(cutPt, -target.transform.up, radiusMeters: 0.036f, depthMeters: 0.036f);
                 WoodData wd = target.Data != null ? target.Data : target.GetComponent<WoodData>();
                 if (wd != null) wd.AdvanceState(WoodState.Usine);
             }
+
+            if (vwb != null) vwb.ClearTargetBlueprintMask();
 
             target.isWoodScrap = false;
             target.MarkAsCraftedForCurrentStep();

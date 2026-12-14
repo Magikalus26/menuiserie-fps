@@ -185,7 +185,14 @@ namespace MenuiserieFPS
             prog.GetSharedStepDemoVisuals(step, out Mesh realMesh, out Material sharedHoloMat, out Quaternion meshLocalRot, out Vector3 targetSize);
             Transform anchor = workSurfaceAnchor != null ? workSurfaceAnchor : transform;
 
-            if (_demoGhostGo != null && realMesh != null && sharedHoloMat != null)
+            // Si une planche brute est DEJA posee sur l'etabli, masque le fantome de demo pour eviter
+            // tout chevauchement / Z-fighting : le gabarit rouge/vert sans Z-fighting de VoxelWoodBlock prend le relais!
+            if (CurrentWorkpiece != null && !CurrentWorkpiece.isCraftedPiece)
+            {
+                if (_demoGhostGo != null && _demoGhostGo.activeSelf) _demoGhostGo.SetActive(false);
+                HideDemoDashes();
+            }
+            else if (_demoGhostGo != null && realMesh != null && sharedHoloMat != null)
             {
                 _demoGhostGo.SetActive(true);
                 _demoGhostMf.sharedMesh = realMesh;
@@ -208,34 +215,21 @@ namespace MenuiserieFPS
 
                 _demoGhostGo.transform.localRotation = flatRot;
                 _demoGhostGo.transform.localScale = fitScale;
-
-                if (CurrentWorkpiece != null && !CurrentWorkpiece.isCraftedPiece)
-                {
-                    _demoGhostGo.transform.position = CurrentWorkpiece.transform.position + Vector3.up * 0.008f;
-                    HideDemoDashes(); // BlueprintWoodTracer affiche deja les pointilles actifs rouge->vert sur la planche!
-                }
-                else
-                {
-                    _demoGhostGo.transform.localPosition = new Vector3(0f, demoBox.y * 0.5f + 0.006f, 0f);
-                    RenderDemoCutDashes(demoBox);
-                }
+                _demoGhostGo.transform.localPosition = new Vector3(0f, demoBox.y * 0.5f + 0.006f, 0f);
+                RenderDemoCutDashes(demoBox);
             }
 
-            // Etiquette diegetique d'outil/machine juste au-dessus du fantome de demonstration
+            // Etiquette diegetique claire devant/au-dessus de l'etabli (outils manuels autorises a toutes les etapes!)
             WorkshopToolType manualTool = PupitreMethodSelector.GetRecommendedManualToolForStep(step);
-            string toolName = prog.CurrentCraftMethod == CraftMethodMode.OutilsManuels
-                ? AtelierEquipmentChecker.GetToolDisplayName(manualTool)
-                : (!string.IsNullOrEmpty(prog.CurrentEquipmentCheck.DisplayName)
-                    ? prog.CurrentEquipmentCheck.DisplayName
-                    : AtelierEquipmentChecker.GetToolDisplayName(manualTool));
+            string toolName = AtelierEquipmentChecker.GetToolDisplayName(manualTool);
 
             ActiveDemoToolHint = $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} : {step.Label} ({spName}) — {toolName}";
             if (_demoToolCueLabel != null)
             {
                 _demoToolCueLabel.gameObject.SetActive(true);
-                _demoToolCueLabel.color = new Color(0.98f, 0.88f, 0.42f);
+                _demoToolCueLabel.color = new Color(1.00f, 0.94f, 0.45f);
                 _demoToolCueLabel.text = CurrentWorkpiece != null
-                    ? $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} : {step.Label} ({spName})\nOUTIL : {toolName.ToUpperInvariant()} -> [F] TRAVAILLER"
+                    ? $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} : {step.Label} ({spName})\nCOUPER ZONE ROUGE -> [F] TRAVAILLER (SCIE / RABOT / CISEAU)"
                     : $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} : {step.Label} ({spName})\nPOSER BOIS {spName.ToUpperInvariant()} [E] | {toolName.ToUpperInvariant()}";
             }
         }
