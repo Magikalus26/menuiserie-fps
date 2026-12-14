@@ -50,6 +50,10 @@ namespace MenuiserieFPS
         public float LastBlueprintMatchRatio { get; private set; }
         public bool HasTargetExcessMask => _hasTargetMask;
         public bool IsTargetGuideVisible => _guideRootGo != null && _guideRootGo.activeSelf;
+        public Vector3 TargetPhysicalSize { get; private set; }
+        public bool TargetTurnedCylinder { get; private set; }
+        public int RemainingExcessVoxelCount { get; private set; }
+        public int NextExcessAxisIndex { get; private set; } = -1; // 0=X longueur, 1=Y epaisseur, 2=Z largeur
 
         // Donnees de grille et masque cible du plan (0 = garder, 1 = exces a retirer)
         private byte[] _voxels;
@@ -622,7 +626,7 @@ namespace MenuiserieFPS
                 TotalCarveOperations++;
                 _isDirty = true;
                 RebuildMeshImmediate(updateCollider: true);
-                EvaluateBlueprintMatchRatio();
+                RefreshMultiAxisTargetAfterSurfaceOp();
             }
             return totalRemoved;
         }
@@ -745,9 +749,29 @@ namespace MenuiserieFPS
                 TotalCarveOperations++;
                 _isDirty = true;
                 RebuildMeshImmediate(updateCollider: true);
-                EvaluateBlueprintMatchRatio();
+                RefreshMultiAxisTargetAfterSurfaceOp();
             }
             return removed;
+        }
+
+        private void RefreshMultiAxisTargetAfterSurfaceOp()
+        {
+            if (_hasTargetMask && TargetPhysicalSize.sqrMagnitude > 0.0001f)
+            {
+                SetTargetDimensionsMask(TargetPhysicalSize, TargetTurnedCylinder);
+                if (!_hasTargetMask || RemainingExcessVoxelCount <= Mathf.Max(2, SolidVoxelCount / 14))
+                {
+                    _hasTargetMask = false;
+                    RemainingExcessVoxelCount = 0;
+                    LastBlueprintMatchRatio = 1.0f;
+                    HideTargetGuideOverlay();
+                }
+            }
+            else
+            {
+                EvaluateBlueprintMatchRatio();
+                RefreshTargetGuideOverlay();
+            }
         }
 
         /// <summary>
@@ -821,7 +845,7 @@ namespace MenuiserieFPS
                 TotalCarveOperations++;
                 _isDirty = true;
                 RebuildMeshImmediate(updateCollider: true);
-                EvaluateBlueprintMatchRatio();
+                RefreshMultiAxisTargetAfterSurfaceOp();
             }
             return removed;
         }
@@ -901,9 +925,156 @@ namespace MenuiserieFPS
 
             _targetCutLocalPt = localPt;
             _targetCutLocalNrm = localNrm;
+            TargetPhysicalSize = Vector3.zero;
+            TargetTurnedCylinder = false;
+            NextExcessAxisIndex = Mathf.Abs(localNrm.x) >= Mathf.Abs(localNrm.z) ? 0 : 2;
             _hasTargetMask = _initialExcessCount > 0;
             EvaluateBlueprintMatchRatio();
             RefreshTargetGuideOverlay();
+        }
+
+        /// <summary>
+        /// Projette un gabarit multi-axes complet (X longueur, Y epaisseur, Z largeur + profil tourne optionnel)
+        /// directement sur les micro-voxels de la planche/poutre posee :
+        /// - Zone a garder (verte +0.004 m) = dimensions exactes de la piece du plan.
+        /// - Exces a retirer (rouge alpha 0.45) = surplus sur X, Z et/ou Y.
+        /// - Anneau de coupe rouge vif (0.008 m) positionne automatiquement sur le prochain axe en exces!
+        /// </summary>
+        public void SetTargetDimensionsMask(Vector3 targetSizeLocalMeters, bool turnedCylinder = false)
+        {
+            if (!IsInitialized) InitializeFromExistingObject();
+
+            TargetPhysicalSize = targetSizeLocalMeters;
+            TargetTurnedCylinder = turnedCylinder;
+
+            int total = SizeX * SizeY * SizeZ;
+            if (_targetExcessMask == null || _targetExcessMask.Length != total)
+                _targetExcessMask = new byte[total];
+            else
+                System.Array.Clear(_targetExcessMask, 0, total);
+
+            if (!ComputeSolidBounds(out int minX, out int maxX, out int minY, out int maxY, out int minZ, out int maxZ))
+            {
+                ClearTargetBlueprintMask();
+                return;
+            }
+
+            int spanX = maxX - minX + 1;
+            int spanY = maxY - minY + 1;
+            int spanZ = maxZ - minZ + 1;
+
+            int keepX = Mathf.Clamp(Mathf.RoundToInt(targetSizeLocalMeters.x / VoxelSize), 2, spanX);
+            int keepY = Mathf.Clamp(Mathf.RoundToInt(targetSizeLocalMeters.y / VoxelSize), 1, spanY);
+            int keepZ = Mathf.Clamp(Mathf.RoundToInt(targetSizeLocalMeters.z / VoxelSize), 2, spanZ);
+
+            // Garde la piece utile calee a gauche/bas/arriere pour que l'exces a couper soit d'un seul cote propre par axe!
+            int kMinX = minX;
+            int kMaxX = Mathf.Min(maxX, kMinX + keepX - 1);
+            int kMinY = minY;
+            int kMaxY = Mathf.Min(maxY, kMinY + keepY - 1);
+            int kMinZ = minZ;
+            int kMaxZ = Mathf.Min(maxZ, kMinZ + keepZ - 1);
+
+            float cylCenterY = GridOriginLocal.y + ((kMinY + kMaxY) * 0.5f + 0.5f) * VoxelSize;
+            float cylCenterZ = GridOriginLocal.z + ((kMinZ + kMaxZ) * 0.5f + 0.5f) * VoxelSize;
+            float cylR = Mathf.Max(VoxelSize * 0.9f, Mathf.Min(keepY, keepZ) * VoxelSize * 0.52f);
+
+            _initialExcessCount = 0;
+            _initialKeepCount = 0;
+
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                float lz = GridOriginLocal.z + (z + 0.5f) * VoxelSize;
+                for (int y = minY; y <= maxY; y++)
+                {
+                    float ly = GridOriginLocal.y + (y + 0.5f) * VoxelSize;
+                    int row = (z * SizeY + y) * SizeX;
+                    for (int x = minX; x <= maxX; x++)
+                    {
+                        int idx = row + x;
+                        if ((_voxels[idx] & SolidBit) == 0) continue;
+
+                        bool outsideBox = x > kMaxX || y > kMaxY || z > kMaxZ;
+                        bool outsideCyl = false;
+                        if (turnedCylinder && !outsideBox)
+                        {
+                            float dy = ly - cylCenterY;
+                            float dz = lz - cylCenterZ;
+                            outsideCyl = (dy * dy + dz * dz) > (cylR * cylR);
+                        }
+
+                        if (outsideBox || outsideCyl)
+                        {
+                            _targetExcessMask[idx] = 1;
+                            _initialExcessCount++;
+                        }
+                        else
+                        {
+                            _initialKeepCount++;
+                        }
+                    }
+                }
+            }
+
+            // Choisit automatiquement le prochain plan de coupe actif : X (longueur) -> Z (largeur) -> Y (epaisseur)
+            if (maxX > kMaxX)
+            {
+                NextExcessAxisIndex = 0;
+                _targetCutLocalPt = GridOriginLocal + new Vector3((kMaxX + 1f) * VoxelSize, (minY + maxY + 1) * 0.5f * VoxelSize, (minZ + maxZ + 1) * 0.5f * VoxelSize);
+                _targetCutLocalNrm = Vector3.right;
+            }
+            else if (maxZ > kMaxZ)
+            {
+                NextExcessAxisIndex = 2;
+                _targetCutLocalPt = GridOriginLocal + new Vector3((minX + maxX + 1) * 0.5f * VoxelSize, (minY + maxY + 1) * 0.5f * VoxelSize, (kMaxZ + 1f) * VoxelSize);
+                _targetCutLocalNrm = Vector3.forward;
+            }
+            else if (maxY > kMaxY)
+            {
+                NextExcessAxisIndex = 1;
+                _targetCutLocalPt = GridOriginLocal + new Vector3((minX + maxX + 1) * 0.5f * VoxelSize, (kMaxY + 1f) * VoxelSize, (minZ + maxZ + 1) * 0.5f * VoxelSize);
+                _targetCutLocalNrm = Vector3.up;
+            }
+            else
+            {
+                NextExcessAxisIndex = -1;
+            }
+
+            _hasTargetMask = _initialExcessCount > 0;
+            EvaluateBlueprintMatchRatio();
+            RefreshTargetGuideOverlay();
+        }
+
+        /// <summary>
+        /// Retourne le plan de coupe monde exact du prochain axe en exces (X, Z ou Y) pour synchroniser l'outil / machine!
+        /// </summary>
+        public bool TryGetNextExcessCutPlane(out Vector3 worldPoint, out Vector3 worldNormal, out int axisIndex)
+        {
+            if (!_hasTargetMask || NextExcessAxisIndex < 0)
+            {
+                worldPoint = transform.position;
+                worldNormal = transform.right;
+                axisIndex = -1;
+                return false;
+            }
+            worldPoint = transform.TransformPoint(_targetCutLocalPt);
+            worldNormal = transform.TransformDirection(_targetCutLocalNrm).normalized;
+            axisIndex = NextExcessAxisIndex;
+            return true;
+        }
+
+        /// <summary>
+        /// Retourne les dimensions physiques reelles (X, Y, Z en metres) de la grille micro-voxels restante.
+        /// </summary>
+        public Vector3 GetCurrentPhysicalSizeMeters()
+        {
+            if (!IsInitialized) InitializeFromExistingObject();
+            if (!ComputeSolidBounds(out int minX, out int maxX, out int minY, out int maxY, out int minZ, out int maxZ))
+                return Vector3.zero;
+            return new Vector3(
+                (maxX - minX + 1) * VoxelSize,
+                (maxY - minY + 1) * VoxelSize,
+                (maxZ - minZ + 1) * VoxelSize);
         }
 
         public void ClearTargetBlueprintMask()
@@ -911,6 +1082,10 @@ namespace MenuiserieFPS
             _hasTargetMask = false;
             _initialExcessCount = 0;
             _initialKeepCount = 0;
+            RemainingExcessVoxelCount = 0;
+            NextExcessAxisIndex = -1;
+            TargetPhysicalSize = Vector3.zero;
+            TargetTurnedCylinder = false;
             LastBlueprintMatchRatio = 0f;
             HideTargetGuideOverlay();
         }
@@ -1170,6 +1345,7 @@ namespace MenuiserieFPS
                 : 1f;
 
             // 70 % retrait des voxels en trop + 30 % conservation de la piece utile
+            RemainingExcessVoxelCount = remainingExcess;
             LastBlueprintMatchRatio = Mathf.Clamp01(excessRemovedRatio * 0.70f + keptRatio * 0.30f);
             return LastBlueprintMatchRatio;
         }
@@ -1360,15 +1536,32 @@ namespace MenuiserieFPS
             GridOriginLocal = new Vector3(-mnx * VoxelSize * 0.5f, -mny * VoxelSize * 0.5f, -mnz * VoxelSize * 0.5f);
             _voxels = newMainGrid;
             SolidVoxelCount = mainSolid;
-            // Apres separation complete, la partie en trop a ete retiree -> valide le masque cible!
-            if (_hasTargetMask)
-            {
-                _hasTargetMask = false;
-                LastBlueprintMatchRatio = 1.0f;
-                HideTargetGuideOverlay();
-            }
             _isDirty = true;
             RebuildMeshImmediate(updateCollider: true);
+
+            // Re-evalue le gabarit multi-axes apres separation Flood Fill :
+            // s'il reste un autre axe en exces (ex. largeur Z ou epaisseur Y apres coupe X), met aussitot a jour le guide rouge!
+            if (_hasTargetMask)
+            {
+                if (TargetPhysicalSize.sqrMagnitude > 0.0001f)
+                {
+                    SetTargetDimensionsMask(TargetPhysicalSize, TargetTurnedCylinder);
+                    if (!_hasTargetMask || RemainingExcessVoxelCount <= Mathf.Max(2, SolidVoxelCount / 14))
+                    {
+                        _hasTargetMask = false;
+                        RemainingExcessVoxelCount = 0;
+                        LastBlueprintMatchRatio = 1.0f;
+                        HideTargetGuideOverlay();
+                    }
+                }
+                else
+                {
+                    _hasTargetMask = false;
+                    RemainingExcessVoxelCount = 0;
+                    LastBlueprintMatchRatio = 1.0f;
+                    HideTargetGuideOverlay();
+                }
+            }
 
             return primarySecondaryPiece;
         }

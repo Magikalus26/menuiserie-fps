@@ -143,9 +143,12 @@ namespace MenuiserieFPS
                 _freeCustomWood = null;
                 CutProgress01 = 0f;
                 _traceOnTrack = true;
+
+                // Projette le gabarit multi-axes coherent (X, Y, Z) et aligne exactement le traceur sur le prochain axe!
+                if (UnifiedWoodworkingPipeline.ProjectActiveStepOntoWood(wood))
+                    return true;
+
                 RenderFlatStencilOnWood(wood, localOffsetRatio: 0.18f, customLocalNormal: null, label);
-                VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(wood.gameObject);
-                if (vwb != null) vwb.SetTargetCutPlaneMask(TracePlanePoint, TracePlaneNormal);
                 return true;
             }
 
@@ -153,6 +156,22 @@ namespace MenuiserieFPS
             VoxelWoodBlock freeVwb = wood.GetComponent<VoxelWoodBlock>();
             if (freeVwb != null) freeVwb.ClearTargetBlueprintMask();
             return TraceFreeCutLine(wood, wood.transform.position, wood.transform.right);
+        }
+
+        /// <summary>
+        /// Aligne exactement les pointilles rouge->vert sur le plan de coupe actif (X, Z ou Y) de VoxelWoodBlock!
+        /// </summary>
+        public void SyncToExactCutPlane(WoodCraftPiece wood, Vector3 worldPlanePt, Vector3 worldPlaneNrm, string label)
+        {
+            if (wood == null) return;
+            IsFreeCustomTrace = false;
+            _freeCustomWood = null;
+            CutProgress01 = 0f;
+            _traceOnTrack = true;
+            Vector3 localPt = wood.transform.InverseTransformPoint(worldPlanePt);
+            Vector3 localNrm = wood.transform.InverseTransformDirection(worldPlaneNrm).normalized;
+            if (localNrm.sqrMagnitude < 0.01f) localNrm = Vector3.right;
+            RenderFlatStencilOnWood(wood, 0f, localNrm, label, localPt);
         }
 
         /// <summary>

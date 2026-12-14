@@ -192,7 +192,19 @@ namespace MenuiserieFPS
         /// </summary>
         public void TriggerRotateHeldPiece90()
         {
-            if (!GameplayEnabled || _heldRb == null) return;
+            if (!GameplayEnabled) return;
+
+            // Si aucun objet en main : fait pivoter de 90° la piece posee sur Atelier_Etabli_Faconnage_Manuel (axes X / Z / Y)!
+            if (_heldRb == null)
+            {
+                if (ManualCraftingBench.Instance != null
+                    && Vector3.Distance(transform.position, ManualCraftingBench.Instance.transform.position) <= 3.10f)
+                {
+                    VoxelToolProcessor.RotateWoodOnManualBench(ManualCraftingBench.Instance);
+                }
+                return;
+            }
+
             _heldYawOffset = Mathf.Repeat(_heldYawOffset + 90f, 360f);
             if (handGripController != null) handGripController.SetHeldYawOffset(_heldYawOffset);
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, _heldRb.position, 0.32f);

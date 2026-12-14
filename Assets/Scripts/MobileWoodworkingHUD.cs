@@ -138,19 +138,34 @@ namespace MenuiserieFPS
             if (showDrop && _dropBtnText != null)
                 _dropBtnText.text = fpsController.PushedCart != null ? "GARER" : "LÂCHER";
 
-            // 3c. RotateBtn (PIVOTER 90°, 68x68 px) : visible uniquement quand une piece de bois est tenue pres de la Table de Montage!
+            // 3c. RotateBtn (PIVOTER 90°, 68x68 px) : visible pres de la Table de Montage avec bois en main
+            //     OU devant Atelier_Etabli_Faconnage_Manuel quand une planche est posee dessus (pivot multi-axes X/Y/Z)!
             bool showRotate = false;
             if (ctx.IsHoldingWood && fpsController.HeldObject != null && ProgressiveFurnitureBuilder.Instance != null)
             {
                 float dist = Vector3.Distance(fpsController.HeldObject.transform.position, ProgressiveFurnitureBuilder.Instance.transform.position);
                 showRotate = dist <= rotateNearTableDistance;
             }
+            else if (!ctx.IsHoldingWood && ManualCraftingBench.Instance != null
+                     && ManualCraftingBench.Instance.GetActiveWoodOnBench() != null
+                     && Vector3.Distance(fpsController.transform.position, ManualCraftingBench.Instance.transform.position) <= 3.05f)
+            {
+                showRotate = true;
+            }
             SetActiveSafe(_rotateBtnGo, showRotate);
 
-            // 3d. WorkBtn (TRAVAILLER, >= 76x76 px, orange/dore, juste au-dessus d'ActionBtn) :
-            //     visible UNIQUEMENT quand le joueur tient un outil en main face a un etabli!
-            bool showWork = !showRotate && fpsController.IsFacingWorkbenchWithTool();
+            // 3d. WorkBtn (TRAVAILLER, >= 76x76 px, orange/dore) : visible quand le joueur tient un outil face a un etabli!
+            bool showWork = fpsController.IsFacingWorkbenchWithTool();
             SetActiveSafe(_workBtnGo, showWork);
+            if (showRotate && showWork && _rotateBtnGo != null)
+            {
+                // Decale proprement PIVOTER a gauche de TRAVAILLER pour zero chevauchement tactile sur iPhone 16e!
+                _rotateBtnGo.GetComponent<RectTransform>().anchoredPosition = new Vector2(-152f, 120f);
+            }
+            else if (showRotate && _rotateBtnGo != null)
+            {
+                _rotateBtnGo.GetComponent<RectTransform>().anchoredPosition = new Vector2(-24f, 120f);
+            }
             if (!showWork) IsWorkButtonHeld = false;
         }
 

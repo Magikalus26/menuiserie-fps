@@ -157,6 +157,8 @@ namespace MenuiserieFPS
             EnsureSafeMaterials();
             AutoDiscoverFurnitureSubMeshesIfMissing();
             BuildReusableGhostAndDashPool();
+            if (GetComponent<UnifiedWoodworkingPipeline>() == null)
+                gameObject.AddComponent<UnifiedWoodworkingPipeline>();
             ClearToFreeMode();
         }
 
@@ -496,9 +498,20 @@ namespace MenuiserieFPS
                 piece.Rb.isKinematic = true;
             }
             // Alignement au millimetre pres sur l'emplacement exact du fantome de l'etape (jamais de travers!)
+            // Si la piece a ete taillee a plat sur X mais correspond a un pied/dossier vertical, redresse-la automatiquement!
             piece.transform.SetParent(anchor, false);
             piece.transform.localPosition = step.GhostLocalPos + new Vector3(0f, 0.015f, 0f);
-            piece.transform.localRotation = Quaternion.identity;
+            Quaternion snapRot = Quaternion.identity;
+            VoxelWoodBlock snappedVwb = piece.GetComponent<VoxelWoodBlock>();
+            if (snappedVwb != null && snappedVwb.IsInitialized)
+            {
+                Vector3 curSz = snappedVwb.GetCurrentPhysicalSizeMeters();
+                if (step.GhostLocalSize.y > Mathf.Max(step.GhostLocalSize.x, step.GhostLocalSize.z) * 1.35f && curSz.x > curSz.y * 1.25f)
+                    snapRot = Quaternion.Euler(0f, 0f, 90f); // Redresse les pieds verticalement!
+                else if (step.GhostLocalSize.y > step.GhostLocalSize.z * 1.6f && curSz.z > curSz.y * 1.25f)
+                    snapRot = Quaternion.Euler(90f, 0f, 0f); // Redresse le dossier verticalement!
+            }
+            piece.transform.localRotation = snapRot;
 
             HideActiveGhostAndDashes();
             if (_rawWoodOverlayNode != null) _rawWoodOverlayNode.SetActive(false);
@@ -1069,23 +1082,32 @@ namespace MenuiserieFPS
                 return;
             }
 
-            // 3. Pieds / Poteaux / Pietements -> VRAIS pieds tournes cylindriques (Tour) ou poutres chanfreinees (2 pieds!)
+            // 3. Pieds / Poteaux / Pietements -> VRAIS pieds tournes cylindriques (Tour) ou poutres chanfreinees
             if (step.Category == CraftPartCategory.PoutreOuPied && (lbl.Contains("Pied") || lbl.Contains("Poteau") || lbl.Contains("Pietement")))
             {
-                bool turned = step.RecommendedMachine == "TourABois" || lbl.Contains("Tourne") || lbl.Contains("Poteau");
+                bool turned = step.TurnedCylinder || step.RecommendedMachine == "TourABois" || lbl.Contains("Tourne") || lbl.Contains("Poteau");
                 mesh = (turned && meshPiedTourne != null) ? meshPiedTourne : (meshPoutreCarree != null ? meshPoutreCarree : meshPiedTourne);
-                isPairedLegs = true;
+                isPairedLegs = !step.SingleMeshPart;
                 // Aligne l'axe le plus long du mesh sur Y (vertical) si le FBX de poutre/pied est couche sur X ou Z
                 if (mesh != null) localRot = ComputeAlignLongestAxisTo(mesh.bounds.size, Vector3.up);
                 return;
             }
 
-            // 4. Dossier / Barreaux tournes -> Vrai Barreau_Tourne
+            // 4. Dossier / Barreaux tournes -> Vrai Barreau_Tourne ou Traverse/Tablette
             if (lbl.Contains("Barreau") || lbl.Contains("Dossier"))
             {
-                mesh = meshBarreauTourne != null ? meshBarreauTourne : (meshTraverse != null ? meshTraverse : meshTasseau);
-                if (mesh != null) localRot = ComputeAlignLongestAxisTo(mesh.bounds.size, Vector3.up);
-                isPairedLegs = true;
+                if (step.SingleMeshPart)
+                {
+                    mesh = meshTablette != null ? meshTablette : (meshTraverse != null ? meshTraverse : meshTasseau);
+                    if (mesh != null) localRot = Quaternion.Euler(90f, 0f, 0f);
+                    isPairedLegs = false;
+                }
+                else
+                {
+                    mesh = meshBarreauTourne != null ? meshBarreauTourne : (meshTraverse != null ? meshTraverse : meshTasseau);
+                    if (mesh != null) localRot = ComputeAlignLongestAxisTo(mesh.bounds.size, Vector3.up);
+                    isPairedLegs = true;
+                }
                 return;
             }
 
@@ -1378,6 +1400,10 @@ namespace MenuiserieFPS
                 rejectReason = $"Piece taillee pour une autre etape — taillez le bois selon les pointilles rouges ({step.Label})";
                 return false;
             }
+
+            // Verifie la coherence des dimensions micro-voxels avec le fantome de l'etape (refuse les blocs non tailles!)
+            if (!UnifiedWoodworkingPipeline.VerifyVoxelDimensionsMatchStep(piece, step, out rejectReason))
+                return false;
 
             return true;
         }

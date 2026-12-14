@@ -239,19 +239,10 @@ namespace MenuiserieFPS
             ManualWorkbenchSlot slot = ManualWorkbenchSlot.Instance ?? GetComponent<ManualWorkbenchSlot>();
             if (slot != null) slot.MountWorkpiece(piece);
 
-            // Voxelise automatiquement le bois en micro-voxels haute resolution (1,5 cm - 2 cm)
+            // Voxelise automatiquement le bois et projette le gabarit multi-axes coherent (X, Y, Z) de l'etape active!
             VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(piece.gameObject);
-
-            // Transfere aussitot les pointilles rouges sur le bois pose (Mode Guide ou Trace Libre)
-            BlueprintWoodTracer.Instance?.TransferTraceOntoWood(piece);
-            if (vwb != null)
-            {
-                ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
-                if (prog != null && prog.IsGuidedActive && BlueprintWoodTracer.Instance != null && BlueprintWoodTracer.Instance.HasActiveTrace)
-                    vwb.SetTargetCutPlaneMask(BlueprintWoodTracer.Instance.TracePlanePoint, BlueprintWoodTracer.Instance.TracePlaneNormal);
-                else
-                    vwb.ClearTargetBlueprintMask();
-            }
+            if (!UnifiedWoodworkingPipeline.ProjectActiveStepOntoWood(piece))
+                BlueprintWoodTracer.Instance?.TransferTraceOntoWood(piece);
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, piece.transform.position, 0.72f);
             RefreshBenchLabel();
@@ -342,16 +333,11 @@ namespace MenuiserieFPS
             Vector3 cutNrm = tracer != null && tracer.HasActiveTrace ? tracer.TracePlaneNormal : target.transform.right;
 
             VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(target.gameObject);
-            bool hasRedExcess = vwb != null && vwb.HasTargetExcessMask;
+            bool allAxesFinished = true;
 
-            if (tool == WorkshopToolType.ScieAMain || hasRedExcess)
+            if (vwb != null)
             {
-                // Supprime les micro-voxels rouges le long de l'anneau de coupe + separation Flood Fill de la chute!
-                // Fonctionne avec n'importe quel outil manuel (Scie, Rabot, Ciseau, Perceuse) meme si le plan indique une machine!
-                GameObject scrapGo = vwb != null
-                    ? vwb.CarveSawPlane(cutPt, cutNrm, 0.28f)
-                    : WorkstationCameraFocus.SliceWoodAlongPlane(target.gameObject, cutPt, cutNrm, 0.28f, keepLargerOnSource: true);
-
+                allAxesFinished = VoxelToolProcessor.ApplyToolOperation(vwb, tool, cutPt, cutNrm, out GameObject scrapGo);
                 if (scrapGo != null && scrapGo.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw))
                 {
                     sw.isWoodScrap = true;
@@ -361,32 +347,46 @@ namespace MenuiserieFPS
                     LastScrapPiece = sw;
                 }
             }
-
-            if (tool == WorkshopToolType.RabotBois)
+            else
             {
-                // Rabot a main : retire egalement une fine couche de surface de 1 micro-voxel!
-                if (vwb != null && !hasRedExcess) vwb.PlaneSurfaceLayer(target.transform.up, layers: 1);
-                WoodData wd = target.Data != null ? target.Data : target.GetComponent<WoodData>();
-                if (wd != null) wd.AdvanceState(WoodState.Rabote);
-            }
-            else if (tool == WorkshopToolType.CiseauBois || tool == WorkshopToolType.Perceuse)
-            {
-                // Ciseau a bois / Perceuse : creuse une vraie encoche/trou en Mode Libre (ou finition Usine en Mode Guide)
-                if (vwb != null && !hasRedExcess)
-                    vwb.CarveChiselOrDrill(cutPt, -target.transform.up, radiusMeters: 0.036f, depthMeters: 0.036f);
-                WoodData wd = target.Data != null ? target.Data : target.GetComponent<WoodData>();
-                if (wd != null) wd.AdvanceState(WoodState.Usine);
+                GameObject scrapGo = WorkstationCameraFocus.SliceWoodAlongPlane(target.gameObject, cutPt, cutNrm, 0.28f, keepLargerOnSource: true);
+                if (scrapGo != null && scrapGo.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw))
+                {
+                    sw.isWoodScrap = true;
+                    sw.isCraftedPiece = false;
+                    sw.piecePartId = "";
+                    LastScrapPiece = sw;
+                }
             }
 
-            if (vwb != null) vwb.ClearTargetBlueprintMask();
+            CareerProgressionManager.Instance?.ConsumeWorkEnergy(1.6f);
+            QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
+
+            // Si un autre axe (ex. largeur Z ou epaisseur Y) possede encore des voxels rouges en exces,
+            // met a jour le gabarit sur le nouvel axe pour poursuivre la sculpture multi-axes!
+            if (!allAxesFinished && vwb != null && vwb.HasTargetExcessMask)
+            {
+                target.isCraftedPiece = false;
+                MountedWood = target;
+                if (tracer != null && vwb.TryGetNextExcessCutPlane(out Vector3 nextPt, out Vector3 nextNrm, out _))
+                {
+                    ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
+                    string lbl = prog != null && prog.CurrentStepRequirement.HasValue
+                        ? $"{prog.CurrentStepRequirement.Value.Label} — Suite"
+                        : "Coupe Axe Suivant";
+                    tracer.SyncToExactCutPlane(target, nextPt, nextNrm, lbl);
+                }
+                ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, target.transform.position, 0.78f);
+                RefreshBenchLabel();
+                return;
+            }
 
             target.isWoodScrap = false;
             target.MarkAsCraftedForCurrentStep();
             LastCraftedPiece = target;
             MountedWood = target;
 
-            CareerProgressionManager.Instance?.ConsumeWorkEnergy(2.0f);
-            QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
             tracer?.HideTrace();
             ManualWorkbenchSlot.Instance?.SyncToActiveBlueprintStep();
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, target.transform.position, 0.82f);

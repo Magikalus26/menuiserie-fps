@@ -12,6 +12,9 @@ namespace MenuiserieFPS
         public string CutHint;
         public Vector3 GhostLocalPos;
         public Vector3 GhostLocalSize;
+        public Vector3 TargetVoxelSize;   // Cotes exactes (X longueur, Y epaisseur, Z largeur) a tailler en micro-voxels
+        public bool TurnedCylinder;       // True si piece tournee cylindrique autour de X
+        public bool SingleMeshPart;       // True si l'etape correspond a 1 piece individuelle (ex. Pied Arriere Gauche)
     }
 
     public class FurnitureBlueprintDef
@@ -61,27 +64,96 @@ namespace MenuiserieFPS
                 }
             },
 
-            // 2. Chaise de Bistrot (5 etapes)
+            // 2. Chaise Simple (Blueprint_Chaise_Simple — 6 etapes multi-axes coherentes!)
             new FurnitureBlueprintDef
             {
                 Index = 1,
-                Id = "Meuble_02_Chaise_Bistrot",
-                DisplayName = "02. Chaise de Bistrot",
+                Id = "Blueprint_Chaise_Simple",
+                DisplayName = "02. Chaise Simple (6 Et.)",
                 PrefabName = "Meuble_02_Chaise_Bistrot",
                 DimensionsLabel = "46 x 48 x 88 cm",
                 BasePriceEur = 195,
-                PrimaryMachine = "TourABois",
-                RecommendedSawProfile = TableSawCutProfile.Debit3Traverses,
-                RecommendedCncMotif = CNCMotif.DecoupeCourbe,
-                RecommendedLatheProfile = LatheTurnProfile.BarreauxChaiseX2,
-                StepHint = "5 etapes : Pieds Arriere -> Pieds Avant Tournes -> Traverses -> Assise -> Dossier",
+                PrimaryMachine = "ScieTable",
+                RecommendedSawProfile = TableSawCutProfile.Debit4Tasseaux,
+                RecommendedCncMotif = CNCMotif.Mortaise,
+                RecommendedLatheProfile = LatheTurnProfile.PiedTourne,
+                StepHint = "6 etapes : Pied Arr. G -> Pied Arr. D -> Pied Av. G -> Pied Av. D -> Assise -> Dossier",
                 Parts = new[]
                 {
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Arriere",        RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "ScieTable",    CutHint = "Couper montants arriere 82 cm",      GhostLocalPos = new Vector3(0f, 0.22f,  0.17f), GhostLocalSize = new Vector3(0.38f, 0.44f, 0.05f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PoutreOuPied,     Label = "Pieds Avant Tournes",  RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "TourABois",    CutHint = "Tourner 2 pieds cylindriques",       GhostLocalPos = new Vector3(0f, 0.20f, -0.17f), GhostLocalSize = new Vector3(0.38f, 0.40f, 0.05f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Traverses d'Assise",   RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "ScieTable",    CutHint = "Couper traverses laterales 38 cm",   GhostLocalPos = new Vector3(0f, 0.36f,  0.00f), GhostLocalSize = new Vector3(0.36f, 0.05f, 0.34f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.PlancheOuPanneau, Label = "Assise Profilee",      RequiredSpecies = WoodSpecies.Chene, RecommendedMachine = "Raboteuse",    CutHint = "Raboter assise 44x44 cm",            GhostLocalPos = new Vector3(0f, 0.42f,  0.00f), GhostLocalSize = new Vector3(0.44f, 0.04f, 0.44f) },
-                    new FurniturePartRequirement { Category = CraftPartCategory.TraverseOuLatte,  Label = "Dossier & Barreaux",   RequiredSpecies = WoodSpecies.Hetre, RecommendedMachine = "TourABois",    CutHint = "Tourner barreaux dossier",           GhostLocalPos = new Vector3(0f, 0.66f,  0.18f), GhostLocalSize = new Vector3(0.42f, 0.42f, 0.05f) },
+                    new FurniturePartRequirement
+                    {
+                        Category = CraftPartCategory.PoutreOuPied,
+                        Label = "Pied Arriere Gauche",
+                        RequiredSpecies = WoodSpecies.Hetre,
+                        RecommendedMachine = "ScieTable",
+                        CutHint = "Couper longueur (X) + affiner section (Y/Z)",
+                        GhostLocalPos = new Vector3(-0.18f, 0.41f, 0.18f),
+                        GhostLocalSize = new Vector3(0.055f, 0.82f, 0.055f),
+                        TargetVoxelSize = new Vector3(0.56f, 0.055f, 0.06f),
+                        SingleMeshPart = true
+                    },
+                    new FurniturePartRequirement
+                    {
+                        Category = CraftPartCategory.PoutreOuPied,
+                        Label = "Pied Arriere Droit",
+                        RequiredSpecies = WoodSpecies.Hetre,
+                        RecommendedMachine = "ScieTable",
+                        CutHint = "Couper longueur (X) + affiner section (Y/Z)",
+                        GhostLocalPos = new Vector3(0.18f, 0.41f, 0.18f),
+                        GhostLocalSize = new Vector3(0.055f, 0.82f, 0.055f),
+                        TargetVoxelSize = new Vector3(0.56f, 0.055f, 0.06f),
+                        SingleMeshPart = true
+                    },
+                    new FurniturePartRequirement
+                    {
+                        Category = CraftPartCategory.PoutreOuPied,
+                        Label = "Pied Avant Gauche",
+                        RequiredSpecies = WoodSpecies.Hetre,
+                        RecommendedMachine = "TourABois",
+                        CutHint = "Couper plus court (X) + chanfreiner/tourner (Y/Z)",
+                        GhostLocalPos = new Vector3(-0.18f, 0.21f, -0.18f),
+                        GhostLocalSize = new Vector3(0.055f, 0.42f, 0.055f),
+                        TargetVoxelSize = new Vector3(0.40f, 0.055f, 0.06f),
+                        TurnedCylinder = true,
+                        SingleMeshPart = true
+                    },
+                    new FurniturePartRequirement
+                    {
+                        Category = CraftPartCategory.PoutreOuPied,
+                        Label = "Pied Avant Droit",
+                        RequiredSpecies = WoodSpecies.Hetre,
+                        RecommendedMachine = "TourABois",
+                        CutHint = "Couper plus court (X) + chanfreiner/tourner (Y/Z)",
+                        GhostLocalPos = new Vector3(0.18f, 0.21f, -0.18f),
+                        GhostLocalSize = new Vector3(0.055f, 0.42f, 0.055f),
+                        TargetVoxelSize = new Vector3(0.40f, 0.055f, 0.06f),
+                        TurnedCylinder = true,
+                        SingleMeshPart = true
+                    },
+                    new FurniturePartRequirement
+                    {
+                        Category = CraftPartCategory.PlancheOuPanneau,
+                        Label = "Assise de la Chaise",
+                        RequiredSpecies = WoodSpecies.Chene,
+                        RecommendedMachine = "Raboteuse",
+                        CutHint = "Deligner (X & Z) + raboter surface (Y)",
+                        GhostLocalPos = new Vector3(0f, 0.43f, 0f),
+                        GhostLocalSize = new Vector3(0.44f, 0.04f, 0.44f),
+                        TargetVoxelSize = new Vector3(0.44f, 0.04f, 0.36f),
+                        SingleMeshPart = true
+                    },
+                    new FurniturePartRequirement
+                    {
+                        Category = CraftPartCategory.TraverseOuLatte,
+                        Label = "Dossier de la Chaise",
+                        RequiredSpecies = WoodSpecies.Hetre,
+                        RecommendedMachine = "ScieTable",
+                        CutHint = "Decouper traverse haute & montants (X & Z)",
+                        GhostLocalPos = new Vector3(0f, 0.72f, 0.18f),
+                        GhostLocalSize = new Vector3(0.42f, 0.24f, 0.045f),
+                        TargetVoxelSize = new Vector3(0.42f, 0.045f, 0.22f),
+                        SingleMeshPart = true
+                    },
                 }
             },
 
