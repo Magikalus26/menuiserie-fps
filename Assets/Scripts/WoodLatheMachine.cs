@@ -196,54 +196,47 @@ namespace MenuiserieFPS
             if (MountedBeam == null) return;
 
             WoodData srcData = MountedBeam.GetComponent<WoodData>();
-            GameObject outPrefab = TurnProfile == LatheTurnProfile.BarreauxChaiseX2 && barreauTournePrefab != null
-                ? barreauTournePrefab
-                : piedTournePrefab;
-
-            int count = TurnProfile == LatheTurnProfile.BarreauxChaiseX2 ? 2 : 1;
             WoodPieceType outType = TurnProfile == LatheTurnProfile.BarreauxChaiseX2
                 ? WoodPieceType.BarreauTourne
                 : WoodPieceType.PiedTourneRond;
 
-            if (outPrefab != null && TurnProfile != LatheTurnProfile.ColonneDeco)
+            // Sculpture micro-voxels radiale reelle autour de l'axe du tour a bois!
+            VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(MountedBeam.gameObject);
+            if (vwb != null)
             {
-                for (int i = 0; i < count; i++)
+                float targetR = TurnProfile == LatheTurnProfile.BarreauxChaiseX2 ? 0.026f
+                              : (TurnProfile == LatheTurnProfile.ColonneDeco ? 0.045f : 0.036f);
+                vwb.TurnOnLathe(targetR, decorativeProfile: true);
+
+                // Si profil 2x Barreaux de chaise : tronconne en 2 barreaux tournes distincts par Flood Fill!
+                if (TurnProfile == LatheTurnProfile.BarreauxChaiseX2)
                 {
-                    Vector3 spawnPos = transform.TransformPoint(new Vector3((i - (count - 1) * 0.5f) * 0.16f, 1.12f, -0.18f));
-                    GameObject leg = Instantiate(outPrefab, spawnPos, Quaternion.identity);
-                    leg.transform.localScale = Vector3.one;
-                    leg.name = outPrefab.name;
-
-                    WoodCraftPiece wcp = leg.GetComponent<WoodCraftPiece>();
-                    if (wcp == null) wcp = leg.AddComponent<WoodCraftPiece>();
-                    wcp.pieceType = outType;
-                    wcp.shapedProfileTag = outType.ToString();
-
-                    WoodData dstData = leg.GetComponent<WoodData>();
-                    if (dstData == null) dstData = leg.AddComponent<WoodData>();
-                    if (srcData != null) dstData.CopyMetadataFrom(srcData);
-                    dstData.isTurned = true;
-                    dstData.AdvanceState(WoodState.Usine);
-                    wcp.MarkAsCraftedForCurrentStep();
+                    GameObject secondSpindle = vwb.CarveSawPlane(MountedBeam.transform.position, MountedBeam.transform.right, 0.22f);
+                    if (secondSpindle != null)
+                    {
+                        WoodCraftPiece w2 = secondSpindle.GetComponent<WoodCraftPiece>();
+                        if (w2 != null)
+                        {
+                            w2.pieceType = WoodPieceType.BarreauTourne;
+                            w2.shapedProfileTag = "BarreauTourne";
+                            w2.MarkAsCraftedForCurrentStep();
+                        }
+                        WoodData d2 = secondSpindle.GetComponent<WoodData>();
+                        if (d2 != null) { d2.isTurned = true; d2.AdvanceState(WoodState.Usine); }
+                    }
                 }
+            }
 
-                Destroy(MountedBeam.gameObject);
-                MountedBeam = null;
-                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.65f);
-            }
-            else
-            {
-                MountedBeam.pieceType = WoodPieceType.PiedTourneRond;
-                MountedBeam.shapedProfileTag = "ColonneTournee";
-                WoodData dstData = srcData != null ? srcData : MountedBeam.gameObject.AddComponent<WoodData>();
-                dstData.isTurned = true;
-                dstData.isMoldedEdge = true;
-                dstData.AdvanceState(WoodState.Usine);
-                MountedBeam.MarkAsCraftedForCurrentStep();
-                if (MountedBeam.Rb != null) MountedBeam.Rb.isKinematic = false;
-                MountedBeam = null;
-                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.65f);
-            }
+            MountedBeam.pieceType = outType;
+            MountedBeam.shapedProfileTag = TurnProfile == LatheTurnProfile.ColonneDeco ? "ColonneTournee" : outType.ToString();
+            WoodData dstData = srcData != null ? srcData : MountedBeam.gameObject.AddComponent<WoodData>();
+            dstData.isTurned = true;
+            if (TurnProfile == LatheTurnProfile.ColonneDeco) dstData.isMoldedEdge = true;
+            dstData.AdvanceState(WoodState.Usine);
+            MountedBeam.MarkAsCraftedForCurrentStep();
+            if (MountedBeam.Rb != null) MountedBeam.Rb.isKinematic = false;
+            MountedBeam = null;
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, transform.position, 0.65f);
         }
 
         private void BuildTemplateGuide()

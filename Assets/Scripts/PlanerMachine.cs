@@ -247,6 +247,9 @@ namespace MenuiserieFPS
             }
             else
             {
+                VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(_activeRawPiece.gameObject);
+                if (vwb != null) vwb.PlaneSurfaceLayer(_activeRawPiece.transform.up, layers: 1);
+
                 WoodData wd = srcData != null ? srcData : _activeRawPiece.gameObject.AddComponent<WoodData>();
                 wd.AdvanceState(WoodState.Rabote);
                 _activeRawPiece.MarkAsCraftedForCurrentStep();

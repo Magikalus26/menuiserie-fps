@@ -244,6 +244,10 @@ namespace MenuiserieFPS
 
             if (MountedPiece != null)
             {
+                // Usinage micro-voxels reel : retire les voxels hors gabarit (rainure, mortaise, courbe, moulure)
+                VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(MountedPiece.gameObject);
+                if (vwb != null) vwb.CarveCncProfile(SelectedMotif);
+
                 WoodData data = MountedPiece.GetComponent<WoodData>();
                 if (data == null) data = MountedPiece.gameObject.AddComponent<WoodData>();
                 data.MarkCncMachined(SelectedMotif);
@@ -263,7 +267,6 @@ namespace MenuiserieFPS
                     data.customLengthM = settings.freeCutLengthMeters;
                     data.customCutAngleDeg = angleDeg;
                 }
-                AddMachinedVisualGroove(MountedPiece.transform, SelectedMotif, lengthScale, angleDeg);
                 MountedPiece.MarkAsCraftedForCurrentStep();
 
                 if (MountedPiece.Rb != null)
@@ -290,26 +293,6 @@ namespace MenuiserieFPS
                 _cncGuidePlate.GetComponent<Renderer>().sharedMaterial = m;
             }
             _cncGuidePlate.SetActive(false);
-        }
-
-        private static void AddMachinedVisualGroove(Transform piece, CNCMotif motif, float lengthScale = 1f, float angleDeg = 0f)
-        {
-            if (piece.Find("MachinedDetail_CNC") != null) return;
-            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material grooveMat = new Material(lit) { name = "Mat_CNC_Groove", enableInstancing = true };
-            grooveMat.SetColor("_BaseColor", new Color(0.22f, 0.14f, 0.08f, 1f));
-
-            GameObject groove = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            groove.name = "MachinedDetail_CNC";
-            Destroy(groove.GetComponent<Collider>());
-            groove.transform.SetParent(piece, false);
-            groove.transform.localPosition = new Vector3(0f, 0.016f, 0f);
-            groove.transform.localRotation = Quaternion.Euler(0f, angleDeg, 0f);
-            Vector3 baseScale = motif == CNCMotif.Rainure
-                ? new Vector3(0.56f, 0.004f, 0.028f)
-                : (motif == CNCMotif.Mortaise ? new Vector3(0.32f, 0.004f, 0.22f) : new Vector3(0.54f, 0.004f, 0.36f));
-            groove.transform.localScale = new Vector3(baseScale.x * lengthScale, baseScale.y, baseScale.z);
-            groove.GetComponent<Renderer>().sharedMaterial = grooveMat;
         }
 
         private void UpdateMotifLabel()

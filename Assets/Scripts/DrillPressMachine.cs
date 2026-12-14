@@ -134,6 +134,10 @@ namespace MenuiserieFPS
 
             if (MountedPiece != null)
             {
+                VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(MountedPiece.gameObject);
+                if (vwb != null)
+                    vwb.CarveChiselOrDrill(MountedPiece.transform.position, -MountedPiece.transform.up, radiusMeters: 0.022f, depthMeters: 0.25f, throughHole: true);
+
                 WoodData data = MountedPiece.GetComponent<WoodData>() ?? MountedPiece.gameObject.AddComponent<WoodData>();
                 data.MarkDrilled();
 

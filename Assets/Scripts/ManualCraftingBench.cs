@@ -232,8 +232,20 @@ namespace MenuiserieFPS
             ManualWorkbenchSlot slot = ManualWorkbenchSlot.Instance ?? GetComponent<ManualWorkbenchSlot>();
             if (slot != null) slot.MountWorkpiece(piece);
 
+            // Voxelise automatiquement le bois en micro-voxels haute resolution (1,5 cm - 2 cm)
+            VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(piece.gameObject);
+
             // Transfere aussitot les pointilles rouges sur le bois pose (Mode Guide ou Trace Libre)
             BlueprintWoodTracer.Instance?.TransferTraceOntoWood(piece);
+            if (vwb != null)
+            {
+                ProgressiveFurnitureBuilder prog = ProgressiveFurnitureBuilder.Instance;
+                if (prog != null && prog.IsGuidedActive && BlueprintWoodTracer.Instance != null && BlueprintWoodTracer.Instance.HasActiveTrace)
+                    vwb.SetTargetCutPlaneMask(BlueprintWoodTracer.Instance.TracePlanePoint, BlueprintWoodTracer.Instance.TracePlaneNormal);
+                else
+                    vwb.ClearTargetBlueprintMask();
+            }
+
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, piece.transform.position, 0.72f);
             RefreshBenchLabel();
         }
@@ -246,7 +258,10 @@ namespace MenuiserieFPS
         {
             if (!IsManualCraftingTool(tool)) return false;
             WoodCraftPiece target = GetActiveWoodOnBench();
-            if (target == null || target.IsSnapped || target.isCraftedPiece) return false;
+            bool isGuided = ProgressiveFurnitureBuilder.Instance != null && ProgressiveFurnitureBuilder.Instance.IsGuidedActive;
+            if (target == null || target.IsSnapped) return false;
+            // En Mode Guide, une piece deja conforme attend d'etre prise [E] ; en Mode Libre, sculpture multi-coupes infinie!
+            if (isGuided && target.isCraftedPiece) return false;
 
             if (BlueprintWoodTracer.Instance != null && (!BlueprintWoodTracer.Instance.HasActiveTrace || BlueprintWoodTracer.Instance.TracedWood != target))
                 BlueprintWoodTracer.Instance.TransferTraceOntoWood(target);
@@ -255,8 +270,15 @@ namespace MenuiserieFPS
             float speedMult = CareerProgressionManager.Instance != null ? CareerProgressionManager.Instance.WorkshopSpeedMultiplier : 1.0f;
             WorkProgress = Mathf.Clamp01(WorkProgress + (dt / Mathf.Max(0.25f, workDurationSeconds)) * speedMult);
 
-            // Progression verte en direct sur les pointilles rouges de la planche!
-            BlueprintWoodTracer.Instance?.SetCutProgress(WorkProgress, true);
+            // Progression verte en direct + sculpture micro-voxels progressive le long des pointilles rouges!
+            BlueprintWoodTracer tracer = BlueprintWoodTracer.Instance;
+            tracer?.SetCutProgress(WorkProgress, true);
+
+            VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(target.gameObject);
+            if (vwb != null && tool == WorkshopToolType.ScieAMain && tracer != null && tracer.HasActiveTrace)
+            {
+                vwb.CarveSawSegmentProgressive(tracer.TraceStartWorld, tracer.TraceEndWorld, tracer.TracePlaneNormal, WorkProgress);
+            }
 
             // Animation des mains 3D & outil + copeaux + son d'outil
             _animCooldown -= dt;
@@ -289,7 +311,7 @@ namespace MenuiserieFPS
 
             RefreshBenchLabel();
 
-            if (WorkProgress >= 0.999f)
+            if (WorkProgress >= 0.999f || (isGuided && WorkProgress >= 0.90f && vwb != null && vwb.MeetsBlueprintTolerance90()))
                 CompleteManualCrafting(target, tool);
 
             return true;
@@ -303,15 +325,21 @@ namespace MenuiserieFPS
         private void CompleteManualCrafting(WoodCraftPiece target, WorkshopToolType tool)
         {
             IsWorking = false;
-            WorkProgress = 1f;
+            WorkProgress = 0f;
 
             BlueprintWoodTracer tracer = BlueprintWoodTracer.Instance;
             Vector3 cutPt = tracer != null && tracer.HasActiveTrace ? tracer.TracePlanePoint : target.transform.position;
             Vector3 cutNrm = tracer != null && tracer.HasActiveTrace ? tracer.TracePlaneNormal : target.transform.right;
 
+            VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(target.gameObject);
+
             if (tool == WorkshopToolType.ScieAMain)
             {
-                GameObject scrapGo = WorkstationCameraFocus.SliceWoodAlongPlane(target.gameObject, cutPt, cutNrm, 0.28f, keepLargerOnSource: true);
+                // Scie egoine : supprime la tranche de 1 micro-voxel le long du trait rouge + separation Flood Fill!
+                GameObject scrapGo = vwb != null
+                    ? vwb.CarveSawPlane(cutPt, cutNrm, 0.28f)
+                    : WorkstationCameraFocus.SliceWoodAlongPlane(target.gameObject, cutPt, cutNrm, 0.28f, keepLargerOnSource: true);
+
                 if (scrapGo != null && scrapGo.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw))
                 {
                     sw.isWoodScrap = true;
@@ -321,14 +349,19 @@ namespace MenuiserieFPS
                     LastScrapPiece = sw;
                 }
             }
-            else
+            else if (tool == WorkshopToolType.RabotBois)
             {
+                // Rabot a main : retire une vraie couche de 1 micro-voxel sur la face superieure!
+                if (vwb != null) vwb.PlaneSurfaceLayer(target.transform.up, layers: 1);
                 WoodData wd = target.Data != null ? target.Data : target.GetComponent<WoodData>();
-                if (wd != null)
-                {
-                    if (tool == WorkshopToolType.RabotBois) wd.AdvanceState(WoodState.Rabote);
-                    else wd.AdvanceState(WoodState.Usine);
-                }
+                if (wd != null) wd.AdvanceState(WoodState.Rabote);
+            }
+            else if (tool == WorkshopToolType.CiseauBois)
+            {
+                // Ciseau a bois : creuse une vraie encoche/mortaise dans les micro-voxels!
+                if (vwb != null) vwb.CarveChiselOrDrill(cutPt, -target.transform.up, radiusMeters: 0.036f, depthMeters: 0.036f);
+                WoodData wd = target.Data != null ? target.Data : target.GetComponent<WoodData>();
+                if (wd != null) wd.AdvanceState(WoodState.Usine);
             }
 
             target.isWoodScrap = false;

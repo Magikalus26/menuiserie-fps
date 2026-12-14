@@ -310,6 +310,8 @@ namespace MenuiserieFPS
 
             if (toolType == WorkshopToolType.RabotBois)
             {
+                VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(wood.gameObject);
+                if (vwb != null) vwb.PlaneSurfaceLayer(wood.transform.up, layers: 1);
                 WoodData wd = wood.GetComponent<WoodData>() ?? wood.gameObject.AddComponent<WoodData>();
                 wd.AdvanceState(WoodState.Rabote);
                 wood.MarkAsCraftedForCurrentStep();
@@ -319,6 +321,8 @@ namespace MenuiserieFPS
 
             if (toolType == WorkshopToolType.CiseauBois)
             {
+                VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(wood.gameObject);
+                if (vwb != null) vwb.CarveChiselOrDrill(wood.transform.position, -wood.transform.up, radiusMeters: 0.036f, depthMeters: 0.036f);
                 WoodData wd = wood.GetComponent<WoodData>() ?? wood.gameObject.AddComponent<WoodData>();
                 wd.AdvanceState(WoodState.Usine);
                 wood.MarkAsCraftedForCurrentStep();

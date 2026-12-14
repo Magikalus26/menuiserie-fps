@@ -144,10 +144,14 @@ namespace MenuiserieFPS
                 CutProgress01 = 0f;
                 _traceOnTrack = true;
                 RenderFlatStencilOnWood(wood, localOffsetRatio: 0.18f, customLocalNormal: null, label);
+                VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(wood.gameObject);
+                if (vwb != null) vwb.SetTargetCutPlaneMask(TracePlanePoint, TracePlaneNormal);
                 return true;
             }
 
-            // Mode Libre : si aucune ligne personnalisee n'est encore tracee, trace au centre choisi
+            // Mode Libre : aucun voxel surligne d'office, la coupe libre reste 100 % libre sur tous les axes!
+            VoxelWoodBlock freeVwb = wood.GetComponent<VoxelWoodBlock>();
+            if (freeVwb != null) freeVwb.ClearTargetBlueprintMask();
             return TraceFreeCutLine(wood, wood.transform.position, wood.transform.right);
         }
 

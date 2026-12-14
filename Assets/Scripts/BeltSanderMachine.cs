@@ -136,6 +136,9 @@ namespace MenuiserieFPS
 
             if (_sandingPiece != null)
             {
+                VoxelWoodBlock vwb = VoxelWoodBlock.EnsureVoxelized(_sandingPiece.gameObject);
+                if (vwb != null) vwb.PlaneSurfaceLayer(_sandingPiece.transform.up, layers: 1);
+
                 WoodData data = _sandingPiece.GetComponent<WoodData>() ?? _sandingPiece.gameObject.AddComponent<WoodData>();
                 data.AdvanceState(WoodState.Ponce);
 

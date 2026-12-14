@@ -264,6 +264,13 @@ namespace MenuiserieFPS
             Material woodMat = GetMaterialForSpecies(species);
             if (woodMat == null) return;
 
+            VoxelWoodBlock vwb = GetComponent<VoxelWoodBlock>();
+            if (vwb != null && vwb.IsInitialized)
+            {
+                vwb.RefreshSpeciesExteriorMaterial(woodMat);
+                return;
+            }
+
             MeshRenderer[] renderers = GetComponentsInChildren<MeshRenderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
