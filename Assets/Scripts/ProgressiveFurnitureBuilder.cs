@@ -361,8 +361,8 @@ namespace MenuiserieFPS
                 if (CurrentState == ProgressiveStepState.AwaitingFastening)
                 {
                     if (IsFasteningTool(tool))
-                        return $"FIXER ETAPE {CurrentStepIndex + 1}/{TotalSteps} ({step.Label.ToUpperInvariant()}) [{tool.ToString().ToUpperInvariant()} — E]";
-                    return $"PRENDRE COLLE A BOIS OU VISSEUSE POUR FIXER ({step.Label.ToUpperInvariant()})";
+                        return $"FIXER ETAPE {CurrentStepIndex + 1}/{TotalSteps} ({step.Label.ToUpperInvariant()}) [{tool.ToString().ToUpperInvariant()} — F / TRAVAILLER]";
+                    return $"PRENDRE COLLE A BOIS OU VISSEUSE + [F] POUR FIXER ({step.Label.ToUpperInvariant()})";
                 }
 
                 if (heldWood != null && !heldWood.IsSnapped)
@@ -370,11 +370,11 @@ namespace MenuiserieFPS
                     if (DoesPieceMatchStepStrict(heldWood, step, out string reason))
                     {
                         if (ContactSurfaceAssembler.Instance != null && !ContactSurfaceAssembler.Instance.IsOrientationAligned)
-                            return "PIVOTER LA PIECE (MOLETTE) POUR ILLUMINER LA SURFACE DE CONTACT EN VERT";
+                            return "PIVOTER LA PIECE (R / PIVOTER 90°) POUR ILLUMINER LA SURFACE VERTE";
                         return $"POSER {step.Label.ToUpperInvariant()} SUR SURFACE VERTE (ETAPE {CurrentStepIndex + 1}/{TotalSteps}) [E]";
                     }
                     if (!heldWood.isCraftedPiece)
-                        return $"POSER {heldWood.GetDisplayLabel().ToUpperInvariant()} SUR L'ETABLI POUR TRACER & FACONNER [E]";
+                        return "FACONNER CE BOIS SUR L'ETABLI MANUEL AVANT DE L'ASSEMBLER !";
                     return $"{reason.ToUpperInvariant()}";
                 }
 
@@ -408,18 +408,16 @@ namespace MenuiserieFPS
 
             if (IsGuidedActive && CurrentState == ProgressiveStepState.AwaitingPiece && heldWood != null && !heldWood.IsSnapped)
             {
-                // Verrou strict #1 : si c'est une piece taillee conforme, on la pose sur le fantome!
-                if (heldWood.isCraftedPiece)
-                {
-                    if (TryPlacePieceIntoCurrentStep(heldWood, player))
-                        return true;
-                    AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.7f);
+                // Table de Montage strictement dediee aux pieces DEJA TAILLEES (le bois brut va sur Atelier_Etabli_Faconnage_Manuel!)
+                if (TryPlacePieceIntoCurrentStep(heldWood, player))
                     return true;
-                }
 
-                // Si c'est du bois brut -> on le pose a plat sur l'etabli et on transfere aussitot le trace rouge dessus!
-                PlaceWoodFreeOnTabletop(heldWood, player);
-                BlueprintWoodTracer.Instance?.TransferTraceOntoWood(heldWood);
+                LastRejectionMessage = !heldWood.isCraftedPiece
+                    ? "Faconnez d'abord ce bois sur l'Etabli Manuel !"
+                    : LastRejectionMessage;
+                _rejectionDisplayTimer = 3.5f;
+                RefreshTableLabel();
+                AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodCrackWarningClip, transform.position, 0.7f);
                 return true;
             }
 

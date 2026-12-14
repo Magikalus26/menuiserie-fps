@@ -588,14 +588,18 @@ namespace MenuiserieFPS
             if (_heldWood != null)
                 _heldWood.UpdateSnapPreview();
 
-            // Clavier PC (E = interagir/utiliser, A = poser/ranger) + Souris + Manette PS5 DualSense
+            // Separation stricte des commandes PC :
+            // - E = PRENDRE / POSER / INTERAGIR
+            // - A = LACHER / QUITTER
+            // - F ou Clic gauche (PC) / Bouton tactile TRAVAILLER (iPhone 16e) = ACTIONNER L'OUTIL EN MAIN!
             bool mouseLeftPressed = !TouchModeActive && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
             bool mouseLeftHeld = !TouchModeActive && Mouse.current != null && Mouse.current.leftButton.isPressed;
             bool mouseRightPressed = !TouchModeActive && Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
 
             Keyboard kb = Keyboard.current;
             bool keyEPressed = kb != null && kb.eKey.wasPressedThisFrame;
-            bool keyEHeld = kb != null && kb.eKey.isPressed;
+            bool keyFPressed = kb != null && kb.fKey.wasPressedThisFrame;
+            bool keyFHeld = kb != null && kb.fKey.isPressed;
             bool keyADropPressed = IsCloseOrDropKeyPressed();
 
             Gamepad gp = Gamepad.current;
@@ -606,8 +610,10 @@ namespace MenuiserieFPS
             _prevR2Pressed = r2Down;
             _prevL2Pressed = l2Down;
 
-            bool primaryPressed = mouseLeftPressed || keyEPressed || gpPrimaryPressed;
-            bool primaryHeld = mouseLeftHeld || keyEHeld || r2Down || _touchToolUseHeld;
+            bool hudWorkHeld = MobileWoodworkingHUD.Instance != null && MobileWoodworkingHUD.Instance.IsWorkButtonHeld;
+            bool workPressed = keyFPressed || (EquippedTool != null && mouseLeftPressed) || (EquippedTool != null && gpPrimaryPressed);
+            bool workHeld = keyFHeld || mouseLeftHeld || r2Down || _touchToolUseHeld || hudWorkHeld;
+            bool interactPressed = keyEPressed || (EquippedTool == null && (mouseLeftPressed || gpPrimaryPressed));
             bool dropOrReleasePressed = keyADropPressed || mouseRightPressed || gpReleasePressed;
 
             if (dropOrReleasePressed)
@@ -633,38 +639,134 @@ namespace MenuiserieFPS
                 }
             }
 
-            if (primaryPressed)
+            // 1. Touche [E] (PC) / Bouton PRENDRE-POSER : prendre, poser plan/bois, ouvrir portes/imprimante
+            if (interactPressed)
             {
                 if (TryPrimaryPressAction(_lastHasHit, _lastHit))
                     return;
             }
 
-            // Utilisation continue de l'outil equipe (Visseuse, Perceuse, Tournevis, Pinceau de vernis)
+            // 2. Touche [F] / Clic gauche (PC) / Bouton tactile TRAVAILLER (iPhone 16e) : actionner l'outil tenu en main!
             if (EquippedTool != null && _heldRb == null)
             {
-                if (primaryHeld)
+                if (workPressed || workHeld)
                 {
-                    if (EquippedTool.toolType == WorkshopToolType.Pinceau)
-                    {
-                        FinishedFurniture furn = _lastHasHit ? _lastHit.collider.GetComponentInParent<FinishedFurniture>() : null;
-                        VarnishingTool vt = EquippedTool.GetComponent<VarnishingTool>();
-                        if (vt != null && furn != null && vt.IsLoadedWithVarnish)
-                            vt.ApplyVarnishContinuous(furn, Time.deltaTime);
-                    }
-                    else
-                    {
-                        ScrewSocket targetSocket = _lastHasHit ? _lastHit.collider.GetComponentInParent<ScrewSocket>() : null;
-                        EquippedTool.UseToolContinuous(targetSocket, Time.deltaTime);
-                    }
+                    if (ProcessToolWorkAction(workPressed, Time.deltaTime))
+                        return;
                 }
                 else
                 {
+                    ManualCraftingBench.Instance?.StopWorking();
                     if (EquippedTool.IsOperating)
                         EquippedTool.StopOperating();
                     if (EquippedTool.toolType == WorkshopToolType.Pinceau)
                         EquippedTool.GetComponent<VarnishingTool>()?.ResetBrushPose();
                 }
             }
+        }
+
+        /// <summary>
+        /// Indique si le joueur tient un outil en main face a un etabli (Atelier_Etabli_Faconnage_Manuel
+        /// ou Atelier_Table_Montage_Etabli) -> affiche le bouton tactile orange/dore "TRAVAILLER" sur iPhone 16e!
+        /// </summary>
+        public bool IsFacingWorkbenchWithTool()
+        {
+            if (EquippedTool == null || _heldRb != null) return false;
+
+            if (_lastHasHit && _lastHit.collider != null)
+            {
+                if (_lastHit.collider.GetComponentInParent<ManualCraftingBench>() != null) return true;
+                if (_lastHit.collider.GetComponentInParent<ProgressiveFurnitureBuilder>() != null) return true;
+                if (_lastHit.collider.GetComponentInParent<WoodCraftPiece>() != null) return true;
+            }
+
+            if (ManualCraftingBench.Instance != null
+                && Vector3.Distance(transform.position, ManualCraftingBench.Instance.transform.position) <= 2.85f)
+                return true;
+
+            if (ProgressiveFurnitureBuilder.Instance != null
+                && Vector3.Distance(transform.position, ProgressiveFurnitureBuilder.Instance.transform.position) <= 2.85f)
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Execute l'action de travail de l'outil tenu en main ([F] / Clic gauche / bouton tactile TRAVAILLER).
+        /// </summary>
+        public bool ProcessToolWorkAction(bool justPressed, float dt)
+        {
+            if (EquippedTool == null || _heldRb != null) return false;
+            WorkshopToolType tt = EquippedTool.toolType;
+
+            // A. Outils manuels (Scie a main, Rabot, Ciseau, Ponceuse) sur Atelier_Etabli_Faconnage_Manuel!
+            if (ManualCraftingBench.IsManualCraftingTool(tt) && ManualCraftingBench.Instance != null)
+            {
+                bool aimingBench = _lastHasHit && _lastHit.collider != null && (
+                    _lastHit.collider.GetComponentInParent<ManualCraftingBench>() != null
+                    || (_lastHit.collider.GetComponentInParent<WoodCraftPiece>() is WoodCraftPiece wp
+                        && ManualCraftingBench.Instance.GetActiveWoodOnBench() == wp));
+                bool nearBench = Vector3.Distance(transform.position, ManualCraftingBench.Instance.transform.position) <= 2.95f;
+
+                if ((aimingBench || nearBench) && ManualCraftingBench.Instance.WorkHeldToolContinuous(this, tt, dt))
+                    return true;
+            }
+
+            // B. Fixation (Colle, Visseuse, Tournevis, Marteau) sur Atelier_Table_Montage_Etabli en etat AwaitingFastening!
+            if ((tt == WorkshopToolType.Colle || tt == WorkshopToolType.Visseuse || tt == WorkshopToolType.Tournevis || tt == WorkshopToolType.Marteau)
+                && ProgressiveFurnitureBuilder.Instance != null
+                && ProgressiveFurnitureBuilder.Instance.CurrentState == ProgressiveStepState.AwaitingFastening)
+            {
+                bool nearTable = Vector3.Distance(transform.position, ProgressiveFurnitureBuilder.Instance.transform.position) <= 3.10f;
+                if (nearTable && ProgressiveFurnitureBuilder.Instance.TryFastenCurrentPiece(this, tt))
+                    return true;
+            }
+
+            // C. Tracage libre au crayon (Equerre_Menuisier) sur impulsion F / Clic gauche
+            if (tt == WorkshopToolType.Tracage && justPressed && _lastHasHit && _lastHit.collider != null)
+            {
+                WoodCraftPiece wMark = _lastHit.collider.GetComponentInParent<WoodCraftPiece>();
+                if (wMark != null && !wMark.IsSnapped)
+                {
+                    if (BlueprintWoodTracer.Instance != null)
+                    {
+                        Vector3 cutNorm = Vector3.ProjectOnPlane(transform.right, Vector3.up);
+                        if (cutNorm.sqrMagnitude < 0.01f) cutNorm = wMark.transform.right;
+                        BlueprintWoodTracer.Instance.TraceFreeCutLine(wMark, _lastHit.point, cutNorm.normalized);
+                    }
+                    MarkingTool mt = EquippedTool.GetComponent<MarkingTool>();
+                    if (mt != null) mt.MarkWoodPiece(wMark);
+                    handsAttachment?.TriggerToolAction(WorkshopToolType.Tracage);
+                    return true;
+                }
+            }
+
+            // D. Pinceau de vernis & Visseuse / Perceuse sur ScrewSocket
+            if (tt == WorkshopToolType.Pinceau)
+            {
+                FinishedFurniture furn = _lastHasHit ? _lastHit.collider.GetComponentInParent<FinishedFurniture>() : null;
+                VarnishingTool vt = EquippedTool.GetComponent<VarnishingTool>();
+                if (vt != null && furn != null && vt.IsLoadedWithVarnish)
+                {
+                    vt.ApplyVarnishContinuous(furn, dt);
+                    return true;
+                }
+            }
+            else if (tt == WorkshopToolType.Visseuse || tt == WorkshopToolType.Perceuse || tt == WorkshopToolType.Tournevis)
+            {
+                ScrewSocket targetSocket = _lastHasHit ? _lastHit.collider.GetComponentInParent<ScrewSocket>() : null;
+                EquippedTool.UseToolContinuous(targetSocket, dt);
+                return true;
+            }
+            else if (justPressed && (tt == WorkshopToolType.Marteau || ManualCraftingBench.IsManualCraftingTool(tt)))
+            {
+                EquippedTool.TriggerHammerSwing();
+                handViewModel?.TriggerActionPulse(tt);
+                handsAttachment?.TriggerToolAction(tt);
+                return true;
+            }
+
+            return false;
         }
 
         private bool TryPrimaryPressAction(bool hasHit, RaycastHit hit)

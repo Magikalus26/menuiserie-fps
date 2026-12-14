@@ -246,6 +246,14 @@ namespace MenuiserieFPS
         private WoodCraftPiece FindBestStationWood(ProgressiveFurnitureBuilder prog)
         {
             string expectedId = prog.GetExpectedPartIdForCurrentStep();
+
+            // Priorite 1 : Etabli dedie au faconnage manuel (Atelier_Etabli_Faconnage_Manuel)!
+            if (ManualCraftingBench.Instance != null)
+            {
+                WoodCraftPiece onManualBench = ManualCraftingBench.Instance.GetActiveWoodOnBench();
+                if (IsUntracedOrRaw(onManualBench, expectedId)) return onManualBench;
+            }
+
             if (WoodLatheMachine.Instance != null && IsUntracedOrRaw(WoodLatheMachine.Instance.MountedBeam, expectedId))
                 return WoodLatheMachine.Instance.MountedBeam;
             if (CNCMachine.Instance != null && IsUntracedOrRaw(CNCMachine.Instance.MountedPiece, expectedId))

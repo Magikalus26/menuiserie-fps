@@ -1,0 +1,373 @@
+using UnityEngine;
+
+namespace MenuiserieFPS
+{
+    /// <summary>
+    /// Etabli de Menuisier Traditionnel dedie UNIQUEMENT au faconnage manuel (Atelier_Etabli_Faconnage_Manuel) :
+    /// - Distinct de Atelier_Table_Montage_Etabli (AUCUN fantome de meuble dessus!).
+    /// - [E] (PC) / PRENDRE-POSER (Mobile) : pose un morceau de bois brut a plat sur l'etabli (les pointilles
+    ///   rouges s'impriment aussitot dessus si un plan est sur le pupitre, ou en trace libre sinon), ou reprend
+    ///   la piece une fois taillee pour l'apporter sur Atelier_Table_Montage_Etabli.
+    /// - [F] / Clic gauche (PC) / Bouton tactile TRAVAILLER (iPhone 16e) : actionne en continu l'outil manuel
+    ///   tenu en main (Scie a main, Rabot, Ciseau, Ponceuse) avec animation des mains FPS, copeaux, son et
+    ///   progression verte en direct jusqu'a ce que la piece soit taillee (isCraftedPiece = true)!
+    /// </summary>
+    public class ManualCraftingBench : MonoBehaviour, IWorkshopMachineInteractable
+    {
+        public static ManualCraftingBench Instance { get; private set; }
+
+        [Header("References Etabli Faconnage Manuel")]
+        public Transform workSurfaceAnchor;
+        public TextMesh benchStatusLabel;
+
+        [Header("Parametres Faconnage Continu")]
+        public float workDurationSeconds = 1.15f;
+
+        public WoodCraftPiece MountedWood { get; private set; }
+        public float WorkProgress { get; private set; }
+        public bool IsWorking { get; private set; }
+        public WoodCraftPiece LastCraftedPiece { get; private set; }
+        public WoodCraftPiece LastScrapPiece { get; private set; }
+
+        private ParticleSystem _chipsVfx;
+        private float _soundCooldown;
+        private float _animCooldown;
+        private FPSInteractionController _cachedFps;
+
+        private void Awake()
+        {
+            Instance = this;
+            if (workSurfaceAnchor == null)
+            {
+                Transform ex = transform.Find("ManualBench_WorkSurface");
+                if (ex != null) workSurfaceAnchor = ex;
+                else
+                {
+                    GameObject a = new GameObject("ManualBench_WorkSurface");
+                    a.transform.SetParent(transform, false);
+                    a.transform.localPosition = new Vector3(-0.08f, 0.905f, 0.04f);
+                    workSurfaceAnchor = a.transform;
+                }
+            }
+            BuildWoodChipsVfx();
+            RefreshBenchLabel();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        public static bool IsManualCraftingTool(WorkshopToolType tool)
+        {
+            return tool == WorkshopToolType.ScieAMain
+                || tool == WorkshopToolType.RabotBois
+                || tool == WorkshopToolType.CiseauBois;
+        }
+
+        /// <summary>
+        /// Retourne le morceau de bois actuellement pose sur l'etabli de faconnage (monte ou pose librement dessus).
+        /// </summary>
+        public WoodCraftPiece GetActiveWoodOnBench()
+        {
+            if (MountedWood != null)
+            {
+                if (MountedWood.IsSnapped) MountedWood = null;
+                else
+                {
+                    Vector3 anchorPos = workSurfaceAnchor != null ? workSurfaceAnchor.position : transform.position + Vector3.up * 0.90f;
+                    if (Vector3.Distance(MountedWood.transform.position, anchorPos) > 1.55f)
+                        MountedWood = null;
+                    else
+                        return MountedWood;
+                }
+            }
+
+            // Detecte aussi un bois brut pose librement sur le plateau de l'etabli
+            Vector3 refPos = workSurfaceAnchor != null ? workSurfaceAnchor.position : transform.position + Vector3.up * 0.90f;
+            float best = 1.15f;
+            WoodCraftPiece found = null;
+            for (int i = 0; i < WoodCraftPiece.ActivePieces.Count; i++)
+            {
+                WoodCraftPiece w = WoodCraftPiece.ActivePieces[i];
+                if (w == null || w.IsSnapped || w.isWoodScrap || w.isHeld) continue;
+                float d = Vector3.Distance(w.transform.position, refPos);
+                if (d < best && Mathf.Abs(w.transform.position.y - refPos.y) < 0.35f)
+                {
+                    best = d;
+                    found = w;
+                }
+            }
+            if (found != null) MountedWood = found;
+            return found;
+        }
+
+        public string GetActionLabel(WoodCraftPiece heldWood, string actionTag)
+        {
+            if (_cachedFps == null) _cachedFps = FindAnyObjectByType<FPSInteractionController>();
+            WorkshopToolType tool = _cachedFps != null && _cachedFps.EquippedTool != null
+                ? _cachedFps.EquippedTool.toolType
+                : WorkshopToolType.None;
+
+            if (heldWood != null && !heldWood.IsSnapped)
+                return $"POSER BOIS SUR L'ETABLI MANUEL [E]";
+
+            WoodCraftPiece onBench = GetActiveWoodOnBench();
+            if (onBench != null)
+            {
+                if (onBench.isCraftedPiece)
+                    return $"PRENDRE PIECE TAILLEE -> TABLE DE MONTAGE [E]";
+
+                if (IsManualCraftingTool(tool))
+                    return $"MAINTENIR [F] / CLIC GAUCHE (TRAVAILLER) POUR FACONNER";
+
+                if (tool == WorkshopToolType.Tracage)
+                    return $"[F] / CLIC GAUCHE POUR TRACER COUPE ROUGE";
+
+                return $"PRENDRE BOIS [E] (OU PRENDRE SCIE/RABOT/CISEAU + [F] TRAVAILLER)";
+            }
+
+            return "ETABLI FACONNAGE MANUEL (POSER BOIS BRUT [E])";
+        }
+
+        /// <summary>
+        /// Touche [E] / Bouton PRENDRE-POSER : pose ou reprend le bois sur l'etabli (JAMAIS d'action outil sur E!).
+        /// </summary>
+        public bool Interact(FPSInteractionController player, WoodCraftPiece heldWood, string actionTag)
+        {
+            if (heldWood != null && !heldWood.IsSnapped)
+            {
+                PlaceWoodOnBench(heldWood, player);
+                return true;
+            }
+
+            WoodCraftPiece onBench = GetActiveWoodOnBench();
+            if (onBench != null && player != null && !player.HasAnythingInHand && onBench.Rb != null)
+            {
+                MountedWood = null;
+                WorkProgress = 0f;
+                IsWorking = false;
+                if (onBench.Rb != null)
+                {
+                    onBench.Rb.isKinematic = false;
+                    onBench.Rb.useGravity = true;
+                }
+                player.PublicGrabRigidbody(onBench.Rb, onBench);
+                BlueprintWoodTracer.Instance?.HideTrace();
+                RefreshBenchLabel();
+                return true;
+            }
+
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.SwitchClickClip, transform.position, 0.45f);
+            return true;
+        }
+
+        public void PlaceWoodOnBench(WoodCraftPiece piece, FPSInteractionController player = null)
+        {
+            if (piece == null) return;
+
+            if (player != null)
+            {
+                FPSHandGripController grip = player.GetComponent<FPSHandGripController>();
+                if (grip != null) grip.DetachForPlacement(piece.gameObject);
+                player.ClearHeldReferenceOnly(piece.gameObject);
+            }
+
+            Transform anchor = workSurfaceAnchor != null ? workSurfaceAnchor : transform;
+            float halfH = 0.04f;
+            BoxCollider bc = piece.GetComponent<BoxCollider>();
+            if (bc != null) halfH = Mathf.Max(0.015f, bc.size.y * piece.transform.lossyScale.y * 0.5f);
+
+            piece.transform.SetParent(null, true);
+            piece.transform.SetPositionAndRotation(anchor.position + Vector3.up * (halfH + 0.004f), transform.rotation);
+
+            if (piece.Rb != null)
+            {
+                if (!piece.Rb.isKinematic)
+                {
+                    piece.Rb.linearVelocity = Vector3.zero;
+                    piece.Rb.angularVelocity = Vector3.zero;
+                }
+                piece.Rb.isKinematic = false;
+                piece.Rb.useGravity = true;
+            }
+
+            MountedWood = piece;
+            WorkProgress = 0f;
+            IsWorking = false;
+
+            // Transfere aussitot les pointilles rouges sur le bois pose (Mode Guide ou Trace Libre)
+            BlueprintWoodTracer.Instance?.TransferTraceOntoWood(piece);
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, piece.transform.position, 0.72f);
+            RefreshBenchLabel();
+        }
+
+        /// <summary>
+        /// Actionne en continu l'outil manuel tenu en main ([F] / Clic gauche PC ou bouton tactile TRAVAILLER)
+        /// sur le bois pose sur Atelier_Etabli_Faconnage_Manuel -> animation, copeaux, bruit d'outil et taille reelle!
+        /// </summary>
+        public bool WorkHeldToolContinuous(FPSInteractionController player, WorkshopToolType tool, float dt)
+        {
+            if (!IsManualCraftingTool(tool)) return false;
+            WoodCraftPiece target = GetActiveWoodOnBench();
+            if (target == null || target.IsSnapped || target.isCraftedPiece) return false;
+
+            if (BlueprintWoodTracer.Instance != null && (!BlueprintWoodTracer.Instance.HasActiveTrace || BlueprintWoodTracer.Instance.TracedWood != target))
+                BlueprintWoodTracer.Instance.TransferTraceOntoWood(target);
+
+            IsWorking = true;
+            float speedMult = CareerProgressionManager.Instance != null ? CareerProgressionManager.Instance.WorkshopSpeedMultiplier : 1.0f;
+            WorkProgress = Mathf.Clamp01(WorkProgress + (dt / Mathf.Max(0.25f, workDurationSeconds)) * speedMult);
+
+            // Progression verte en direct sur les pointilles rouges de la planche!
+            BlueprintWoodTracer.Instance?.SetCutProgress(WorkProgress, true);
+
+            // Animation des mains 3D & outil + copeaux + son d'outil
+            _animCooldown -= dt;
+            if (_animCooldown <= 0f)
+            {
+                _animCooldown = 0.24f;
+                if (player != null)
+                {
+                    player.handsAttachment?.TriggerToolAction(tool);
+                    player.handViewModel?.TriggerActionPulse(tool);
+                    player.EquippedTool?.TriggerHammerSwing();
+                }
+            }
+
+            if (_chipsVfx != null)
+            {
+                _chipsVfx.transform.position = target.transform.position + Vector3.up * 0.04f;
+                _chipsVfx.Emit(3);
+            }
+
+            _soundCooldown -= dt;
+            if (_soundCooldown <= 0f)
+            {
+                _soundCooldown = 0.24f;
+                AudioClip clip = tool == WorkshopToolType.ScieAMain
+                    ? WorkshopAudioSynthesizer.WoodCutClip
+                    : WorkshopAudioSynthesizer.WoodSnapClip;
+                AudioSource.PlayClipAtPoint(clip, target.transform.position, 0.52f);
+            }
+
+            RefreshBenchLabel();
+
+            if (WorkProgress >= 0.999f)
+                CompleteManualCrafting(target, tool);
+
+            return true;
+        }
+
+        public void StopWorking()
+        {
+            IsWorking = false;
+        }
+
+        private void CompleteManualCrafting(WoodCraftPiece target, WorkshopToolType tool)
+        {
+            IsWorking = false;
+            WorkProgress = 1f;
+
+            BlueprintWoodTracer tracer = BlueprintWoodTracer.Instance;
+            Vector3 cutPt = tracer != null && tracer.HasActiveTrace ? tracer.TracePlanePoint : target.transform.position;
+            Vector3 cutNrm = tracer != null && tracer.HasActiveTrace ? tracer.TracePlaneNormal : target.transform.right;
+
+            if (tool == WorkshopToolType.ScieAMain)
+            {
+                GameObject scrapGo = WorkstationCameraFocus.SliceWoodAlongPlane(target.gameObject, cutPt, cutNrm, 0.28f, keepLargerOnSource: true);
+                if (scrapGo != null && scrapGo.TryGetComponent<WoodCraftPiece>(out WoodCraftPiece sw))
+                {
+                    sw.isWoodScrap = true;
+                    sw.isCraftedPiece = false;
+                    sw.piecePartId = "";
+                    sw.gameObject.name = $"Chute_Bois_{WoodData.GetDisplayName(sw.Data != null ? sw.Data.species : WoodSpecies.Pin)}";
+                    LastScrapPiece = sw;
+                }
+            }
+            else
+            {
+                WoodData wd = target.Data != null ? target.Data : target.GetComponent<WoodData>();
+                if (wd != null)
+                {
+                    if (tool == WorkshopToolType.RabotBois) wd.AdvanceState(WoodState.Rabote);
+                    else wd.AdvanceState(WoodState.Usine);
+                }
+            }
+
+            target.isWoodScrap = false;
+            target.MarkAsCraftedForCurrentStep();
+            LastCraftedPiece = target;
+            MountedWood = target;
+
+            CareerProgressionManager.Instance?.ConsumeWorkEnergy(2.0f);
+            QuestProgressTracker.Instance?.NotifyPlankCutOnSaw();
+            tracer?.HideTrace();
+            AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.DeliveryChimeClip, target.transform.position, 0.82f);
+            RefreshBenchLabel();
+        }
+
+        private void BuildWoodChipsVfx()
+        {
+            GameObject go = new GameObject("ManualBench_WoodChipsVFX");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 0.94f, 0f);
+            _chipsVfx = go.AddComponent<ParticleSystem>();
+            _chipsVfx.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = _chipsVfx.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = 0.45f;
+            main.startLifetime = 0.45f;
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.9f, 2.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.010f, 0.024f);
+            main.startColor = new Color(0.88f, 0.70f, 0.44f, 1f);
+            main.gravityModifier = 1.4f;
+            main.maxParticles = 32;
+            var em = _chipsVfx.emission;
+            em.enabled = false;
+            var sh = _chipsVfx.shape;
+            sh.shapeType = ParticleSystemShapeType.Cone;
+            sh.angle = 36f;
+            sh.radius = 0.05f;
+            var pr = go.GetComponent<ParticleSystemRenderer>();
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (lit != null)
+            {
+                Material pm = new Material(lit) { name = "Mat_ManualBenchChips", enableInstancing = true };
+                pm.SetColor("_BaseColor", new Color(0.86f, 0.68f, 0.42f));
+                pr.sharedMaterial = pm;
+            }
+        }
+
+        private void RefreshBenchLabel()
+        {
+            if (benchStatusLabel == null) return;
+            WoodCraftPiece w = MountedWood;
+            if (w != null && !w.IsSnapped)
+            {
+                if (w.isCraftedPiece)
+                {
+                    benchStatusLabel.color = new Color(0.12f, 0.62f, 0.24f);
+                    benchStatusLabel.text = "ETABLI FACONNAGE MANUEL\nPIECE TAILLEE PRETE !\n[E] PRENDRE -> TABLE DE MONTAGE";
+                }
+                else if (IsWorking || WorkProgress > 0.01f)
+                {
+                    int pct = Mathf.RoundToInt(WorkProgress * 100f);
+                    benchStatusLabel.color = new Color(0.88f, 0.42f, 0.06f);
+                    benchStatusLabel.text = $"ETABLI FACONNAGE MANUEL\nTAILLE EN COURS : {pct}%\nMAINTENIR [F] / TRAVAILLER";
+                }
+                else
+                {
+                    benchStatusLabel.color = new Color(0.18f, 0.11f, 0.06f);
+                    benchStatusLabel.text = "ETABLI FACONNAGE MANUEL\nBOIS PRET (TRACE ROUGE)\nOUTIL EN MAIN + [F] TRAVAILLER";
+                }
+            }
+            else
+            {
+                benchStatusLabel.color = new Color(0.18f, 0.11f, 0.06f);
+                benchStatusLabel.text = "ETABLI FACONNAGE MANUEL\n[E] POSER BOIS BRUT\n[F] TRAVAILLER AUX OUTILS A MAIN";
+            }
+        }
+    }
+}

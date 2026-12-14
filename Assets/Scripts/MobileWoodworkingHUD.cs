@@ -29,10 +29,12 @@ namespace MenuiserieFPS
         public bool ForceShowTouchButtonsForTest { get; set; }
 
         public bool IsCutButtonHeld { get; private set; }
+        public bool IsWorkButtonHeld { get; private set; }
         public bool IsActionBtnVisible => _actionBtnGo != null && _actionBtnGo.activeSelf;
         public string ActionBtnLabel => _actionBtnText != null ? _actionBtnText.text : "";
         public bool IsDropBtnVisible => _dropBtnGo != null && _dropBtnGo.activeSelf;
         public bool IsRotateBtnVisible => _rotateBtnGo != null && _rotateBtnGo.activeSelf;
+        public bool IsWorkBtnVisible => _workBtnGo != null && _workBtnGo.activeSelf;
         public bool IsExitZoomBtnVisible => _exitZoomBtnGo != null && _exitZoomBtnGo.activeSelf;
         public bool IsCutHoldBtnVisible => _cutHoldBtnGo != null && _cutHoldBtnGo.activeSelf;
 
@@ -48,6 +50,7 @@ namespace MenuiserieFPS
         private Text _dropBtnText;
 
         private GameObject _rotateBtnGo;
+        private GameObject _workBtnGo;
 
         private GameObject _exitZoomBtnGo;
         private Text _exitZoomBtnText;
@@ -112,6 +115,8 @@ namespace MenuiserieFPS
                 SetActiveSafe(_actionBtnGo, false);
                 SetActiveSafe(_dropBtnGo, false);
                 SetActiveSafe(_rotateBtnGo, false);
+                SetActiveSafe(_workBtnGo, false);
+                IsWorkButtonHeld = false;
                 return;
             }
 
@@ -141,6 +146,12 @@ namespace MenuiserieFPS
                 showRotate = dist <= rotateNearTableDistance;
             }
             SetActiveSafe(_rotateBtnGo, showRotate);
+
+            // 3d. WorkBtn (TRAVAILLER, >= 76x76 px, orange/dore, juste au-dessus d'ActionBtn) :
+            //     visible UNIQUEMENT quand le joueur tient un outil en main face a un etabli!
+            bool showWork = !showRotate && fpsController.IsFacingWorkbenchWithTool();
+            SetActiveSafe(_workBtnGo, showWork);
+            if (!showWork) IsWorkButtonHeld = false;
         }
 
         /// <summary>
@@ -225,6 +236,7 @@ namespace MenuiserieFPS
             return IsHit(_actionBtnGo, screenPos)
                 || IsHit(_dropBtnGo, screenPos)
                 || IsHit(_rotateBtnGo, screenPos)
+                || IsHit(_workBtnGo, screenPos)
                 || IsHit(_exitZoomBtnGo, screenPos)
                 || IsHit(_cutHoldBtnGo, screenPos);
         }
@@ -260,6 +272,7 @@ namespace MenuiserieFPS
         public void SimulateTapRotateBtn() => PlayerInteractionStateMachine.Instance?.TriggerRotate90Action();
         public void SimulateTapExitZoomBtn() => PlayerInteractionStateMachine.Instance?.TriggerExitZoomOrQuestBook();
         public void SetCutHoldForTest(bool held) => IsCutButtonHeld = held;
+        public void SetWorkHoldForTest(bool held) => IsWorkButtonHeld = held;
 
         private void BuildSafeAreaCanvas()
         {
@@ -311,6 +324,14 @@ namespace MenuiserieFPS
                 new Color(0.18f, 0.56f, 0.86f, 0.94f), new Color(0.86f, 0.96f, 1f, 1f),
                 "PIVOTER 90°", 15, out _, out _,
                 () => PlayerInteractionStateMachine.Instance?.TriggerRotate90Action());
+
+            // 3b. WorkBtn (TRAVAILLER, orange/dore bien distinct, >= 76x76 px, juste au-dessus d'ActionBtn)
+            _workBtnGo = CreateHoldButton(
+                safeGo.transform, "WorkBtn",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-24f, 120f), new Vector2(126f, 82f),
+                new Color(0.96f, 0.46f, 0.06f, 0.96f), new Color(1f, 0.90f, 0.36f, 1f),
+                "TRAVAILLER", 17, isWorkBtn: true);
 
             // 4. ExitZoomBtn (QUITTER [A], haut droite rouge Safe Area, 196x68 px >= 68x68 px)
             _exitZoomBtnGo = CreateHudButton(
@@ -367,7 +388,7 @@ namespace MenuiserieFPS
             Transform parent, string name,
             Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
             Vector2 pos, Vector2 size,
-            Color bgCol, Color outlineCol, string label, int fontSize)
+            Color bgCol, Color outlineCol, string label, int fontSize, bool isWorkBtn = false)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -388,15 +409,15 @@ namespace MenuiserieFPS
 
             EventTrigger et = go.AddComponent<EventTrigger>();
             var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-            down.callback.AddListener(_ => IsCutButtonHeld = true);
+            down.callback.AddListener(_ => { if (isWorkBtn) IsWorkButtonHeld = true; else IsCutButtonHeld = true; });
             et.triggers.Add(down);
 
             var up = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
-            up.callback.AddListener(_ => IsCutButtonHeld = false);
+            up.callback.AddListener(_ => { if (isWorkBtn) IsWorkButtonHeld = false; else IsCutButtonHeld = false; });
             et.triggers.Add(up);
 
             var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-            exit.callback.AddListener(_ => IsCutButtonHeld = false);
+            exit.callback.AddListener(_ => { if (isWorkBtn) IsWorkButtonHeld = false; else IsCutButtonHeld = false; });
             et.triggers.Add(exit);
 
             AddNonBlockingText(go.transform, label, fontSize);

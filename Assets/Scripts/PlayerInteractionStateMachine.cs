@@ -152,6 +152,16 @@ namespace MenuiserieFPS
             fpsController.TriggerRotateHeldPiece90();
         }
 
+        /// <summary>
+        /// Action de travail de l'outil tenu en main (touche F / Clic gauche sur PC, bouton TRAVAILLER sur iPhone 16e).
+        /// </summary>
+        public bool TriggerWorkToolStep(bool justPressed, float dt)
+        {
+            SynchronizeState();
+            if (CurrentState != PlayerInteractionState.FreeFPS || fpsController == null) return false;
+            return fpsController.ProcessToolWorkAction(justPressed, dt);
+        }
+
         public void TriggerExitZoomOrQuestBook()
         {
             SynchronizeState();

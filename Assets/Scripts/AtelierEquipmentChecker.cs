@@ -60,7 +60,16 @@ namespace MenuiserieFPS
                 if (step.Category == CraftPartCategory.PlaqueDeVerre)
                     return CheckMachine("Etabli");
                 WorkshopToolType manualTool = PupitreMethodSelector.GetRecommendedManualToolForStep(step);
-                return CheckTool(manualTool);
+                EquipmentCheckResult toolRes = CheckTool(manualTool);
+                GameObject manualBench = ManualCraftingBench.Instance != null
+                    ? ManualCraftingBench.Instance.gameObject
+                    : GameObject.Find("Atelier_Etabli_Faconnage_Manuel");
+                if (toolRes.IsAvailable && manualBench != null)
+                {
+                    toolRes.DisplayName = $"{toolRes.DisplayName} (Etabli Faconnage Manuel)";
+                    toolRes.InstalledObject = manualBench;
+                }
+                return toolRes;
             }
 
             return CheckMachine(step.RecommendedMachine);
