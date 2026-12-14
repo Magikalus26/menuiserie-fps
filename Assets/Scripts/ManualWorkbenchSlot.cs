@@ -188,12 +188,12 @@ namespace MenuiserieFPS
             if (CurrentWorkpiece != null && CurrentWorkpiece.isCraftedPiece)
             {
                 HideDemoVisuals();
-                ActiveDemoToolHint = $"PRENDRE PIECE TAILLEE [E] -> TABLE DE MONTAGE";
+                ActiveDemoToolHint = "PIECE PRETE ✓ -> [E] PRENDRE";
                 if (_demoToolCueLabel != null)
                 {
                     _demoToolCueLabel.gameObject.SetActive(true);
-                    _demoToolCueLabel.color = new Color(0.16f, 0.86f, 0.36f);
-                    _demoToolCueLabel.text = $"PIECE TAILLEE PRETE !\n[E] PRENDRE -> POSER SUR TABLE DE MONTAGE";
+                    _demoToolCueLabel.color = new Color(0.16f, 0.92f, 0.38f);
+                    _demoToolCueLabel.text = "PIECE PRETE ✓ -> [E] PRENDRE";
                 }
                 return;
             }
@@ -236,18 +236,53 @@ namespace MenuiserieFPS
                 RenderDemoCutDashes(demoBox);
             }
 
-            // Etiquette diegetique claire devant/au-dessus de l'etabli (outils manuels autorises a toutes les etapes!)
+            // Etiquette diegetique dynamique selon la phase active sur le bois pose (Phase A longueur -> Phase B dessus/largeur -> Prete!)
             WorkshopToolType manualTool = PupitreMethodSelector.GetRecommendedManualToolForStep(step);
             string toolName = AtelierEquipmentChecker.GetToolDisplayName(manualTool);
+            string stepHeader = $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} : {step.Label}";
 
-            ActiveDemoToolHint = $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} : {step.Label} ({spName}) — {toolName}";
-            if (_demoToolCueLabel != null)
+            if (CurrentWorkpiece != null)
             {
-                _demoToolCueLabel.gameObject.SetActive(true);
-                _demoToolCueLabel.color = new Color(1.00f, 0.94f, 0.45f);
-                _demoToolCueLabel.text = CurrentWorkpiece != null
-                    ? $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} : {step.Label} ({spName})\nCOUPER ZONE ROUGE -> [F] TRAVAILLER (SCIE / RABOT / CISEAU)"
-                    : $"ETAPE {prog.CurrentStepIndex + 1}/{prog.TotalSteps} : {step.Label} ({spName})\nPOSER BOIS {spName.ToUpperInvariant()} [E] | {toolName.ToUpperInvariant()}";
+                VoxelWoodBlock vwb = CurrentWorkpiece.GetComponent<VoxelWoodBlock>();
+                VoxelGuidePhase phase = vwb != null ? vwb.ActiveGuidePhase : VoxelGuidePhase.PhaseA_CutLength;
+
+                if (phase == VoxelGuidePhase.PhaseA_CutLength)
+                {
+                    ActiveDemoToolHint = $"{stepHeader} — 1. COUPER LES BOUTS ROUGES (SCIE + [F])";
+                }
+                else if (phase == VoxelGuidePhase.PhaseB_RefineThickness
+                      || phase == VoxelGuidePhase.PhaseB_RefineWidth
+                      || phase == VoxelGuidePhase.PhaseB_TurnCylinder)
+                {
+                    ActiveDemoToolHint = $"{stepHeader} — 2. AFFINER LE DESSUS (RABOT / PONCEUSE + [F])";
+                }
+                else
+                {
+                    ActiveDemoToolHint = "PIECE PRETE ✓ -> [E] PRENDRE";
+                }
+
+                if (_demoToolCueLabel != null)
+                {
+                    _demoToolCueLabel.gameObject.SetActive(true);
+                    _demoToolCueLabel.color = phase == VoxelGuidePhase.None
+                        ? new Color(0.16f, 0.92f, 0.38f)
+                        : new Color(1.00f, 0.94f, 0.45f);
+                    _demoToolCueLabel.text = phase == VoxelGuidePhase.PhaseA_CutLength
+                        ? $"{stepHeader}\n1. COUPER LES BOUTS ROUGES (SCIE + [F])"
+                        : (phase == VoxelGuidePhase.None
+                            ? "PIECE PRETE ✓ -> [E] PRENDRE"
+                            : $"{stepHeader}\n2. AFFINER LE DESSUS (RABOT / PONCEUSE + [F])");
+                }
+            }
+            else
+            {
+                ActiveDemoToolHint = $"{stepHeader} ({spName}) — {toolName}";
+                if (_demoToolCueLabel != null)
+                {
+                    _demoToolCueLabel.gameObject.SetActive(true);
+                    _demoToolCueLabel.color = new Color(1.00f, 0.94f, 0.45f);
+                    _demoToolCueLabel.text = $"{stepHeader} ({spName})\nPOSER BOIS {spName.ToUpperInvariant()} [E] | {toolName.ToUpperInvariant()}";
+                }
             }
         }
 

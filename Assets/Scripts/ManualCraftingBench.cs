@@ -252,9 +252,10 @@ namespace MenuiserieFPS
             ManualWorkbenchSlot slot = ManualWorkbenchSlot.Instance ?? GetComponent<ManualWorkbenchSlot>();
             if (slot != null) slot.MountWorkpiece(piece);
 
-            // Projette le gabarit multi-axes coherent (X, Y, Z) de l'etape active!
+            // Projette le gabarit multi-axes coherent (X, Y, Z) de l'etape active puis met a jour le texte de phase!
             if (!UnifiedWoodworkingPipeline.ProjectActiveStepOntoWood(piece))
                 BlueprintWoodTracer.Instance?.TransferTraceOntoWood(piece);
+            if (slot != null) slot.SyncToActiveBlueprintStep();
 
             AudioSource.PlayClipAtPoint(WorkshopAudioSynthesizer.WoodSnapClip, piece.transform.position, 0.72f);
             RefreshBenchLabel();
